@@ -14,6 +14,13 @@ import {
 } from 'lucide-react';
 import { subscribeMenu } from '../services/menuService.js';
 import { createOrder, subscribeOrders } from '../services/orderService.js';
+import {
+  loadCart,
+  loadTrackedOrderIds,
+  reconcileCartWithMenu,
+  saveCart,
+  saveTrackedOrderIds,
+} from '../services/cartService.js';
 import { fetchLiveWeather, WEATHER_PRESETS } from '../services/weatherService.js';
 import SpotlightStrip from '../components/SpotlightStrip.jsx';
 import MenuCard from '../components/MenuCard.jsx';
@@ -74,16 +81,16 @@ export default function MenuPage() {
   const [activeDietary, setActiveDietary] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Basket state
-  const [cart, setCart] = useState({});
+  // Basket state (restored per-table so a refresh does not lose the order)
+  const [cart, setCart] = useState(() => loadCart(tableNumber));
   const [cartOpen, setCartOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Secondary Customize / Add Note bottom sheet (only when tapped)
   const [customizeItem, setCustomizeItem] = useState(null);
 
-  // Live submitted order tracking
-  const [trackedOrderIds, setTrackedOrderIds] = useState([]);
+  // Live submitted order tracking (also restored per-table across refreshes)
+  const [trackedOrderIds, setTrackedOrderIds] = useState(() => loadTrackedOrderIds(tableNumber));
   const [allOrders, setAllOrders] = useState([]);
 
   // Compact weather/utilities popover + QR Modal
@@ -115,6 +122,49 @@ export default function MenuPage() {
   useEffect(() => {
     return subscribeMenu((items) => setMenuItems(items));
   }, []);
+
+  // Persist basket + tracked orders per table; reload them if the table
+  // in the URL changes without a remount.
+  const loadedTableRef = useRef(tableNumber);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+
+  useEffect(() => {
+    if (loadedTableRef.current === tableNumber) return;
+    loadedTableRef.current = tableNumber;
+    setCart(loadCart(tableNumber));
+    setTrackedOrderIds(loadTrackedOrderIds(tableNumber));
+  }, [tableNumber]);
+
+  useEffect(() => {
+    if (loadedTableRef.current !== tableNumber) return;
+    saveCart(tableNumber, cart);
+  }, [cart, tableNumber]);
+
+  useEffect(() => {
+    saveTrackedOrderIds(tableNumber, trackedOrderIds);
+  }, [trackedOrderIds, tableNumber]);
+
+  // Revalidate the restored/live basket against the menu whenever it loads
+  // or changes at the counter: drop sold-out/deleted dishes (with a toast)
+  // and refresh stale names/prices so nobody is charged an old price.
+  useEffect(() => {
+    if (menuItems.length === 0) return;
+    const { cart: nextCart, dropped } = reconcileCartWithMenu(cartRef.current, menuItems);
+    const priceChanged = Object.values(nextCart).some((item) => {
+      const prev = cartRef.current[item.id];
+      return prev && (prev.price !== item.price || prev.name !== item.name || prev.available === false);
+    });
+    if (dropped.length === 0 && !priceChanged) return;
+    setCart(nextCart);
+    if (dropped.length > 0) {
+      showToast(
+        `${dropped.length} ${dropped.length === 1 ? 'item was' : 'items were'} removed from your basket — sold out or no longer on the menu`
+      );
+    }
+    // Runs only when the menu itself changes, not on every basket edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuItems]);
 
   useEffect(() => {
     if (!weatherMenuOpen) return;

@@ -25,6 +25,7 @@ A mobile-first QR dining web app built with **React (Vite)**, **Tailwind CSS v4*
 ## Key Features
 
 - **Real-time multi-tab order sync** via `localStorage` + `BroadcastChannel` isolated cleanly in [`src/services/orderService.js`](src/services/orderService.js).
+- **Basket & order tracking survive refreshes**: the diner's basket and tracked orders are persisted per table in [`src/services/cartService.js`](src/services/cartService.js) and revalidated against the live menu on load — sold-out/deleted dishes are dropped (with a toast) and price/name edits made at the counter are picked up instead of charging a stale price.
 - **POS-ready order schema** (`orderId`, `orderNumber`, `tableNumber`, `items[]`, `subtotal`, `tax`, `serviceCharge`, `total`, `currency`, `status`, `source`, `createdAt`, `updatedAt`, `posSynced`) with a `syncOrderToPOS()` hook ready for future StoreHub/Loyverse/webhook integration.
 - **Context-aware Floating AI Waiter** using live Open-Meteo weather (with Kota Samarahan / Kuching fallback and manual header overrides) + structured `add_to_basket` function calling.
 - **Table QR Code Generator** modal for testing Tables 1–8 instantly.
