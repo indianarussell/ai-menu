@@ -339,10 +339,10 @@ export default function MenuPage() {
       <header className="relative z-30 border-b border-[#EAE1D4] bg-[#FAF7F2]">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate font-display text-[21px] font-semibold tracking-tight text-[#1F1916] sm:text-2xl">
+            <h1 className="truncate font-display text-[18px] font-semibold tracking-tight text-[#1F1916] min-[400px]:text-[21px] sm:text-2xl">
               Kopi &amp; Hearth
             </h1>
-            <span className="inline-flex shrink-0 items-center rounded-full border border-[#DFD2C0] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#3B312A] shadow-2xs">
+            <span className="inline-flex shrink-0 items-center rounded-full border border-[#DFD2C0] bg-white px-2 py-0.5 text-[10px] font-bold text-[#3B312A] shadow-2xs sm:px-2.5 sm:text-[11px]">
               Table {tableNumber}
             </span>
           </div>
@@ -353,7 +353,7 @@ export default function MenuPage() {
               type="button"
               onClick={() => setWeatherMenuOpen((open) => !open)}
               aria-label="Weather and quick menu options"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E6DDD0] bg-white px-3 text-[12px] font-semibold text-[#4D423A] shadow-2xs transition hover:border-[#C2532B]/40"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E6DDD0] bg-white px-2.5 text-[11px] font-semibold text-[#4D423A] shadow-2xs transition hover:border-[#C2532B]/40 sm:px-3 sm:text-[12px]"
             >
               <WeatherMoodIcon mood={activeWeather.mood} />
               <span className="tabular-nums">{activeWeather.tempC}°C</span>
@@ -566,7 +566,7 @@ export default function MenuPage() {
       {/* Brief non-blocking confirmation toast */}
       {toast && (
         <div className="pointer-events-none fixed left-1/2 top-16 z-50 -translate-x-1/2">
-          <div className="animate-slide-up whitespace-nowrap rounded-full bg-[#1F1916] px-4 py-2 text-[12px] font-semibold text-white shadow-lg">
+          <div className="animate-slide-up max-w-[calc(100vw-2rem)] rounded-full bg-[#1F1916] px-4 py-2 text-center text-[12px] font-semibold leading-snug text-white shadow-lg">
             {toast}
           </div>
         </div>

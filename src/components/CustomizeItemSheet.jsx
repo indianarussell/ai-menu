@@ -75,7 +75,7 @@ export default function CustomizeItemSheet({
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[#C2532B]">
                 Customize Dish
               </p>
-              <h3 className="mt-0.5 truncate font-display text-lg font-semibold text-[#1F1916]">
+              <h3 className="mt-0.5 line-clamp-2 font-display text-lg font-semibold text-[#1F1916]">
                 {item.name}
               </h3>
               <p className="tabular-nums text-[13px] font-semibold text-[#6B5E54]">

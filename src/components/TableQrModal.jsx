@@ -32,7 +32,7 @@ export default function TableQrModal({ isOpen, onClose, activeTable }) {
         className="absolute inset-0 cursor-default"
       />
 
-      <div className="animate-slide-up relative z-10 w-full max-w-md overflow-hidden rounded-3xl bg-[#FAF7F2] shadow-2xl">
+      <div className="animate-slide-up relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-[#FAF7F2] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#EAE1D4] bg-white px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F8EAE3] text-[#C2532B]">

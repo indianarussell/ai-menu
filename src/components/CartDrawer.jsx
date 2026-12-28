@@ -35,13 +35,13 @@ export default function CartDrawer({
           <button
             type="button"
             onClick={onOpen}
-            className={`flex min-h-[54px] w-full items-center justify-between rounded-2xl px-4 text-left text-white shadow-[0_10px_26px_rgba(31,25,22,0.18)] transition active:scale-[0.99] ${
+            className={`flex min-h-[54px] w-full items-center justify-between rounded-2xl px-3 text-left text-white shadow-[0_10px_26px_rgba(31,25,22,0.18)] transition active:scale-[0.99] sm:px-4 ${
               totalCount > 0
                 ? 'bg-[#C2532B] hover:bg-[#A4421F]'
                 : 'bg-[#1F1916] hover:bg-[#312823]'
             }`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <div
                 key={pulseKey}
                 className={`relative flex h-9 w-9 items-center justify-center rounded-xl ${
@@ -55,8 +55,8 @@ export default function CartDrawer({
                   </span>
                 )}
               </div>
-              <div>
-                <p className="text-[11px] font-medium text-white/85">
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-medium text-white/85">
                   {totalCount === 0
                     ? `Table ${tableNumber} · Tap any dish to add`
                     : `${totalCount} ${totalCount === 1 ? 'item' : 'items'} · Table ${tableNumber}`}
@@ -67,7 +67,7 @@ export default function CartDrawer({
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-3.5 py-2 text-[13px] font-bold text-white">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/18 px-3 py-2 text-[12px] font-bold text-white sm:px-3.5 sm:text-[13px]">
               View Basket
               <ArrowRight className="h-3.5 w-3.5" />
             </span>
