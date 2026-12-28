@@ -22,6 +22,12 @@ A mobile-first QR dining web app built with **React (Vite)**, **Tailwind CSS v4*
    - Customer QR Menu (Table 4): `http://localhost:5173/menu?table=4`
    - Live Counter Order Dashboard: `http://localhost:5173/counter`
 
+## Development
+
+- `npm test` — Vitest unit tests for the service layer (`src/services/*.test.js`: order totals/lifecycle, menu CRUD, local AI waiter parsing, weather fallback). Runs in Node against an in-memory `localStorage` shim (`src/test/setup.js`), no browser needed.
+- `npm run build` — production build. The staff counter (`/counter`) is code-split via `React.lazy`, so diners only download the customer menu bundle.
+- CI (`.github/workflows/ci.yml`) runs tests + build on every push and pull request.
+
 ## Key Features
 
 - **Real-time multi-tab order sync** via `localStorage` + `BroadcastChannel` isolated cleanly in [`src/services/orderService.js`](src/services/orderService.js).
