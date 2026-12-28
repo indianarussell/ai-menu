@@ -309,7 +309,7 @@ export default function AiWaiterDrawer({
             {/* Live Weather Context Banner */}
             <div className="flex items-center gap-2 border-b border-[#EFE3D0] bg-[#FFF8EB] px-4 py-2 text-[11px] font-medium text-[#7D4B07]">
               <WeatherIcon mood={weather.mood} className="h-3.5 w-3.5 shrink-0 text-[#C2532B]" />
-              <span className="line-clamp-1">{getWeatherBannerText(weather)}</span>
+              <span className="line-clamp-2">{getWeatherBannerText(weather)}</span>
             </div>
 
             {/* Starter Chips */}

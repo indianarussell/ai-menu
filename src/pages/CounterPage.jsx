@@ -332,21 +332,21 @@ export default function CounterPage() {
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#E5DBC9] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1F1916] text-white">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#1F1916] text-white">
               <ChefHat className="h-5 w-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-xl font-semibold text-[#1F1916]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h1 className="font-display text-[17px] font-semibold leading-snug text-[#1F1916] sm:text-xl">
                   Counter Order Board
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#E9F3EC] px-2 py-0.5 text-[10px] font-semibold text-[#26593F]">
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#E9F3EC] px-2 py-0.5 text-[10px] font-semibold text-[#26593F]">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2F6449]" />
                   Live Sync
                 </span>
               </div>
-              <p className="text-[12px] text-[#6B5E54]">
+              <p className="text-[11px] text-[#6B5E54] sm:text-[12px]">
                 Kopi &amp; Hearth · Orders update in real time across tabs
               </p>
             </div>
@@ -430,7 +430,7 @@ export default function CounterPage() {
       {/* Incoming Order Live Banner */}
       {flashNewOrder && (
         <div className="border-b border-[#F2C9B4] bg-[#FFF1E8]">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 text-[13px] font-semibold text-[#9E3E1D]">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 text-[13px] font-semibold text-[#9E3E1D]">
             <span className="inline-flex items-center gap-2">
               <Bell className="h-4 w-4 animate-bounce" />
               New order received! Order #{flashNewOrder.orderNumber} from Table{' '}
@@ -452,25 +452,25 @@ export default function CounterPage() {
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-2xl border border-[#E8DFD2] bg-white p-4">
             <p className="text-[12px] font-medium text-[#7D6E62]">Active Orders</p>
-            <p className="mt-1 tabular-nums font-display text-3xl font-semibold text-[#1F1916]">
+            <p className="mt-1 tabular-nums font-display text-[22px] sm:text-3xl font-semibold text-[#1F1916]">
               {metrics.activeOrders}
             </p>
           </div>
           <div className="rounded-2xl border border-[#ECC8B8] bg-[#FFF7F3] p-4">
             <p className="text-[12px] font-medium text-[#9E3E1D]">Waiting to Accept</p>
-            <p className="mt-1 tabular-nums font-display text-3xl font-semibold text-[#C2532B]">
+            <p className="mt-1 tabular-nums font-display text-[22px] sm:text-3xl font-semibold text-[#C2532B]">
               {metrics.newCount}
             </p>
           </div>
           <div className="rounded-2xl border border-[#E8DFD2] bg-white p-4">
             <p className="text-[12px] font-medium text-[#7D6E62]">Completed Today</p>
-            <p className="mt-1 tabular-nums font-display text-3xl font-semibold text-[#2F6449]">
+            <p className="mt-1 tabular-nums font-display text-[22px] sm:text-3xl font-semibold text-[#2F6449]">
               {metrics.completedToday}
             </p>
           </div>
           <div className="rounded-2xl border border-[#E8DFD2] bg-white p-4">
             <p className="text-[12px] font-medium text-[#7D6E62]">Total Sales (RM)</p>
-            <p className="mt-1 tabular-nums font-display text-3xl font-semibold text-[#1F1916]">
+            <p className="mt-1 whitespace-nowrap tabular-nums font-display text-[22px] font-semibold text-[#1F1916] sm:text-3xl">
               {formatRM(metrics.totalSales)}
             </p>
           </div>
