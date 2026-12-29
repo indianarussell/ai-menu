@@ -36,3 +36,7 @@ All persistence and realtime subscriptions live inside `src/services/orderServic
 - `readOrders` / `writeOrders` / `createOrder` / `updateOrderStatus` with your Supabase or Firestore calls.
 - `subscribeOrders` with Supabase Realtime or Firestore `onSnapshot`.
 - `syncOrderToPOS` with your POS webhook or kitchen printer API call.
+
+## Folders
+- `frontend/`: React (Vite). `npm install && npm run dev`
+- `backend/`: Hono + Knex. `npm install`, `cp .env.example .env`, `npm run db:setup`, `npm run api`

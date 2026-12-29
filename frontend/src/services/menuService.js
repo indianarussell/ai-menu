@@ -1,3 +1,4 @@
+import { api, poll } from './api.js';
 /**
  * Menu Service Adapter
  * --------------------
@@ -13,9 +14,6 @@
 
 import { MENU_ITEMS as SEED_MENU_ITEMS } from '../data/menuItems.js';
 
-const STORAGE_KEY = 'kopi_hearth_menu_v1';
-const SEEDED_KEY = 'kopi_hearth_menu_seeded_v1';
-const CHANNEL_NAME = 'kopi_hearth_menu_channel';
 
 export const CATEGORY_TINTS = {
   Mains: 'from-[#F6E1C8] to-[#E9B996]',
@@ -30,16 +28,6 @@ export const CATEGORY_ICONS = {
   Drinks: 'coffee',
   Desserts: 'cake',
 };
-
-function getChannel() {
-  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
-    return null;
-  }
-  if (!window.__kopiHearthMenuChannel) {
-    window.__kopiHearthMenuChannel = new BroadcastChannel(CHANNEL_NAME);
-  }
-  return window.__kopiHearthMenuChannel;
-}
 
 function slugify(text) {
   return String(text || 'dish')
@@ -85,55 +73,19 @@ function normalizeItem(item) {
   };
 }
 
-function ensureInitialized() {
-  if (typeof window === 'undefined') return;
-  if (!window.localStorage.getItem(SEEDED_KEY)) {
-    const seeded = SEED_MENU_ITEMS.map(normalizeItem);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-    window.localStorage.setItem(SEEDED_KEY, 'true');
-  }
+let cache = SEED_MENU_ITEMS.map(normalizeItem);
+const listeners = new Set();
+const emit = (type) => listeners.forEach((cb) => cb(cache, { type }));
+const refresh = async () => { cache = (await api('/menu')).map(normalizeItem); emit('SYNC'); };
+
+function push(path, method, body) {
+  api(path, { method, body, staff: true }).catch((err) => { window.alert(err.message); refresh(); });
 }
 
-function readMenu() {
-  if (typeof window === 'undefined') return SEED_MENU_ITEMS.map(normalizeItem);
-  ensureInitialized();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) && parsed.length > 0
-      ? parsed.map(normalizeItem)
-      : SEED_MENU_ITEMS.map(normalizeItem);
-  } catch {
-    return SEED_MENU_ITEMS.map(normalizeItem);
-  }
-}
-
-function writeMenu(items) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch (err) {
-    throw new Error(
-      err?.name === 'QuotaExceededError'
-        ? 'Browser storage is full. Try using a smaller photo or an image URL.'
-        : 'Could not save menu changes.'
-    );
-  }
-}
-
-function notify(payload) {
-  const channel = getChannel();
-  if (channel) channel.postMessage(payload);
-  window.dispatchEvent(new CustomEvent('kopi-hearth-menu-updated', { detail: payload }));
-}
-
-export function getMenuItems() {
-  return readMenu();
-}
+export function getMenuItems() { return cache; }
 
 export function getMenuItemById(id, list) {
-  const items = list || readMenu();
-  return items.find((item) => item.id === id) || null;
+  return (list || cache).find((item) => item.id === id) || null;
 }
 
 export function saveMenuItem(draft) {
@@ -143,7 +95,7 @@ export function saveMenuItem(draft) {
     throw new Error('Please enter a valid price in RM.');
   }
 
-  const items = readMenu();
+  const items = cache;
   const isUpdate = Boolean(draft.id && items.some((i) => i.id === draft.id));
   const tags = Array.isArray(draft.tags) ? [...draft.tags] : [];
   if (draft.isBestSeller && !tags.includes('Best Seller')) {
@@ -165,65 +117,32 @@ export function saveMenuItem(draft) {
     ? items.map((item) => (item.id === normalized.id ? normalized : item))
     : [normalized, ...items];
 
-  writeMenu(nextItems);
-  notify({ type: isUpdate ? 'ITEM_UPDATED' : 'ITEM_ADDED', item: normalized });
+  cache = nextItems;
+  emit(isUpdate ? 'ITEM_UPDATED' : 'ITEM_ADDED');
+  push(`/menu/${encodeURIComponent(normalized.id)}`, 'PUT', normalized);
   return normalized;
 }
 
 export function toggleItemAvailability(itemId) {
-  const items = readMenu();
-  let updatedItem = null;
-  const nextItems = items.map((item) => {
-    if (item.id !== itemId) return item;
-    updatedItem = { ...item, available: item.available === false };
-    return updatedItem;
-  });
-  if (!updatedItem) return null;
-  writeMenu(nextItems);
-  notify({ type: 'ITEM_UPDATED', item: updatedItem });
-  return updatedItem;
+  const item = getMenuItemById(itemId);
+  return item ? saveMenuItem({ ...item, available: item.available === false }) : null;
 }
 
 export function deleteMenuItem(itemId) {
-  const items = readMenu();
-  const nextItems = items.filter((item) => item.id !== itemId);
-  writeMenu(nextItems);
-  notify({ type: 'ITEM_DELETED', itemId });
+  cache = cache.filter((item) => item.id !== itemId);
+  emit('ITEM_DELETED');
+  push(`/menu/${encodeURIComponent(itemId)}`, 'DELETE');
 }
 
 export function resetDemoMenu() {
-  if (typeof window === 'undefined') return;
-  const seeded = SEED_MENU_ITEMS.map(normalizeItem);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-  window.localStorage.setItem(SEEDED_KEY, 'true');
-  notify({ type: 'MENU_RESET' });
+  window.alert('Demo reset is turned off now that the menu is in the database.');
 }
 
 export function subscribeMenu(callback) {
-  if (typeof window === 'undefined') return () => {};
-  const channel = getChannel();
-
-  const emit = (meta = { type: 'SYNC' }) => {
-    callback(getMenuItems(), meta);
-  };
-
-  const handleBroadcast = (e) => emit(e.data || { type: 'BROADCAST' });
-  const handleLocal = (e) => emit(e.detail || { type: 'LOCAL' });
-  const handleStorage = (e) => {
-    if (e.key === STORAGE_KEY) emit({ type: 'STORAGE' });
-  };
-
-  if (channel) channel.addEventListener('message', handleBroadcast);
-  window.addEventListener('kopi-hearth-menu-updated', handleLocal);
-  window.addEventListener('storage', handleStorage);
-
-  emit({ type: 'INIT' });
-
-  return () => {
-    if (channel) channel.removeEventListener('message', handleBroadcast);
-    window.removeEventListener('kopi-hearth-menu-updated', handleLocal);
-    window.removeEventListener('storage', handleStorage);
-  };
+  listeners.add(callback);
+  callback(cache, { type: 'INIT' });
+  const stop = poll(refresh, 15000);
+  return () => { listeners.delete(callback); stop(); };
 }
 
 /**

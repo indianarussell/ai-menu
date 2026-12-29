@@ -1,12 +1,11 @@
+import { API_BASE } from './api.js';
 import { MENU_ITEMS as DEFAULT_MENU_ITEMS, formatRM } from '../data/menuItems.js';
 import { calculateOrderTotals } from './orderService.js';
 
-const GEMINI_API_KEY = (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 export function isGeminiConfigured() {
-  return Boolean(GEMINI_API_KEY);
+  return true; // the key is held by the server
 }
 
 export function getInitialAiStatus() {
@@ -259,7 +258,7 @@ function formatGeminiHistory(history = []) {
 // ---------------------------------------------------------------------------
 
 async function postGemini(body) {
-  const res = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+  const res = await fetch(`${API_BASE}/api/gemini`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
