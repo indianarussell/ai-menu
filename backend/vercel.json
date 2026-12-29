@@ -1,5 +1,4 @@
 {
   "framework": null,
-  "bunVersion": "1.x",
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
 }
