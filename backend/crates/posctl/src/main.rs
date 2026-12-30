@@ -1,0 +1,119 @@
+//! Maintenance commands. They read the same variables as the server.
+
+use std::{error::Error, process::ExitCode};
+
+use application::UnitOfWork;
+use chrono::Utc;
+use clap::{Parser, Subcommand};
+use domain::{DayEndHour, Outlet, OutletId, OutletName};
+use infra::{Config, Database, self_check};
+use uuid::Uuid;
+
+#[derive(Parser)]
+#[command(about = "Maintenance commands for the Kopi & Hearth POS")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Create or update the tables in DATABASE_URL
+    Migrate {
+        /// Undo this many migrations instead. Deletes the data in those tables
+        #[arg(long, value_name = "STEPS")]
+        down: Option<u32>,
+    },
+    /// List migrations that have not been applied
+    Status,
+    /// Save the outlet named by OUTLET_CODE, once per database
+    OutletInit {
+        #[arg(long)]
+        name: String,
+        /// Local hour at which the trading day ends, 0 to 11
+        #[arg(long, default_value_t = 0)]
+        day_end_hour: u8,
+    },
+    /// Run parallel transactions to judge a database or connection pooler
+    CheckDb {
+        #[arg(long, default_value_t = 40)]
+        tasks: usize,
+    },
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<(), Box<dyn Error>> {
+    dotenvy::dotenv().ok();
+    let cli = Cli::parse();
+    let config = Config::from_env()?;
+    let db = Database::connect(&config).await?;
+    println!("Database: {}", config.dialect.name());
+
+    match cli.command {
+        Command::Migrate { down: None } => {
+            let pending = db.pending_migrations().await?;
+            db.migrate_up().await?;
+            println!("Applied {} migration(s).", pending.len());
+        }
+        Command::Migrate { down: Some(steps) } => {
+            db.migrate_down(steps).await?;
+            println!("Undid {steps} migration(s).");
+        }
+        Command::Status => {
+            let pending = db.pending_migrations().await?;
+            if pending.is_empty() {
+                println!("Up to date.");
+            }
+            for name in pending {
+                println!("Not applied: {name}");
+            }
+        }
+        Command::OutletInit { name, day_end_hour } => {
+            let outlet = Outlet {
+                id: OutletId(Uuid::now_v7()),
+                code: config.outlet_code.clone(),
+                name: OutletName::new(&name)?,
+                timezone: config.outlet_timezone,
+                day_end: DayEndHour::new(day_end_hour)?,
+                menu_version: 1,
+                created_at: Utc::now(),
+                version: 1,
+            };
+            let session = db.session().await?;
+            if session.outlets().find_by_code(&outlet.code).await?.is_some() {
+                println!("Outlet {} is already saved. Nothing changed.", outlet.code.as_str());
+                return Ok(());
+            }
+            session.outlets().insert(&outlet).await?;
+            session.commit().await?;
+            println!("Saved outlet {}.", outlet.code.as_str());
+        }
+        Command::CheckDb { tasks } => {
+            let report = self_check::parallel_transactions(&db, tasks).await?;
+            println!(
+                "{} of {} transactions failed in {} ms. Order numbers complete: {}.",
+                report.failed.len(),
+                report.tasks,
+                report.elapsed_ms,
+                if report.numbers_complete { "yes" } else { "no" },
+            );
+            if let Some(first) = report.failed.first() {
+                println!("First error: {first}");
+            }
+            if !report.passed() {
+                return Err("this database setup did not pass".into());
+            }
+        }
+    }
+    Ok(())
+}

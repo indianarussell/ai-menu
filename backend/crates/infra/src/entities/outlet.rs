@@ -1,0 +1,64 @@
+use domain::{DayEndHour, Outlet, OutletCode, OutletId, OutletName, RepoError};
+use sea_orm::{ActiveValue::Set, entity::prelude::*};
+
+use super::{corrupt, from_ms, to_ms};
+
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[sea_orm(table_name = "outlets")]
+pub struct Model {
+    #[sea_orm(primary_key, auto_increment = false)]
+    pub id: Uuid,
+    #[sea_orm(column_type = "String(StringLen::N(40))", unique)]
+    pub code: String,
+    #[sea_orm(column_type = "String(StringLen::N(80))")]
+    pub name: String,
+    #[sea_orm(column_type = "String(StringLen::N(64))")]
+    pub timezone: String,
+    pub day_end_hour: i32,
+    pub menu_version: i64,
+    pub created_at: i64,
+    pub version: i32,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+impl TryFrom<Model> for Outlet {
+    type Error = RepoError;
+
+    fn try_from(row: Model) -> Result<Self, RepoError> {
+        Ok(Self {
+            id: OutletId(row.id),
+            code: OutletCode::new(&row.code).map_err(|_| corrupt("outlets.code", &row.code))?,
+            name: OutletName::new(&row.name).map_err(|_| corrupt("outlets.name", &row.name))?,
+            timezone: row
+                .timezone
+                .parse()
+                .map_err(|_| corrupt("outlets.timezone", &row.timezone))?,
+            day_end: u8::try_from(row.day_end_hour)
+                .ok()
+                .and_then(|hour| DayEndHour::new(hour).ok())
+                .ok_or_else(|| corrupt("outlets.day_end_hour", row.day_end_hour))?,
+            menu_version: row.menu_version,
+            created_at: from_ms(row.created_at)?,
+            version: row.version,
+        })
+    }
+}
+
+impl From<&Outlet> for ActiveModel {
+    fn from(outlet: &Outlet) -> Self {
+        Self {
+            id: Set(outlet.id.0),
+            code: Set(outlet.code.as_str().to_owned()),
+            name: Set(outlet.name.as_str().to_owned()),
+            timezone: Set(outlet.timezone.name().to_owned()),
+            day_end_hour: Set(i32::from(outlet.day_end.get())),
+            menu_version: Set(outlet.menu_version),
+            created_at: Set(to_ms(outlet.created_at)),
+            version: Set(outlet.version),
+        }
+    }
+}

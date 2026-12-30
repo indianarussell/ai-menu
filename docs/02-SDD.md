@@ -1,0 +1,749 @@
+# System Design: Kopi & Hearth POS
+
+For developers. Requirements are in [01-FRS.md](01-FRS.md) and are referred to here by ID. Setup steps are in [03-DEVELOPER-SETUP-GUIDE.md](03-DEVELOPER-SETUP-GUIDE.md).
+
+Status: R1 in full detail, R2 and R3 as extension points only. Draft for approval, 30 December 2026. Step B0 is built, and section 10 holds its measurements.
+
+## 1. Glossary
+
+The same word is used in Rust, table names, TypeScript and the interface.
+
+| Term | Meaning | Table |
+|---|---|---|
+| `TableSession` | One party's visit, from the first scan to settling the bill. Covers one table, several after a merge, or none for takeaway | `table_sessions`, `session_tables` |
+| `Guest` | One phone in a session | `guests` |
+| `Basket`, `BasketLine` | What a session is about to order. Shared by its guests | `basket_lines` |
+| `OrderRound` | One batch sent to the kitchen. A session has many | `order_rounds` |
+| `OrderLineItem` | A dish in a round, with name, price, choices and tax class copied at order time | `order_line_items` |
+| `KitchenTicket` | The part of one round that one station cooks | `kitchen_tickets` |
+| `VoidReason` | Why a round or line was cancelled or voided | columns on both |
+| `RunningBill` | A live estimate, worked out on request and never stored | – |
+| `Bill` | The issued, frozen amounts | `bills`, `bill_lines` |
+| `BillSplit` | One payable part of a bill | `bill_splits` |
+| `Payment`, `Refund` | Money in, money out. Neither is ever changed | `payments`, `refunds` |
+| `ShiftDrawer` | One cash drawer's open period (the aggregate is `CashierShift`) | `shifts`, `cash_movements` |
+| `ApprovalGrant` | A manager's single-use permission | `approval_grants` |
+| `BusinessDate` | The trading day in the outlet's timezone, ending at `day_end_hour` | column on most tables |
+
+## 2. Strategic design
+
+| Subdomain | Kind | Why |
+|---|---|---|
+| Orders, Tables, Kitchen | Core | The shared table, rounds and tickets are what the product is |
+| Billing | Core | Wrong sen lose trust at once |
+| Menu, Shifts, AI Waiter | Supporting | Needed, tuned to this market |
+| Staff, Printing, Files, Weather | Generic | Standard problems with standard answers |
+
+Each context is a module in `domain`, `application` and `infra`. Contexts hold each other's IDs, never each other's types.
+
+```mermaid
+flowchart LR
+  subgraph Core
+    T[Tables]
+    O[Orders]
+    K[Kitchen]
+    B[Billing]
+  end
+  M[Menu] -- "price and tax snapshot" --> O
+  T -- "SessionMoved, SessionsMerged" --> O
+  O -- "RoundConfirmed" --> K
+  K -- "TicketReady" --> O
+  O -- "RoundServed, LineVoided" --> B
+  B -- "BillSettled" --> O
+  B -- "BillSettled" --> T
+  B -- "CashTaken" --> S[Shifts]
+  A[AI Waiter] -- "validated basket edits" --> T
+  A -. "anti-corruption: AiModel port" .-> G[(Gemini)]
+  B -. "anti-corruption: EInvoice port, R3" .-> I[(MyInvois)]
+  K -. "print-protocol" .-> P[(Print agent)]
+  B -. "print-protocol" .-> P
+```
+
+**Anti-corruption layers.** `AiModel` turns Gemini's tool calls into our own `ProposedEdit` values and drops anything it can't. `EInvoice` will turn a settled bill into LHDN's format without letting LHDN field names into `Billing`. `print-protocol` is a versioned ticket format, so an agent never sees domain types.
+
+**Why a kitchen line and a bill line are different models.** They change for different reasons and at different times. A kitchen line cares about station, choices, notes and progress; it has no price, and it is finished within minutes. A bill line cares about amount, discount share and tax class; it has no notes, and must stay the same for years. One dish can be one bill line and two kitchen lines (a combo with a drink), or two bill lines and one kitchen line (split between two people). One shared model would let a kitchen edit move money.
+
+## 3. Tactical design
+
+### 3.1 Aggregates
+
+| Aggregate | Always true |
+|---|---|
+| `TableSession` | A table has at most one open session. A closed or merged session accepts nothing. A guest edits only their own lines. The basket can be sent once per `basket_version`. |
+| `Order` (one `OrderRound` with its lines and tickets) | Only the transitions in 3.2 happen. Lines keep their snapshot. Ready only when every ticket that isn't cancelled is Ready. Completed only when served **and** settled. |
+| `Bill` | Lines freeze when issued. Splits add up to the total. Payments never exceed what is due, apart from cash change. Settled exactly once. |
+| `CashierShift` | One open shift per drawer. The expected amount stays hidden until a count is submitted. A closed shift never changes; a correction is a new record. |
+
+`Menu` items and `Outlet` are simple versioned records. Portions and order numbers sit outside the aggregates, because many orders change them at the same moment (5.4).
+
+### 3.2 States
+
+Who may trigger each round state is in [FR-ORD-05](01-FRS.md#44-ordering-fr-ord).
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> New: send
+  New --> Confirmed: accept
+  New --> Cancelled: cancel with reason
+  Confirmed --> Preparing: kitchen starts, or at once without a kitchen screen
+  Confirmed --> Cancelled: void with approval
+  Preparing --> Ready: last ticket ready
+  Preparing --> Cancelled: void with approval
+  Ready --> Served: mark served
+  Ready --> Cancelled: void with approval
+  Served --> Completed: bill settled
+  Served --> Cancelled: void with approval
+  Completed --> [*]
+  Cancelled --> [*]
+```
+
+If the bill was settled first, `serve` moves the round through Served to Completed in one transaction. A settled round can't be voided; that is a refund.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Table session" as TS {
+    [*] --> Open
+    Open --> BillRequested: ask for bill
+    BillRequested --> Open: new round
+    Open --> Closed: settled and served
+    BillRequested --> Closed: settled and served
+    Open --> Merged: merged into another
+    BillRequested --> Merged: merged into another
+  }
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Bill" as BL {
+    [*] --> Issued
+    Issued --> Reopened: reopen, no payment yet
+    Reopened --> [*]: replaced by a new bill
+    Issued --> PartlyPaid: payment
+    PartlyPaid --> Issued: payment voided
+    PartlyPaid --> Settled: last payment
+    Issued --> Settled: last payment
+  }
+  state "Cashier shift" as SH {
+    [*] --> Opened: float counted
+    Opened --> Counted: blind count submitted
+    Counted --> ShiftClosed: Z-report stored
+  }
+```
+
+A table's status is worked out, not stored twice: Occupied or BillRequested comes from its open session, and only Vacant, Reserved and Cleaning are saved on the table.
+
+### 3.3 Rust signatures
+
+`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). The rest are the planned shapes for B1 to B5. They were compiled together as signatures.
+
+```rust
+use domain::{BusinessDate, DomainError, MoneySen, OutletId, RepoError};
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+macro_rules! ids { ($($name:ident),+) => {$(
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)] pub struct $name(pub Uuid);
+)+}; }
+ids!(SessionId, TableId, GuestId, RoundId, LineId, BillId, SplitId, PaymentId, ShiftId, StaffId, TicketId, DishId, ModifierId);
+
+/// Hundredths of a percent: 6% is 600.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BasisPoints(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TaxClass { Fnb, AlcoholTobacco, None }
+
+/// One dated row of tax settings.
+#[derive(Clone, Copy, Debug)]
+pub struct TaxRule { pub class: TaxClass, pub rate: BasisPoints, pub effective_from: BusinessDate }
+
+impl TaxRule {
+    /// The rule in force on a date, if any.
+    pub fn in_force(rules: &[TaxRule], class: TaxClass, on: BusinessDate) -> Option<&TaxRule>;
+}
+
+/// Only built by `for_cash_due`, so nothing else can round a line or a tax.
+#[derive(Clone, Copy, Debug)]
+pub struct FiveSenRounding { due: MoneySen, adjustment: MoneySen }
+
+impl FiveSenRounding {
+    /// Endings 1, 2, 6, 7 go down; 3, 4, 8, 9 go up.
+    pub fn for_cash_due(exact: MoneySen) -> Self;
+    pub fn due(&self) -> MoneySen;
+    pub fn adjustment(&self) -> MoneySen;
+}
+
+/// 256 random bits, sent once in a cookie. Only the hash is stored.
+pub struct TableSessionToken([u8; 32]);
+pub struct TokenHash(pub [u8; 32]);
+
+impl TableSessionToken {
+    pub fn from_random(bytes: [u8; 32]) -> Self;
+    pub fn hash(&self) -> TokenHash;
+}
+
+/// A choice copied onto a line when it is ordered.
+#[derive(Clone, Debug)]
+pub struct SelectedModifier { pub id: ModifierId, pub name: String, pub price: MoneySen }
+
+pub struct PricedLine {
+    pub line: LineId,
+    pub unit_price: MoneySen,
+    pub modifiers: Vec<SelectedModifier>,
+    pub quantity: u32,
+    pub discount: MoneySen,
+    pub tax_class: TaxClass,
+}
+
+pub struct PricingPolicy {
+    /// Empty when there is no SST number (FR-BILL-03).
+    pub tax: Vec<TaxRule>,
+    pub service_charge: Option<BasisPoints>,
+    pub prices_include_tax: bool,
+}
+
+pub struct TaxLine { pub class: TaxClass, pub rate: BasisPoints, pub amount: MoneySen }
+
+pub struct BillTotals {
+    pub discount: MoneySen,
+    pub net: MoneySen,
+    pub service_charge: MoneySen,
+    pub tax: Vec<TaxLine>,
+    pub total: MoneySen,
+}
+
+pub struct PricingAndTaxEngine<'a> { policy: &'a PricingPolicy }
+
+impl<'a> PricingAndTaxEngine<'a> {
+    pub fn new(policy: &'a PricingPolicy) -> Self;
+    /// The calculation order of FR-BILL-01. Pure: the same input gives the same sen.
+    pub fn total(&self, lines: &[PricedLine], bill_discount: MoneySen, on: BusinessDate) -> Result<BillTotals, DomainError>;
+}
+
+pub enum SplitPlan { Equally(u32), ByGuest(Vec<(GuestId, Vec<LineId>)>), ByLine(Vec<Vec<LineId>>) }
+
+pub struct BillSplitCalculator;
+
+impl BillSplitCalculator {
+    /// Shares the final total by largest remainder, so parts always add up.
+    pub fn split(totals: &BillTotals, lines: &[PricedLine], plan: &SplitPlan) -> Result<Vec<MoneySen>, DomainError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoundStatus { New, Confirmed, Preparing, Ready, Served, Completed, Cancelled }
+
+impl RoundStatus {
+    pub fn can_become(self, next: RoundStatus) -> bool;
+}
+
+pub struct VoidReason(String);
+
+impl VoidReason {
+    pub fn new(raw: &str) -> Result<Self, DomainError>;
+}
+
+/// What each aggregate's module owns. Fields stay private; methods return events.
+pub struct TableSession { pub id: SessionId, pub version: i32, basket_version: i32 }
+pub struct Order { pub id: RoundId, pub version: i32, status: RoundStatus, settled: bool }
+pub struct Bill { pub id: BillId, pub version: i32, totals: BillTotals }
+pub struct CashierShift { pub id: ShiftId, pub version: i32, float: MoneySen }
+
+impl Order {
+    pub fn accept(&mut self, kitchen_uses_screen: bool) -> Result<Vec<DomainEvent>, DomainError>;
+    pub fn serve(&mut self) -> Result<Vec<DomainEvent>, DomainError>;
+    pub fn settle(&mut self) -> Result<Vec<DomainEvent>, DomainError>;
+    pub fn void(&mut self, reason: VoidReason) -> Result<Vec<DomainEvent>, DomainError>;
+}
+
+pub struct TableMergeService;
+
+impl TableMergeService {
+    /// Moves tables, guests, basket and rounds into `into`. Refused once either
+    /// session has a payment.
+    pub fn merge(into: &mut TableSession, from: &mut TableSession, any_payment: bool) -> Result<Vec<DomainEvent>, DomainError>;
+}
+
+/// Grows with each step. Events carry IDs and versions, never changed data.
+#[derive(Clone, Debug)]
+pub enum DomainEvent {
+    SessionOpened { session: SessionId },
+    SessionMoved { session: SessionId, to: TableId },
+    SessionsMerged { into: SessionId, from: SessionId },
+    SessionClosed { session: SessionId },
+    BasketChanged { session: SessionId },
+    ServiceRequested { session: SessionId },
+    RoundSent { round: RoundId, session: SessionId },
+    RoundChanged { round: RoundId, session: SessionId, status: RoundStatus },
+    LineVoided { round: RoundId, line: LineId },
+    TicketReady { ticket: TicketId, round: RoundId },
+    BillIssued { bill: BillId, session: SessionId },
+    BillSettled { bill: BillId, session: SessionId },
+    CashTaken { payment: PaymentId, shift: ShiftId, amount: MoneySen },
+    MenuChanged { menu_version: i64 },
+    AvailabilityChanged { dish: DishId, menu_version: i64 },
+    ShiftOpened { shift: ShiftId },
+    ShiftClosed { shift: ShiftId },
+}
+
+#[async_trait]
+pub trait SessionRepository: Send + Sync {
+    async fn open_for_table(&self, table: TableId) -> Result<Option<TableSession>, RepoError>;
+    async fn by_token(&self, hash: &TokenHash) -> Result<Option<(TableSession, GuestId)>, RepoError>;
+    async fn insert(&self, session: &TableSession, table: Option<TableId>) -> Result<(), RepoError>;
+    async fn save(&self, session: &TableSession) -> Result<(), RepoError>;
+}
+
+#[async_trait]
+pub trait OrderRepository: Send + Sync {
+    async fn find(&self, id: RoundId) -> Result<Option<Order>, RepoError>;
+    async fn by_session(&self, session: SessionId) -> Result<Vec<Order>, RepoError>;
+    async fn board(&self, outlet: OutletId, on: BusinessDate) -> Result<Vec<Order>, RepoError>;
+    async fn insert(&self, order: &Order) -> Result<(), RepoError>;
+    async fn save(&self, order: &Order) -> Result<(), RepoError>;
+}
+
+#[async_trait]
+pub trait PortionRepository: Send + Sync {
+    /// False when fewer than `quantity` are left. One guarded update (5.4).
+    async fn take(&self, dish: DishId, quantity: u32, on: BusinessDate) -> Result<bool, RepoError>;
+    async fn give_back(&self, dish: DishId, quantity: u32, on: BusinessDate) -> Result<(), RepoError>;
+}
+
+#[async_trait]
+pub trait BillRepository: Send + Sync {
+    async fn find(&self, id: BillId) -> Result<Option<Bill>, RepoError>;
+    async fn save(&self, bill: &Bill) -> Result<(), RepoError>;
+}
+
+#[async_trait]
+pub trait ShiftRepository: Send + Sync {
+    async fn open_for_drawer(&self, drawer: Uuid) -> Result<Option<CashierShift>, RepoError>;
+    async fn save(&self, shift: &CashierShift) -> Result<(), RepoError>;
+}
+
+pub struct AuditEntry {
+    pub id: Uuid, pub actor: Option<StaffId>, pub approver: Option<StaffId>,
+    pub action: String, pub at: DateTime<Utc>,
+}
+
+/// Append and read only. There is no update or delete to call.
+#[async_trait]
+pub trait AuditLog: Send + Sync {
+    async fn append(&self, entry: &AuditEntry) -> Result<(), RepoError>;
+    async fn list(&self, outlet: OutletId, on: BusinessDate) -> Result<Vec<AuditEntry>, RepoError>;
+}
+```
+
+## 4. Ports, adapters and flows
+
+```mermaid
+flowchart LR
+  V["api/index.rs (Vercel)"] --> R
+  S["crates/server (local, container)"] --> R
+  R["api: routes, types, live streams"] --> C["application: commands, queries, permissions"]
+  C --> D["domain: rules"]
+  C -- UnitOfWork --> DB[("PostgreSQL, MySQL or SQLite")]
+  C -- EventBus --> E["memory or Redis"]
+  C -- RateLimiter --> E
+  C -- FileStorage --> F["local folder or S3-compatible"]
+  C -- AiModel --> G["Gemini, then built-in rules"]
+  C -- WeatherSource --> W["Open-Meteo"]
+```
+
+| Port | Local adapter | Deployed adapter | Step |
+|---|---|---|---|
+| `UnitOfWork` | SeaORM | SeaORM | B0, built |
+| `EventBus` | `MemoryBus` | `RedisBus` | B0, built |
+| `AiModel` | Built-in rules | Gemini, falling back to the rules after 8 s | B1 |
+| `WeatherSource` | Open-Meteo, cached 15 min | The same, cached in Redis | B1 |
+| `FileStorage` | Folder | S3-compatible, uploaded straight from the browser | B1 |
+| `RateLimiter` | Memory | Redis | B1 for AI, B2 for the rest |
+| `PaymentGateway`, `EInvoice`, `DeliveryChannel` | – | One adapter per provider | R2, R3 |
+
+### 4.1 One write request
+
+```mermaid
+sequenceDiagram
+  participant P as Phone
+  participant A as api
+  participant C as application
+  participant DB as Database
+  participant R as Redis
+  P->>A: POST /api/guest/rounds, Idempotency-Key
+  A->>A: session from cookie, check the request's shape
+  A->>C: SendBasket
+  C->>DB: BEGIN
+  C->>DB: claim the idempotency key
+  C->>DB: load session, basket, dishes
+  C->>C: domain checks and prices
+  C->>DB: take portions, next order number
+  C->>DB: round, lines, outbox rows, session version + 1
+  C->>DB: COMMIT
+  C->>R: publish the new events
+  C->>DB: mark them sent, and resend up to 5 older ones
+  A-->>P: 201 with the round
+```
+
+The reply waits for the publish, because on Vercel nothing may run after it. If Redis is down the order is still saved, and the outbox sends the event later.
+
+**Idempotency.** The key is unique per session. A repeat returns the stored reply. A repeat with a different body is 422.
+
+**A diner sends while the cashier merges.** Both change the session's `version`, so one of them loses. The order command then looks its guest up again. If the session was merged, the guest now belongs to the other one, and the command runs once more there. The diner notices nothing.
+
+**Two phones send at once.** Each request carries the `basket_version` it saw. The second finds a newer one and gets 409 `basket_already_sent`.
+
+### 4.2 Live updates
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant I as Instance 2
+  participant R as Redis
+  participant J as Instance 1
+  B->>I: GET /api/events (cookie)
+  I->>I: choose channels from the cookie
+  I->>R: subscribe, once per instance
+  I-->>B: hello
+  B->>B: refetch everything on screen
+  J->>R: publish RoundSent
+  R-->>I: RoundSent
+  I-->>B: update {event, entityId, entityVersion}
+  B->>B: invalidate that query and refetch
+  I-->>B: bye, after 240 s
+  B->>I: reconnect after 1 s
+```
+
+| Message | The client does |
+|---|---|
+| `hello` | Refetches everything on screen |
+| `update` | Invalidates the matching query |
+| `resync` | Refetches everything; some messages were missed |
+| `bye` | Nothing. The browser reconnects by itself |
+| comment every 20 s | Nothing. It keeps proxies from closing the line |
+
+If the Redis subscription drops, the instance ends its streams instead of leaving them silently deaf. A reconnect that gets 503 makes `EventSource` stop for good, so the client wrapper creates a new one with a growing wait, and starts polling after 10 s without a stream. One tab holds the stream and shares it through `BroadcastChannel`. Diners' streams close when the tab is hidden.
+
+### 4.3 Printing
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Queued: same transaction as the round
+  Queued --> Claimed: agent, for 60 s
+  Claimed --> Printed
+  Claimed --> Queued: claim ran out before printing began
+  Claimed --> Failed: retries and backup used up
+  Claimed --> NeedsCheck: stopped part-way
+  NeedsCheck --> Queued: kitchen ticket, marked POSSIBLE DUPLICATE
+  NeedsCheck --> Queued: receipt, after staff say so
+  Queued --> Expired: older than 10 min, or 10 s for the drawer
+  Queued --> Cancelled
+```
+
+The agent isn't a browser, so it sends its credential in an `Authorization` header instead of a cookie, and can reach only `/api/agent/*`. The agent owns the physical connection; the server owns routing. Failure behaviour is in FR-INT-03.
+
+### 4.4 Security
+
+- **Cookies** are `HttpOnly`, `Secure`, `SameSite=Lax`. Every request that changes something must carry our `Origin`.
+- **PINs** use `argon2id`. Session, device and agent tokens are 256 random bits, stored as SHA-256 hashes.
+- **Approval grants** are used with one guarded update: `used_at` changes from NULL where action, target, amount and expiry all match. Zero rows means refused.
+- **Logs** hold the path but never the query string, and configuration hides connection strings.
+
+## 5. Database
+
+### 5.1 R1 tables
+
+```mermaid
+erDiagram
+  outlets ||--o{ zones : has
+  zones ||--o{ dining_tables : has
+  dining_tables ||--o{ session_tables : "covered by"
+  table_sessions ||--o{ session_tables : covers
+  table_sessions ||--o{ guests : joins
+  table_sessions ||--o{ basket_lines : holds
+  table_sessions ||--o{ service_requests : raises
+  table_sessions ||--o{ order_rounds : places
+  order_rounds ||--|{ order_line_items : contains
+  order_rounds ||--o{ kitchen_tickets : "split into"
+  menu_categories ||--o{ menu_items : groups
+  menu_items ||--o{ menu_variants : offers
+  menu_items ||--o{ item_modifier_groups : uses
+  modifier_groups ||--o{ item_modifier_groups : "attached by"
+  modifier_groups ||--|{ modifiers : lists
+  menu_items ||--o{ menu_translations : "named in"
+  menu_items ||--o{ daily_portions : limits
+  table_sessions ||--o{ bills : billed
+  bills ||--|{ bill_lines : freezes
+  bills ||--o{ bill_splits : "divided into"
+  bills ||--o{ payments : "paid by"
+  payments ||--o{ refunds : "returned by"
+  shifts ||--o{ payments : takes
+  shifts ||--o{ cash_movements : records
+  staff ||--o{ approval_grants : approves
+  print_agents ||--o{ printers : drives
+  printers ||--o{ print_jobs : prints
+```
+
+Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a query filters by it. "v" marks a `version` column. Money ends in `_sen`; times end in `_at`.
+
+| Step | Table | Columns beyond `id` | Indexes |
+|---|---|---|---|
+| B0 | `outlets` v | code(40), name(80), timezone(64), day_end_hour, menu_version, created_at | unique code |
+| B0 | `daily_counters` | **outlet_id, business_date**, last_value | primary key |
+| B0 | `outbox` | channel(80), event(64), entity_id, entity_version, occurred_at, published_at | (published_at, occurred_at) |
+| B1 | `outlet_settings` v | outlet_id, key(64), value text, effective_from | unique (outlet_id, key, effective_from) |
+| B1 | `menu_categories` v | outlet_id, name(60), position | (outlet_id, position) |
+| B1 | `menu_items` v | category_id, legacy_id(120), name(120), description text, price_sen, prep_minutes, halal_status(24), allergens_recorded, tax_class(24), station(40), weather_affinity(64), photo_url(500), is_available, archived_at | unique (outlet_id, legacy_id), (category_id) |
+| B1 | `item_labels` | **item_id, kind(16), value(80)**: tags, aliases, note chips, allergens | primary key |
+| B1 | `idempotency_keys` | **scope(80), key(64)**, body_hash(64), reply text, created_at | primary key, (created_at) |
+| B1 | `order_rounds` v | table_session_id null, order_number, status(24), source(24), is_rush, void_reason(200), business_date, created_at, settled_at | (table_session_id), (outlet_id, business_date, status), (created_at) |
+| B1 | `order_line_items` v | round_id, menu_item_id, guest_id, name(120), variant_name(60), unit_price_sen, quantity, note(200), tax_class(24), voided_at, void_reason(200) | (round_id) |
+| B1 | `order_line_modifiers` | line_id, modifier_id, name(80), price_sen | (line_id) |
+| B1 | `payments` | bill_id null, shift_id null, method(24), amount_sen, tendered_sen, rounding_sen, reference(80), business_date, created_at, voided_at | (bill_id), (shift_id), (business_date) |
+| B1 | `ai_suggestions` | guest_ref(64), menu_item_id, stage(16), business_date, created_at | (outlet_id, business_date) |
+| B2 | `staff` v | name(80), role(24), is_approver, pin_hash(200), language(8), archived_at | (outlet_id) |
+| B2 | `devices` | name(80), token_hash(64), registered_by, revoked_at | unique token_hash |
+| B2 | `pin_attempts` v | **device_id, staff_id**, failures, locked_until | primary key |
+| B2 | `approval_grants` | action(40), target_id, amount_sen, requested_by, approved_by, expires_at, used_at | (expires_at) |
+| B2 | `audit_entries` | actor_id, approver_id, action(60), target(80), before text, after text, business_date, created_at | (outlet_id, business_date) |
+| B3 | `zones` v, `dining_tables` v | name(60), position; zone_id, label(20), qr_key(64), base_status(16) | unique qr_key |
+| B3 | `table_sessions` v | status(24), basket_version, merged_into_id, business_date, opened_at, closed_at | (outlet_id, status), (business_date) |
+| B3 | `session_tables` | session_id, table_id, open_table_key null, joined_at, left_at | **unique open_table_key**, (session_id) |
+| B3 | `guests` | session_id, token_hash(64), nickname(30), colour(16), language(8) | unique token_hash, (session_id) |
+| B3 | `basket_lines` v | session_id, guest_id, menu_item_id, variant_id, choices text, merge_key(64), note(200), quantity | (session_id) |
+| B3 | `service_requests` v | session_id, kind(24), created_at, acknowledged_by, acknowledged_at | (outlet_id, acknowledged_at) |
+| B4 | `menu_variants` v, `modifier_groups` v, `modifiers` v, `item_modifier_groups` | names(80), price_sen; min and max choices; position | by parent |
+| B4 | `combo_slots`, `menu_translations`, `stations` | slot rules; language(8), name, description; name(60) | by parent |
+| B4 | `daily_portions` | **menu_item_id, business_date**, portions_left | primary key |
+| B4 | `kitchen_tickets` v | round_id, station_id, status(24), started_at, ready_at | (round_id), (station_id, status) |
+| B4 | `print_agents`, `printers` v, `print_routes` v, `print_jobs` v | token_hash(64), last_seen_at; paper_dots; purpose(40), backup_printer_id; kind(24), status(24), body text, claimed_until, created_at | (outlet_id, status, created_at) |
+| B5 | `tax_rules` | tax_class(24), rate_bp, effective_from | unique (outlet_id, tax_class, effective_from) |
+| B5 | `bills` v | table_session_id, bill_number, status(24), discount_sen, net_sen, service_charge_sen, total_sen, business_date, issued_at, settled_at | (table_session_id), (business_date) |
+| B5 | `bill_lines`, `bill_taxes`, `bill_splits` v | snapshots; tax_class, rate_bp, amount_sen; amount_sen, paid_sen | (bill_id) |
+| B5 | `refunds` | payment_id, shift_id, amount_sen, reason(200), approved_by, created_at | (payment_id), (shift_id) |
+| B5 | `shifts` v, `cash_movements`, `shift_corrections` | drawer(40), open_drawer_key null, float_sen, counted_sen, expected_sen, z_report text; kind, amount_sen, reason(200) | **unique open_drawer_key**, (shift_id) |
+
+### 5.2 First migration
+
+[`m20261230_000001_foundation.rs`](../backend/crates/migration/src/m20261230_000001_foundation.rs) creates the three B0 tables with SeaORM's builder. Each step adds its own migration, so a table never exists before the code that uses it.
+
+### 5.3 How each portability rule is met
+
+| Rule | Met by |
+|---|---|
+| Builder migrations only | `crates/migration`. The one place with SQL text is the test helper that creates scratch databases |
+| UUIDv7 made in Rust | `Uuid::now_v7()`, `auto_increment = false`, `exec_without_returning` |
+| Money is `BIGINT` sen | `MoneySen(i64)`, checked arithmetic. Contract test beyond 53 bits |
+| Enums as text | `DeriveActiveEnum` on `VARCHAR(24)` |
+| Explicit string lengths | `string_len` in migrations **and** a check in the domain, because SQLite ignores column lengths |
+| UTC time | `BIGINT` milliseconds. The builder's date columns on MySQL keep whole seconds only, so a saved time would come back different |
+| `BusinessDate` | Worked out in Rust, stored as `DATE` |
+| No special features | No partial indexes, arrays, JSON filters, `LISTEN` or advisory locks |
+| One open session per table | `session_tables.open_table_key` is the table ID while open and NULL after. All three databases allow many NULLs in a unique index. The key is on the link table, so a merged session can hold several |
+| Optimistic locking | `WHERE version = ?`; zero rows is `RepoError::VersionConflict` |
+| Deadlock and busy errors | `retry::on_busy` reruns the whole transaction up to 3 times, with random waits |
+| Daily numbers | 5.4 |
+| Opaque JSON | `reply`, `before`, `after`, `choices`, `z_report` and `body` are text and never filtered |
+
+SQLite transactions start with `BEGIN IMMEDIATE`. Otherwise a transaction that reads before it writes fails with "busy" at once, without waiting.
+
+### 5.4 Counters many people change at once
+
+The brief asked for a version check on the daily order number. Only one waiting order can win each attempt, so with three retries some orders fail in a rush. Measured on this machine, orders lost:
+
+| Orders at once | Version check, PostgreSQL 16 | Version check, MySQL 8.0 | One-step update, all three |
+|---|---|---|---|
+| 5 | 0 | 0 | 0 |
+| 20 | 3 | 1 | 0 |
+| 40 | 7 | 10 | 0 |
+
+So counters use one guarded update inside the order's transaction, and the row lock makes the others wait their turn:
+
+- Order number: `last_value = last_value + 1`, then read it back in the same transaction.
+- Portions: `portions_left = portions_left - n WHERE portions_left >= n`. Zero rows means not enough.
+
+The day's row is created **before** the transaction starts. Creating it inside many parallel transactions risks deadlocks on MySQL. Dishes are always updated in ID order for the same reason.
+
+Everything else keeps the version check. A version conflict is never retried blindly: the command reloads and lets the domain decide again.
+
+### 5.5 Adding another database
+
+PostgreSQL, MySQL 8 and SQLite are the only ones in scope. A new one needs a decision first, then:
+
+1. Confirm SeaORM has a driver. SQL Server needs the paid SeaORM X.
+2. Add its feature in the workspace `Cargo.toml`.
+3. Add a `Dialect` variant and its begin, busy, duplicate and too-long rules in `infra/src/dialect/`.
+4. Add it to the CI matrix, and pass the contract tests without changing them.
+5. Test its pooler with `posctl check-db`, and write down its connection rules in the developer guide.
+6. Pass the go-live checks for a new customer database.
+
+## 6. API
+
+All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and times are ISO 8601 in UTC. The generated description is [`openapi.json`](../frontend/src/api/openapi.json).
+
+| Who | Endpoints | Step |
+|---|---|---|
+| Anyone | `GET /health/live`, `GET /health/ready` | B0, built |
+| Anyone | `GET /menu` (ETag from `menu_version`), `GET /outlet`, `GET /weather` | B1 |
+| Guest | `POST /guest/ai/messages` | B1 |
+| Guest | `POST /guest/session` (QR key), `GET /guest/session` | B3 |
+| Guest | `GET /guest/basket`, `POST, PATCH, DELETE /guest/basket/lines`, `POST /guest/basket/quote` | B1 quote, B3 rest |
+| Guest | `POST /guest/rounds`, `GET /guest/rounds`, `POST /guest/rounds/{id}/copy` | B1, copy in B4 |
+| Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, B5 |
+| Staff | `POST /staff/devices`, `POST /staff/sign-in`, `POST /staff/switch`, `POST /staff/approvals` | B2 |
+| Staff | `GET /rounds`, `PATCH /rounds/{id}`, `POST /rounds/{id}/accept`, `/start`, `/ready`, `/serve`, `/cancel`, `/void`, `/rush` | B1 on |
+| Staff | `GET /tables`, `POST /sessions`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/close` (until B5) | B3 |
+| Kitchen | `GET /kitchen/tickets`, `POST /kitchen/tickets/{id}/start`, `/ready` | B4 |
+| Menu | `PUT, DELETE /menu/items/{id}`, `POST /menu/items/{id}/availability`, `/portions`, `POST /menu/photos` | B1, B4 |
+| Billing | `POST /sessions/{id}/bill`, `POST /bills/{id}/reopen`, `/splits`, `/discounts`, `/payments`, `POST /payments/{id}/void`, `/refunds` | B5 |
+| Shifts | `POST /shifts`, `/shifts/{id}/cash`, `/count`, `/close`, `GET /shifts/{id}/z-report` | B5 |
+| Admin | `/admin/settings`, `/admin/staff`, `/admin/audit`, `/admin/reports/*`, `/admin/printing/*` | B1 to B6 |
+| Agent | `POST /agent/connect`, `GET /agent/events`, `GET /agent/jobs`, `POST /agent/jobs/{id}/claim`, `/result` | B4 |
+| Live | `GET /events` | B1 |
+| Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0, removed in B3 |
+
+Sending the basket (`Idempotency-Key: 01a2c603-…`):
+
+```json
+{ "basketVersion": 7, "scope": "everyone" }
+```
+
+```json
+{
+  "id": "01a2c603-d0ea-7338-9296-92817b7c465d",
+  "orderNumber": 42,
+  "status": "new",
+  "lines": [
+    { "id": "01a2c603-d0ec-74a1-961e-26df9641e9e4", "name": "Nasi Lemak Ayam Berempah",
+      "quantity": 2, "unitPriceSen": 1890, "lineTotalSen": 3780, "note": "Less spicy",
+      "modifiers": [], "guest": { "nickname": "Mei", "colour": "sage" } }
+  ],
+  "estimatedWaitMinutes": { "from": 15, "to": 20 },
+  "version": 1
+}
+```
+
+A sold-out dish (422):
+
+```json
+{ "code": "lines_unavailable", "message": "Some dishes just sold out.",
+  "lines": [{ "lineId": "01a2c603-…", "name": "Heritage Sarawak Laksa", "reason": "sold_out" }] }
+```
+
+Quote (`POST /guest/basket/quote`):
+
+```json
+{ "netSen": 7210, "serviceChargeSen": 721, "taxes": [{ "class": "fnb", "rateBp": 600, "amountSen": 433 }],
+  "totalSen": 8364, "cashDueSen": 8365, "isEstimate": true }
+```
+
+| Error | HTTP | `code` |
+|---|---|---|
+| Bad shape | 400 | `bad_request` |
+| Not signed in, or session closed | 401 | `not_signed_in`, `session_closed` |
+| Role not allowed | 403 | `not_allowed` |
+| Needs a manager | 403 | `approval_needed`, with `action` and `amountSen` |
+| Not found | 404 | `not_found` |
+| Someone else changed it | 409 | `version_conflict`, `basket_already_sent`, `already_paid`, `duplicate` |
+| A rule says no (`DomainError`) | 422 | `rule_violation`, `invalid_transition`, `lines_unavailable`, `ordering_paused` |
+| Too many requests | 429 | `slow_down`, with `Retry-After` |
+| Database busy, or live updates down | 503 | `busy`, `live_updates_down` |
+| Anything unexpected | 500 | `internal`. Details go to the log only |
+
+## 7. Frontend
+
+### 7.1 Where each component goes
+
+| Today | B1 onwards (`frontend/src/`) |
+|---|---|
+| `pages/MenuPage.jsx` | `features/guest-menu/MenuPage.tsx` |
+| `components/MenuCard.jsx`, `SpotlightStrip.jsx` | `features/guest-menu/` |
+| `components/CustomizeItemSheet.jsx`, `CartDrawer.jsx` | `features/basket/` |
+| `components/AiWaiterDrawer.jsx` | `features/ai-waiter/` |
+| `components/OrderTracker.jsx` | `features/order-tracker/` |
+| `pages/CounterPage.jsx` | `features/order-board/CounterPage.tsx` |
+| `OrderTicket` inside `CounterPage.jsx` | `features/order-board/OrderTicket.tsx` |
+| `components/OrderOverrideModal.jsx` | `features/order-board/` |
+| `components/MenuManagerPanel.jsx` | `features/menu-manager/` |
+| `components/TableQrModal.jsx` | `features/tables/` |
+| `services/*.js` | Typed hooks in each feature, over `api/client.ts` |
+| `utils/audioChime.js` | `shared/audioChime.ts` |
+| `data/menuItems.js` | Removed. `formatRM` becomes `shared/formatSen.ts` |
+
+New: `features/kitchen`, `features/billing`, `features/shifts`, `features/staff`, `features/admin`. What each keeps and gains is in section 3 of the brief.
+
+**Rules.** Same markup, classes and wording. New components use the `@theme` colour tokens. A guest route never imports from a staff feature; a lint rule and the bundle budget both check it.
+
+### 7.2 Server state
+
+| Query key | Refetched when |
+|---|---|
+| `['outlet']`, `['menu', language]` | `MenuChanged`, `AvailabilityChanged` |
+| `['basket']` | `BasketChanged`, `RoundSent` |
+| `['rounds', 'mine']` | `RoundSent`, `RoundChanged`, `SessionMoved`, `SessionsMerged` |
+| `['rounds', 'board', filters]`, `['tickets', station]` | `RoundSent`, `RoundChanged`, `LineVoided`, `TicketReady` |
+| `['tables']` | Any session event, `BillIssued`, `BillSettled` |
+| `['bill', sessionId]` | `RoundChanged`, `LineVoided`, `BillIssued`, `BillSettled` |
+| `['shift', drawer]` | `CashTaken`, `ShiftOpened`, `ShiftClosed` |
+
+| Action | Shown before the server replies? | If it fails |
+|---|---|---|
+| Basket add, change, remove | Yes | Put back the previous basket, show a toast |
+| Sold-out toggle, kitchen start and ready | Yes | Put back the previous state, show a toast |
+| Send order, payment, void, discount, close shift | **Never** | Button stays disabled with a spinner. Order retries reuse the same key |
+
+Zustand holds only the unsent basket copy (saved on the phone), open drawers, language and sound. Server data never goes there.
+
+## 8. Folder structure and tests
+
+The structure is section 11 of the brief. During B0 the old Hono server sits in `legacy-backend/`, because both can't own `backend/api/index`. B1 deletes it.
+
+| Layer | Tool | Covers | Runs |
+|---|---|---|---|
+| Domain | `cargo test`, `proptest` | Money, transitions, splits, dates | Every pull request |
+| Repositories | `infra/tests/contract.rs` | Section 5 on three databases | Every pull request, one job each |
+| Event bus | `infra/tests/redis_bus.rs` | Delivery between instances, dropped subscriptions | Every pull request |
+| API | `api/tests` | Permissions, codes, retries, races | Every pull request |
+| Types | `npm run api:generate`, then `git diff` | Rust and TypeScript agree | Every pull request |
+| Screens | Playwright | 78 baseline pictures, then full flows | Every pull request |
+| Print agent | Simulated printer, picture comparison | FR-INT-03, both paper widths, three languages | From P1 |
+| Deployment | `scripts/staging-check.mjs` | Health, streams past 300 s, two instances | After each staging deploy |
+
+| Race | Test | Step |
+|---|---|---|
+| Diner sends while the cashier merges | `api: send_during_merge` | B3 |
+| Dish sells out in a basket | `api: sold_out_at_submit` | B1 |
+| Two phones send the shared basket | `api: basket_sends_once` | B3 |
+| Many order the last portions | `contract: last_portions` | B4 |
+| Two cashiers settle one bill | `api: settle_once` | B5 |
+| Two agents claim one job | `contract: claim_once` | B4 |
+| Network drops after commit | `api: retry_after_lost_reply` | B1 |
+
+## 9. Hosting
+
+- One customer, one deployment: own Vercel projects, database, Redis and file storage, from the same code.
+- Both projects run in Singapore (`sin1`). `frontend/` rewrites `/api/*` to `backend/`, so the browser sees one origin.
+- The server refuses to start on Vercel with SQLite or with `EVENT_BUS=memory`.
+- The pool is lazy: a server that starts while the database is down still answers `/health/live`.
+- Migrations run before a new version goes live, and are additive within one release, so the old version keeps working during a deploy.
+- **Leaving Vercel** means running `crates/server` in a container. The router and adapters are the same.
+
+## 10. B0 measurements
+
+Taken on one Linux machine with everything local, so they prove behaviour, not speed on Vercel.
+
+| Check | Result |
+|---|---|
+| Contract tests | 12 of 12 on SQLite, PostgreSQL 16 and MySQL 8.0 |
+| 40 parallel transactions, direct connection | 0 failed |
+| The same through PgBouncer in transaction mode, normal settings | 40 of 40 failed: `prepared statement already exists` |
+| The same with `DB_POOLED=on` | 0 failed, three runs |
+| Two instances (one plain server, one Vercel binary run locally) sharing Redis, 6 streams for 330 s | 642 deliveries, 0 missed, 321 between instances, 95% within 10 ms. All 6 streams closed cleanly at 240 s and reconnected |
+| SQL statements for the smallest write that also publishes an event | 5: `BEGIN`, insert, `COMMIT`, look for unsent events, mark as sent |
+| Guest JavaScript | 128.4 kB gzip, unchanged. B1 must bring it down |
+
+**Not measured yet, because it needs the real accounts:** anything on Vercel itself, Prisma Postgres and its pooled address, and Upstash's command and memory use. Section 5 of the developer guide has the steps.

@@ -1,0 +1,71 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[workspace.dependencies]
+domain = { path = "crates/domain" }
+application = { path = "crates/application" }
+infra = { path = "crates/infra" }
+migration = { path = "crates/migration" }
+api = { path = "crates/api" }
+
+async-trait = "0.1"
+axum = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+chrono-tz = "0.10"
+clap = { version = "4", features = ["derive"] }
+dotenvy = "0.15"
+futures = "0.3"
+rand = "0.9"
+redis = { version = "1", features = ["tokio-rustls-comp", "tls-rustls-webpki-roots", "connection-manager"] }
+sea-orm = { version = "2.0.4", default-features = false, features = [
+    "macros", "with-chrono", "with-uuid", "runtime-tokio-rustls",
+    "sqlx-sqlite", "sqlx-mysql", "sqlx-postgres",
+] }
+sea-orm-migration = { version = "2.0.4", default-features = false, features = [
+    "runtime-tokio-rustls", "sqlx-sqlite", "sqlx-mysql", "sqlx-postgres",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+utoipa = { version = "6", features = ["axum_extras", "chrono", "uuid"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+
+# The Vercel package. Vercel compiles the binary below into one function, and
+# vercel.json sends every path to it. Local work uses crates/server instead.
+[package]
+name = "kopi-vercel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "index"
+path = "api/index.rs"
+
+[dependencies]
+api.workspace = true
+tokio.workspace = true
+tower.workspace = true
+vercel_runtime = { version = "2.4", features = ["axum"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+
+# Keeps test and dev builds small; three database drivers produce a lot of debug info.
+[profile.dev]
+debug = "line-tables-only"

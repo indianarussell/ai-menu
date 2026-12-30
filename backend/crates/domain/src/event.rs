@@ -1,0 +1,121 @@
+use std::{fmt, str::FromStr};
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+use crate::{DomainError, RepoError};
+
+/// Who may hear about an event. The server picks a caller's channels from
+/// their cookie; a client never names one.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Channel {
+    Counter,
+    Kitchen {
+        station: String,
+    },
+    Session {
+        id: Uuid,
+    },
+    /// The B0 staging check. Removed in B3 when real channels are in use.
+    Probe,
+}
+
+impl fmt::Display for Channel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Counter => write!(f, "counter"),
+            Self::Kitchen { station } => write!(f, "kitchen:{station}"),
+            Self::Session { id } => write!(f, "session:{id}"),
+            Self::Probe => write!(f, "probe"),
+        }
+    }
+}
+
+impl FromStr for Channel {
+    type Err = DomainError;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        let invalid = DomainError::Invalid { field: "channel" };
+        match raw.split_once(':') {
+            None if raw == "counter" => Ok(Self::Counter),
+            None if raw == "probe" => Ok(Self::Probe),
+            Some(("kitchen", station)) if !station.is_empty() => {
+                Ok(Self::Kitchen { station: station.to_owned() })
+            }
+            Some(("session", id)) => {
+                Uuid::parse_str(id).map(|id| Self::Session { id }).map_err(|_| invalid)
+            }
+            _ => Err(invalid),
+        }
+    }
+}
+
+/// Something that happened. Events carry IDs and versions, never the changed
+/// data; clients refetch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DomainEvent {
+    ProbeSent,
+}
+
+impl DomainEvent {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ProbeSent => "probe.sent",
+        }
+    }
+}
+
+impl FromStr for DomainEvent {
+    type Err = DomainError;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        match raw {
+            "probe.sent" => Ok(Self::ProbeSent),
+            _ => Err(DomainError::Invalid { field: "event" }),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EventEnvelope {
+    pub id: Uuid,
+    pub channel: Channel,
+    pub event: DomainEvent,
+    pub entity_id: Uuid,
+    pub entity_version: i32,
+    pub occurred_at: DateTime<Utc>,
+}
+
+/// Events saved in the same transaction as the change they describe.
+#[async_trait]
+pub trait OutboxRepository: Send + Sync {
+    async fn append(&self, event: &EventEnvelope) -> Result<(), RepoError>;
+    async fn mark_published(&self, ids: &[Uuid], at: DateTime<Utc>) -> Result<(), RepoError>;
+    /// Oldest first. Used to resend events whose first publish failed.
+    async fn unpublished_before(
+        &self,
+        cutoff: DateTime<Utc>,
+        limit: u64,
+    ) -> Result<Vec<EventEnvelope>, RepoError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_names_survive_a_round_trip() {
+        for channel in [
+            Channel::Counter,
+            Channel::Probe,
+            Channel::Kitchen { station: "bar".into() },
+            Channel::Session { id: Uuid::from_u128(7) },
+        ] {
+            assert_eq!(channel.to_string().parse::<Channel>().unwrap(), channel);
+        }
+        for bad in ["", "kitchen:", "session:7", "admin"] {
+            assert!(bad.parse::<Channel>().is_err());
+        }
+    }
+}

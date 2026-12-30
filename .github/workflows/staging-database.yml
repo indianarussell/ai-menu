@@ -1,0 +1,54 @@
+name: Staging database
+
+# Keeps the staging connection string in GitHub, so nobody needs a copy on
+# their own computer. Add it as the secret DATABASE_URL in the "staging"
+# environment, under Settings > Environments.
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to do
+        type: choice
+        default: status
+        options: [status, migrate, outlet-init, check-db]
+      outlet_name:
+        description: Outlet name, for outlet-init only
+        type: string
+        default: Kopi & Hearth
+      pooled_address:
+        description: Use the pooled address (secret DATABASE_URL_POOLED), for check-db only
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: staging-database
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    environment: staging
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: staging
+      DB_MAX_CONNECTIONS: 8
+      COMMAND: ${{ inputs.command }}
+      OUTLET_NAME: ${{ inputs.outlet_name }}
+      DATABASE_URL: ${{ inputs.pooled_address && inputs.command == 'check-db' && secrets.DATABASE_URL_POOLED || secrets.DATABASE_URL }}
+      DB_POOLED: ${{ inputs.pooled_address && inputs.command == 'check-db' && 'on' || 'off' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - run: cargo build --locked --release -p posctl
+      - run: |
+          case "$COMMAND" in
+            outlet-init) ./target/release/posctl outlet-init --name "$OUTLET_NAME" ;;
+            *) ./target/release/posctl "$COMMAND" ;;
+          esac

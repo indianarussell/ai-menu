@@ -8,3 +8,13 @@ dist
 .env*
 !.env.example
 dev.sqlite
+
+# Rust backend
+target
+*.db
+*.db-shm
+*.db-wal
+
+# Playwright
+test-results
+playwright-report

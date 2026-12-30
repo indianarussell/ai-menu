@@ -1,0 +1,269 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kopi & Hearth POS API",
+    "description": "Generated from the Rust handlers. Do not edit.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "The process is running. Touches nothing else.",
+        "operationId": "live",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Live"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "The database and event bus both answer.",
+        "operationId": "ready",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staging/ping": {
+      "post": {
+        "tags": [
+          "staging"
+        ],
+        "summary": "Saves an event, publishes it and replies, the way real commands do.",
+        "operationId": "ping",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ping"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staging/stream": {
+      "get": {
+        "tags": [
+          "staging"
+        ],
+        "summary": "A live stream of pings from any instance.",
+        "operationId": "stream",
+        "responses": {
+          "200": {
+            "description": "Server-sent events: hello, update, resync, bye",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamEvent"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Dependency": {
+        "type": "object",
+        "required": [
+          "kind",
+          "connected",
+          "latencyMs"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "example": "postgresql"
+          },
+          "latencyMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "The body of every error reply. `code` is stable and safe to test against;\n`message` is for people.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "version_conflict"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Live": {
+        "type": "object",
+        "required": [
+          "instanceId"
+        ],
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "Ping": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "instanceId"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instanceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The instance that sent it. Compare with the one in the stream's hello."
+          }
+        }
+      },
+      "Ready": {
+        "type": "object",
+        "required": [
+          "ready",
+          "instanceId",
+          "database",
+          "eventBus",
+          "outletConfigured"
+        ],
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/Dependency"
+          },
+          "eventBus": {
+            "$ref": "#/components/schemas/Dependency"
+          },
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outletConfigured": {
+            "type": "boolean",
+            "description": "False until `posctl outlet-init` has been run."
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StreamEvent": {
+        "type": "object",
+        "description": "Says what changed, not what it changed to. The client refetches.",
+        "required": [
+          "id",
+          "event",
+          "entityId",
+          "entityVersion",
+          "occurredAt"
+        ],
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entityVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "event": {
+            "type": "string",
+            "example": "probe.sent"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StreamHello": {
+        "type": "object",
+        "description": "First message on every stream. The client refetches everything it shows.",
+        "required": [
+          "instanceId"
+        ],
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    }
+  }
+}
