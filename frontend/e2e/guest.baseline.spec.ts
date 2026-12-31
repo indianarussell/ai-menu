@@ -4,7 +4,7 @@ import { COUNTER_EDIT, MENU, mockApi, round, settled, shoot } from './support/mo
 
 async function openMenu(page: Page, options: Parameters<typeof mockApi>[1] = {}) {
   await mockApi(page, options);
-  await page.goto('/menu?table=4');
+  await page.goto('/menu');
   await expect(page.getByText('31°C')).toBeVisible();
   await settled(page);
 }

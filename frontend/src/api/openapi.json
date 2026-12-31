@@ -424,12 +424,274 @@
         }
       }
     },
+    "/api/admin/tables": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "add_tables",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TablesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/tables/{id}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Refused while people sit there.",
+        "operationId": "edit_table",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Refused while people sit there. Past orders keep the table's name.",
+        "operationId": "remove_table",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/tables/{id}/key": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Makes a new QR code. The printed one stops working at once.",
+        "operationId": "new_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/zones": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "add_zone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/zones/{id}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "rename_zone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Only a zone without tables.",
+        "operationId": "remove_zone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
           "live"
         ],
-        "summary": "Live updates. The server picks what a caller may hear from their cookies:\neveryone gets menu changes, a phone gets its own orders, and the counter\ngets every order.",
+        "summary": "Live updates. The server picks what a caller may hear from their cookies:\neveryone gets menu changes, a phone gets its own table, and the counter gets\neverything.",
         "operationId": "listen",
         "responses": {
           "200": {
@@ -451,28 +713,6 @@
               }
             }
           }
-        }
-      }
-    },
-    "/api/guest/ai/added": {
-      "post": {
-        "tags": [
-          "guest"
-        ],
-        "summary": "The diner tapped + Add on a suggestion card. For the results report only.",
-        "operationId": "added",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuggestionAdded"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {}
         }
       }
     },
@@ -532,18 +772,57 @@
         }
       }
     },
-    "/api/guest/basket/quote": {
-      "post": {
+    "/api/guest/basket": {
+      "get": {
         "tags": [
           "guest"
         ],
-        "summary": "The real price of a basket.",
-        "operationId": "quote",
+        "operationId": "basket",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasketBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/basket/lines/{id}": {
+      "put": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Adds a line under an ID the phone made up, or changes one of its own.",
+        "operationId": "set_line",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QuoteInput"
+                "$ref": "#/components/schemas/BasketLineInput"
               }
             }
           },
@@ -554,11 +833,126 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuoteBody"
+                  "$ref": "#/components/schemas/BasketBody"
                 }
               }
             }
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Removes one of the phone's own lines. Nothing happens if it is gone already.",
+        "operationId": "remove_line",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasketBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/basket/sold-out": {
+      "delete": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Takes out everyone's dishes that can no longer be ordered.",
+        "operationId": "remove_sold_out",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasketBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/nickname": {
+      "put": {
+        "tags": [
+          "guest"
+        ],
+        "operationId": "nickname",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NicknameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
           "422": {
             "content": {
               "application/json": {
@@ -576,8 +970,8 @@
         "tags": [
           "guest"
         ],
-        "summary": "Everything this phone ordered today. The first call also gives a new phone\nits cookie, so make it before sending an order.",
-        "operationId": "mine",
+        "summary": "Everything ordered at this table.",
+        "operationId": "orders",
         "responses": {
           "200": {
             "content": {
@@ -590,6 +984,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       },
@@ -597,7 +1000,7 @@
         "tags": [
           "guest"
         ],
-        "summary": "Sends a basket to the counter. Repeat it with the same `Idempotency-Key`\nafter a lost reply: the first order comes back, and no second one is made.",
+        "summary": "Sends basket lines to the counter as one order. Repeat it with the same\n`Idempotency-Key` after a lost reply: the first order comes back, and no\nsecond one is made. 409 `basket_already_sent` when a friend was faster.",
         "operationId": "send",
         "parameters": [
           {
@@ -614,7 +1017,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderInput"
+                "$ref": "#/components/schemas/SendInput"
               }
             }
           },
@@ -639,7 +1042,113 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/service-requests": {
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Rings at the counter. The same wish from one table within 2 minutes counts once.",
+        "operationId": "ask_for",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/session": {
+      "get": {
+        "tags": [
+          "guest"
+        ],
+        "operationId": "seat",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Joins the table whose code was scanned, and opens it if nobody sits there.\nGives the phone its cookie. Scanning again keeps the same place.",
+        "operationId": "join",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1410,6 +1919,367 @@
         }
       }
     },
+    "/api/service-requests/{id}/acknowledge": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "\"On my way.\" A second tap by somebody else does nothing.",
+        "operationId": "acknowledge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/sessions": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "party",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyDetailBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/close": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "The party has paid and left. Its phones can't order any more. Refused while\norders are not served yet. Settling the bill replaces this in B5.",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/merge": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "Two parties become one bill that covers all their tables.",
+        "operationId": "merge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/move": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "Moves a party to a free table with its orders, basket and phones.",
+        "operationId": "move_to",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/rounds": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "Staff take an order for a guest without a phone.",
+        "operationId": "order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A new random ID for each order",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffOrderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/split": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "Moves chosen lines to a new party. The two bills add up to the old one.",
+        "operationId": "split",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/staff/approvals": {
       "post": {
         "tags": [
@@ -1686,6 +2556,77 @@
         }
       }
     },
+    "/api/tables": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "The whole floor: zones, tables, who sits where, and what they asked for.",
+        "operationId": "floor",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tables/{id}/state": {
+      "put": {
+        "tags": [
+          "tables"
+        ],
+        "summary": "Reserved, being cleaned, or ready for guests.",
+        "operationId": "set_state",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/weather": {
       "get": {
         "tags": [
@@ -1776,6 +2717,37 @@
             "type": "string",
             "format": "uuid",
             "description": "What it is for, such as the order's ID."
+          }
+        }
+      },
+      "AskInput": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RequestKind"
+          }
+        }
+      },
+      "AskedBody": {
+        "type": "object",
+        "required": [
+          "kind",
+          "askedAt",
+          "isAcknowledged"
+        ],
+        "properties": {
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isAcknowledged": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RequestKind"
           }
         }
       },
@@ -1882,21 +2854,71 @@
           }
         }
       },
-      "BasketLineInput": {
+      "BasketBody": {
+        "type": "object",
+        "description": "The table's shared basket at today's prices.",
+        "required": [
+          "lines",
+          "totals",
+          "myTotals"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketLineBody"
+            }
+          },
+          "myTotals": {
+            "$ref": "#/components/schemas/TotalsBody",
+            "description": "Only this phone's own lines."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsBody",
+            "description": "Without the dishes that are sold out."
+          }
+        }
+      },
+      "BasketLineBody": {
         "type": "object",
         "required": [
-          "lineId",
+          "id",
+          "guestId",
+          "isMine",
           "dishId",
-          "quantity"
+          "name",
+          "unitPriceSen",
+          "quantity",
+          "note",
+          "fromAi",
+          "isAvailable"
         ],
         "properties": {
           "dishId": {
             "type": "string",
             "format": "uuid"
           },
-          "lineId": {
+          "fromAi": {
+            "type": "boolean",
+            "description": "The AI Waiter suggested it."
+          },
+          "guestId": {
             "type": "string",
-            "description": "The phone's own ID for the line. Comes back in `removedItems`."
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isAvailable": {
+            "type": "boolean",
+            "description": "False when it sold out while it was in the basket."
+          },
+          "isMine": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
           },
           "note": {
             "type": "string"
@@ -1904,6 +2926,40 @@
           "quantity": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "unitPriceSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BasketLineInput": {
+        "type": "object",
+        "required": [
+          "dishId",
+          "quantity",
+          "isNew"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromAi": {
+            "type": "boolean"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Until the phone knows the line was saved. Without it, a line that a\nfriend has just sent gets 404 and isn't added a second time."
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many in the end, not how many more. So a repeat does no harm.",
             "minimum": 0
           }
         }
@@ -2013,6 +3069,19 @@
             "format": "date-time"
           }
         }
+      },
+      "Colour": {
+        "type": "string",
+        "enum": [
+          "terracotta",
+          "sage",
+          "amber",
+          "sky",
+          "plum",
+          "teal",
+          "rose",
+          "slate"
+        ]
       },
       "Created": {
         "type": "object",
@@ -2391,14 +3460,6 @@
             "type": "boolean",
             "description": "Accept the order in the same step."
           },
-          "approvalId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "From `POST /api/staff/approvals`. Needed when this takes food off an\norder that was already accepted, unless a manager does it."
-          },
           "counterNote": {
             "type": "string"
           },
@@ -2549,6 +3610,76 @@
           }
         }
       },
+      "FloorBody": {
+        "type": "object",
+        "required": [
+          "zones",
+          "tables",
+          "parties",
+          "requests"
+        ],
+        "properties": {
+          "parties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartyBody"
+            }
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingRequestBody"
+            }
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableBody"
+            }
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZoneBody"
+            }
+          }
+        }
+      },
+      "FreeState": {
+        "type": "string",
+        "enum": [
+          "vacant",
+          "reserved",
+          "cleaning"
+        ]
+      },
+      "GuestBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "nickname",
+          "colour"
+        ],
+        "properties": {
+          "colour": {
+            "$ref": "#/components/schemas/Colour"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "Empty until the guest picks one."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 for the first phone at the table."
+          }
+        }
+      },
       "Halal": {
         "type": "string",
         "enum": [
@@ -2557,6 +3688,18 @@
           "non_halal",
           "unspecified"
         ]
+      },
+      "JoinInput": {
+        "type": "object",
+        "required": [
+          "qrKey"
+        ],
+        "properties": {
+          "qrKey": {
+            "type": "string",
+            "description": "The last part of the address in the table's QR code."
+          }
+        }
       },
       "LineBody": {
         "type": "object",
@@ -2605,27 +3748,6 @@
           }
         }
       },
-      "LineInput": {
-        "type": "object",
-        "required": [
-          "dishId",
-          "quantity"
-        ],
-        "properties": {
-          "dishId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "note": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
       "Live": {
         "type": "object",
         "required": [
@@ -2664,20 +3786,26 @@
           }
         }
       },
-      "MessageInput": {
+      "MergeInput": {
         "type": "object",
-        "description": "Only a message and the basket. The server writes the instructions.",
         "required": [
-          "message",
-          "tableLabel"
+          "fromId"
         ],
         "properties": {
-          "basket": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BasketLineInput"
-            }
-          },
+          "fromId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The party that joins this one."
+          }
+        }
+      },
+      "MessageInput": {
+        "type": "object",
+        "description": "Only a message. The server knows the basket and writes the instructions.",
+        "required": [
+          "message"
+        ],
+        "properties": {
           "message": {
             "type": "string",
             "maxLength": 500
@@ -2692,9 +3820,6 @@
                 "type": "null"
               }
             ]
-          },
-          "tableLabel": {
-            "type": "string"
           }
         },
         "additionalProperties": false
@@ -2713,6 +3838,18 @@
           "rainy",
           "evening"
         ]
+      },
+      "MoveInput": {
+        "type": "object",
+        "required": [
+          "tableId"
+        ],
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "NewPerson": {
         "type": "object",
@@ -2747,22 +3884,31 @@
           }
         }
       },
-      "OrderInput": {
+      "NicknameInput": {
         "type": "object",
         "required": [
-          "tableLabel",
-          "lines"
+          "nickname"
         ],
         "properties": {
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LineInput"
-            }
-          },
-          "tableLabel": {
+          "nickname": {
             "type": "string",
-            "description": "As printed on the QR link. Table sessions replace it in B3."
+            "maxLength": 20
+          }
+        }
+      },
+      "OpenedBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -2816,6 +3962,95 @@
           },
           "pin": {
             "type": "string"
+          }
+        }
+      },
+      "PartyBody": {
+        "type": "object",
+        "description": "People at one or more tables, or a takeaway.",
+        "required": [
+          "id",
+          "label",
+          "status",
+          "tableIds",
+          "openedAt",
+          "guests",
+          "orders",
+          "openOrders",
+          "totalSen"
+        ],
+        "properties": {
+          "guests": {
+            "type": "integer",
+            "description": "Phones that joined.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "openOrders": {
+            "type": "integer",
+            "description": "Not served yet. The table can't close before they are.",
+            "minimum": 0
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/VisitStatus"
+          },
+          "tableIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Empty for takeaway."
+          },
+          "totalSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PartyDetailBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "status",
+          "rounds",
+          "totals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoundBody"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/VisitStatus"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsBody",
+            "description": "Every order that wasn't cancelled, as one bill."
           }
         }
       },
@@ -2915,6 +4150,24 @@
           }
         }
       },
+      "PickInput": {
+        "type": "object",
+        "required": [
+          "lineId",
+          "quantity"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Ping": {
         "type": "object",
         "required": [
@@ -2933,36 +4186,21 @@
           }
         }
       },
-      "QuoteBody": {
+      "PlaceInput": {
         "type": "object",
-        "required": [
-          "totals",
-          "unavailable"
-        ],
+        "description": "Where a party goes: a free table, or takeaway without one.",
         "properties": {
-          "totals": {
-            "$ref": "#/components/schemas/TotalsBody"
+          "name": {
+            "type": "string",
+            "description": "A name to call, for takeaway."
           },
-          "unavailable": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnavailableDish"
-            },
-            "description": "Dishes that can't be ordered now. They are left out of the totals."
-          }
-        }
-      },
-      "QuoteInput": {
-        "type": "object",
-        "required": [
-          "lines"
-        ],
-        "properties": {
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LineInput"
-            }
+          "tableId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` for takeaway or walk-in."
           }
         }
       },
@@ -3085,6 +4323,17 @@
           }
         }
       },
+      "RequestKind": {
+        "type": "string",
+        "enum": [
+          "waiter",
+          "water",
+          "cutlery",
+          "baby_chair",
+          "clear_table",
+          "bill"
+        ]
+      },
       "RoleName": {
         "type": "string",
         "enum": [
@@ -3142,6 +4391,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The party it belongs to. `null` only for orders from before B3."
+          },
           "source": {
             "$ref": "#/components/schemas/Source"
           },
@@ -3170,6 +4427,42 @@
           }
         }
       },
+      "SeatBody": {
+        "type": "object",
+        "description": "The table this phone sits at.",
+        "required": [
+          "tableLabel",
+          "status",
+          "myGuestId",
+          "guests",
+          "requests"
+        ],
+        "properties": {
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestBody"
+            }
+          },
+          "myGuestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskedBody"
+            },
+            "description": "From the last 15 minutes."
+          },
+          "status": {
+            "$ref": "#/components/schemas/VisitStatus"
+          },
+          "tableLabel": {
+            "type": "string"
+          }
+        }
+      },
       "Seen": {
         "type": "object",
         "required": [
@@ -3180,6 +4473,22 @@
             "type": "integer",
             "format": "int32",
             "description": "The version on screen. An older one gets 409."
+          }
+        }
+      },
+      "SendInput": {
+        "type": "object",
+        "required": [
+          "lineIds"
+        ],
+        "properties": {
+          "lineIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The basket lines the diner saw: everyone's, or only their own. Lines\nadded since then stay in the basket."
           }
         }
       },
@@ -3198,6 +4507,8 @@
           "alcoholTaxBp",
           "serviceChargeBp",
           "kitchenUsesScreen",
+          "staffOpenTables",
+          "cleaningStep",
           "version"
         ],
         "properties": {
@@ -3208,6 +4519,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "cleaningStep": {
+            "type": "boolean",
+            "description": "A closed table waits for staff to say it is clean."
           },
           "foodTaxBp": {
             "type": "integer",
@@ -3245,6 +4560,10 @@
           "sstNumber": {
             "type": "string",
             "description": "No tax is charged or shown while this is empty."
+          },
+          "staffOpenTables": {
+            "type": "boolean",
+            "description": "Off: scanning a free table opens it. On: staff open it first."
           },
           "version": {
             "type": "integer",
@@ -3314,8 +4633,73 @@
         "enum": [
           "qr",
           "ai_waiter",
+          "staff",
           "imported"
         ]
+      },
+      "SplitInput": {
+        "type": "object",
+        "required": [
+          "lines",
+          "to"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickInput"
+            }
+          },
+          "to": {
+            "$ref": "#/components/schemas/PlaceInput"
+          }
+        }
+      },
+      "StaffLineInput": {
+        "type": "object",
+        "required": [
+          "dishId",
+          "quantity"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "StaffOrderInput": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffLineInput"
+            }
+          }
+        }
+      },
+      "StateInput": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/FreeState"
+          }
+        }
       },
       "Status": {
         "type": "string",
@@ -3375,13 +4759,81 @@
           }
         }
       },
-      "SuggestionAdded": {
+      "TableBody": {
         "type": "object",
         "required": [
-          "dishId"
+          "id",
+          "zoneId",
+          "label",
+          "state",
+          "version"
         ],
         "properties": {
-          "dishId": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "qrKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the address in the QR code: `/t/{qrKey}`. Missing for roles that\ndon't handle tables."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FreeState",
+            "description": "Only counts while no party sits here."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zoneId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TableEdit": {
+        "type": "object",
+        "required": [
+          "label",
+          "zoneId",
+          "version"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version on screen. An older one gets 409."
+          },
+          "zoneId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TablesInput": {
+        "type": "object",
+        "required": [
+          "zoneId",
+          "labels"
+        ],
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As printed on the tables, 10 characters at most."
+          },
+          "zoneId": {
             "type": "string",
             "format": "uuid"
           }
@@ -3488,6 +4940,46 @@
           }
         }
       },
+      "VisitStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "bill_requested",
+          "closed",
+          "merged"
+        ]
+      },
+      "WaitingRequestBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "partyId",
+          "tableLabel",
+          "kind",
+          "askedAt"
+        ],
+        "properties": {
+          "askedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Newer than before when they asked again. Ring again then."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RequestKind"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tableLabel": {
+            "type": "string"
+          }
+        }
+      },
       "WeatherBody": {
         "type": "object",
         "required": [
@@ -3519,6 +5011,55 @@
           "tempC": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ZoneBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ZoneEdit": {
+        "type": "object",
+        "required": [
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version on screen. An older one gets 409."
+          }
+        }
+      },
+      "ZoneInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
           }
         }
       }

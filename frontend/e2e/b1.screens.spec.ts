@@ -4,7 +4,7 @@ import { MENU, mockApi, OUTLET, shoot } from './support/mock-api';
 // Screens and states that didn't exist before B1.
 
 async function basketShot(page: Page, name: string) {
-  await page.goto('/menu?table=4');
+  await page.goto('/menu');
   await page.locator('main article').first().getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('button', { name: /View Basket/ }).click();
   await expect(page.getByRole('button', { name: 'Close basket drawer' })).toBeVisible();
@@ -25,7 +25,7 @@ test('recorded halal dishes', async ({ page }) => {
   const statuses = ['certified', 'muslim_friendly', 'non_halal', 'unspecified'] as const;
   const dishes = MENU.dishes.map((dish, i) => ({ ...dish, halalStatus: statuses[i % 4]! }));
   await mockApi(page, { menu: { ...MENU, dishes } });
-  await page.goto('/menu?table=4');
+  await page.goto('/menu');
   await page.getByRole('button', { name: 'Halal/No Pork' }).click();
   await expect(page.getByText('8 dishes')).toBeVisible();
   await shoot(page, 'halal-recorded', true);
@@ -36,7 +36,7 @@ async function openIn(page: Page, language: string) {
   await page.addInitScript((code) => {
     localStorage.setItem('kopi-language', JSON.stringify(code));
   }, language);
-  await page.goto('/menu?table=4');
+  await page.goto('/menu');
   await expect(page.locator('main article')).toHaveCount(15);
 }
 
@@ -63,7 +63,7 @@ test('menu can not be loaded', async ({ page }) => {
       return true;
     },
   });
-  await page.goto('/menu?table=4');
+  await page.goto('/menu');
   await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
   await shoot(page, 'menu-down');
 });

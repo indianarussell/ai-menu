@@ -20,6 +20,8 @@ pub struct Payment {
 #[async_trait]
 pub trait PaymentRepository: Send + Sync {
     async fn insert(&self, outlet: OutletId, payment: &Payment) -> Result<(), RepoError>;
+    /// Whether any money was taken for these orders.
+    async fn any_for(&self, rounds: &[RoundId]) -> Result<bool, RepoError>;
     async fn total_for_method(&self, outlet: OutletId, method: &str)
     -> Result<MoneySen, RepoError>;
 }

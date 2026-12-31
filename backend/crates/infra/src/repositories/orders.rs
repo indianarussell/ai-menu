@@ -2,12 +2,12 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use domain::{
-    BusinessDate, DishId, LineId, MoneySen, OrderLine, OrderRound, OutletId, Payment,
-    PaymentRepository, RepoError, RoundEdit, RoundId, RoundRepository, RoundStatus,
+    BusinessDate, DishId, GuestId, LineId, MoneySen, OrderLine, OrderRound, OutletId, Payment,
+    PaymentRepository, RepoError, RoundEdit, RoundId, RoundRepository, RoundStatus, SessionId,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, Condition, ConnectionTrait, QueryOrder, Select,
-    entity::prelude::*,
+    entity::prelude::*, sea_query::ExprTrait,
 };
 
 use super::SeaRepositories;
@@ -22,6 +22,7 @@ fn row(outlet: OutletId, round: &OrderRound) -> order_round::ActiveModel {
         outlet_id: Set(outlet.0),
         order_number: Set(round.number),
         business_date: Set(round.business_date.date()),
+        table_session_id: Set(round.session.map(|s| s.0)),
         table_label: Set(round.table_label.clone()),
         guest_hash: Set(round.guest_hash.clone()),
         source: Set(round.source.as_str().into()),
@@ -50,6 +51,7 @@ fn line_rows(round: &OrderRound) -> Vec<order_line_item::ActiveModel> {
             note: Set(line.note.clone()),
             tax_class: Set(line.tax_class.as_str().into()),
             swapped_from: Set(line.swapped_from.clone()),
+            guest_id: Set(line.guest.map(|g| g.0)),
         })
         .collect()
 }
@@ -65,6 +67,7 @@ fn line(row: order_line_item::Model) -> Result<OrderLine, RepoError> {
         note: row.note,
         tax_class: parsed("order_line_items.tax_class", &row.tax_class)?,
         swapped_from: row.swapped_from,
+        guest: row.guest_id.map(GuestId),
     })
 }
 
@@ -77,6 +80,7 @@ fn round(row: order_round::Model, lines: Vec<OrderLine>) -> Result<OrderRound, R
         id: RoundId(row.id),
         number: row.order_number,
         business_date: BusinessDate::from_date(row.business_date),
+        session: row.table_session_id.map(SessionId),
         table_label: row.table_label,
         guest_hash: row.guest_hash,
         source: parsed("order_rounds.source", &row.source)?,
@@ -121,6 +125,18 @@ impl<C: ConnectionTrait + Send + Sync> SeaRepositories<C> {
                 round(row, lines)
             })
             .collect()
+    }
+
+    async fn relabel(&self, which: Expr, to: SessionId, label: &str) -> Result<(), RepoError> {
+        order_round::Entity::update_many()
+            .col_expr(order_round::Column::TableSessionId, Expr::value(to.0))
+            .col_expr(order_round::Column::TableLabel, Expr::value(label))
+            .col_expr(order_round::Column::Version, Expr::col(order_round::Column::Version).add(1))
+            .filter(which)
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(())
     }
 
     async fn insert_lines(&self, round: &OrderRound) -> Result<(), RepoError> {
@@ -187,17 +203,27 @@ impl<C: ConnectionTrait + Send + Sync> RoundRepository for SeaRepositories<C> {
         self.load_rounds(query).await
     }
 
-    async fn by_guest(
-        &self,
-        outlet: OutletId,
-        guest_hash: &str,
-        on: BusinessDate,
-    ) -> Result<Vec<OrderRound>, RepoError> {
-        let query = order_round::Entity::find()
-            .filter(order_round::Column::GuestHash.eq(guest_hash))
-            .filter(order_round::Column::BusinessDate.eq(on.date()))
-            .filter(order_round::Column::OutletId.eq(outlet.0));
+    async fn by_sessions(&self, sessions: &[SessionId]) -> Result<Vec<OrderRound>, RepoError> {
+        if sessions.is_empty() {
+            return Ok(vec![]);
+        }
+        let ids = sessions.iter().map(|session| session.0);
+        let query =
+            order_round::Entity::find().filter(order_round::Column::TableSessionId.is_in(ids));
         self.load_rounds(query).await
+    }
+
+    async fn hand_over(
+        &self,
+        from: SessionId,
+        to: SessionId,
+        label: &str,
+    ) -> Result<(), RepoError> {
+        self.relabel(order_round::Column::TableSessionId.eq(from.0), to, label).await
+    }
+
+    async fn give_to(&self, id: RoundId, to: SessionId, label: &str) -> Result<(), RepoError> {
+        self.relabel(order_round::Column::Id.eq(id.0), to, label).await
     }
 }
 
@@ -215,6 +241,18 @@ impl<C: ConnectionTrait + Send + Sync> PaymentRepository for SeaRepositories<C> 
         };
         payment::Entity::insert(row).exec_without_returning(&self.0).await.map_err(classify)?;
         Ok(())
+    }
+
+    async fn any_for(&self, rounds: &[RoundId]) -> Result<bool, RepoError> {
+        if rounds.is_empty() {
+            return Ok(false);
+        }
+        let found = payment::Entity::find()
+            .filter(payment::Column::RoundId.is_in(rounds.iter().map(|round| round.0)))
+            .one(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(found.is_some())
     }
 
     async fn total_for_method(

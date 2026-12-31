@@ -6,6 +6,7 @@ pub use sea_orm_migration::prelude::*;
 mod m20261230_000001_foundation;
 mod m20261231_000002_menu_and_orders;
 mod m20270101_000003_staff_and_audit;
+mod m20270102_000004_tables_and_visits;
 
 pub struct Migrator;
 
@@ -16,6 +17,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261230_000001_foundation::Migration),
             Box::new(m20261231_000002_menu_and_orders::Migration),
             Box::new(m20270101_000003_staff_and_audit::Migration),
+            Box::new(m20270102_000004_tables_and_visits::Migration),
         ]
     }
 }

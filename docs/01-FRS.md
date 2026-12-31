@@ -2,13 +2,13 @@
 
 For the restaurant owner and for testers. It says what the system must do. How it is built is in [02-SDD.md](02-SDD.md).
 
-Status: approved for building. B0, B1 and B2 are built (31 December 2026).
+Status: approved for building. B0 to B3 are built (31 December 2026).
 
 **How to read a requirement.** Each has an ID, the release and build step it lands in, the rule, and one or more checks written as *Given / When / Then*. R1 is the first product; R2 and R3 follow. "B", "C", "D" and "P" are build steps.
 
 ## 1. Decisions to confirm
 
-The original brief had rules that clashed, or left a gap. These are the answers this document uses. The owner confirmed rows 2, 3 and 9 on 30 December 2026.
+The original brief had rules that clashed, or left a gap. These are the answers this document uses. The owner confirmed rows 2, 3 and 9 on 30 December 2026 and row 12 on 31 December.
 
 | # | Question | Decision |
 |---|---|---|
@@ -23,8 +23,9 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | 9 | The "Halal/No Pork" button used to match every dish that didn't mention pork. | The button keeps its name. It shows only dishes staff recorded as *certified* or *Muslim-friendly*, and the screen says that other dishes should be asked about. Only *certified* dishes carry a "Halal certified" tag. Malaysian law limits how the word "halal" may be used, so confirm the wording before launch. |
 | 10 | Rounding when a bill is paid partly in cash. | Only the cash payment that finishes the bill is rounded. Earlier cash payments must be a multiple of 5 sen. |
 | 11 | Service charge when menu prices include tax. | It is worked out on the price without tax. |
-| 12 | The permission table covers voiding a whole order after it is accepted, but not taking one dish off it. A cashier could then empty an order without a manager. | Anything that makes an accepted order cheaper needs a manager: removing a dish, a smaller quantity or a cheaper swap. Making it dearer doesn't. **To confirm.** |
+| 12 | The permission table covers voiding a whole order after it is accepted, but not taking one dish off it. | Only cancelling a whole accepted order needs a manager. Taking a dish off doesn't, but the last dish can't be taken off, and the activity log keeps what was there before and who changed it. |
 | 13 | The first owner needs an account before anyone can make accounts. | Whoever runs the server makes a code that works once, for an hour. The first device that uses it creates the owner. |
+| 14 | A phone in the basket's old version would be refused each time a friend added something. | Sending names the lines the phone was showing. Lines a friend adds a moment later stay in the basket. |
 
 ### 1.1 Changes to the build order
 
@@ -32,7 +33,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 |---|---|---|
 | B1 | Old orders import with a payment method, but payments arrive in B5 | The payments table is created in B1 and only the import writes to it. Sales reports leave those rows out. |
 | B1 | Staff accounts arrive in B2 | One shared counter key opened the staff screens. B2 removed it. |
-| B1 | The AI limit is per guest session, but sessions arrive in B3 | B1 gives each phone a random cookie and limits by that. B3 swaps it for the session. |
+| B1 | The AI limit is per guest session, but sessions arrive in B3 | B1 gives each phone a random cookie and limits by that. B3 replaced it with the cookie a phone gets when it scans. |
 | B3, B4 | A table can't close until billing exists in B5 | Staff get a temporary "Close table" button. B5 removes it. |
 | P1 | The "printing is offline" warning depends on an open shift, and shifts arrive in B5 | Until B5 the warning shows whenever the print agent has been silent for 90 s. |
 
@@ -77,8 +78,8 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | Advance to Preparing or Ready | ✓ | ✓ | – | ✓ | – |
 | Mark served | ✓ | ✓ | ✓ | – | – |
 | Cancel a `New` round | ✓ | ✓ | ✓ | – | – |
-| Void after `Confirmed` | ✓ | PIN | PIN | – | – |
-| Edit a round before it is confirmed | ✓ | ✓ | ✓ | – | – |
+| Void after `Confirmed` (the whole round) | ✓ | PIN | PIN | – | – |
+| Edit a round, before or after it is confirmed | ✓ | ✓ | ✓ | – | – |
 | Set or clear Rush | ✓ | ✓ | ✓ | ✓ | – |
 | Toggle sold out, set portions left | ✓ | ✓ | – | ✓ | – |
 | Set busy mode | ✓ | ✓ | – | ✓ | – |
@@ -130,7 +131,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 
 **FR-TBL-01 · R1, B3 · Zones and floor plan.** Tables belong to a zone (Indoor, Outdoor, VIP, or the owner's own) and show one status: Vacant, Occupied, Bill Requested, Reserved or Cleaning.
 - Given a table with an open session, then it shows Occupied, or Bill Requested once the bill has been asked for.
-- Given a session closes, then its tables show Cleaning until staff tap "Ready". The owner can turn the Cleaning step off.
+- Given a session closes, then its tables show Cleaning until staff tap "Ready for Guests", or the next guests scan. The owner can turn the Cleaning step off.
 
 **FR-TBL-02 · R1, B3 · Permanent QR key.** Each printed code holds a random key, not the table number. The Owner can replace it, which stops the old print working.
 - Given a replaced key, when a phone scans the old print, then it sees "Please ask our staff for help" and joins nothing.
@@ -141,6 +142,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 **FR-TBL-04 · R1, B3 · Who opens a table.** Setting: *Scanning opens the table* (default) or *Staff open the table*.
 - Given the default, when a vacant table is scanned, then a session opens and staff still have to accept the first round.
 - Given *Staff open the table*, when a vacant table is scanned, then the diner sees "Please ask our staff to open this table".
+- Given a Reserved table, when it is scanned, then the diner sees the same, whatever the setting.
 
 **FR-TBL-05 · R1, B3 · Old links.** `/menu?table=4` shows "Please scan the QR on your table" and orders nothing.
 
@@ -161,7 +163,11 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 **FR-TBL-10 · R1, B3 · Service requests.** Diners can ask for a waiter, water, cutlery, a baby chair, clearing, or the bill. The counter chimes and staff tap to acknowledge. The same request from one table within 2 minutes counts once.
 - Given table 4 asked for water 90 s ago, when it asks again, then the counter still shows one request.
 
-**FR-TBL-11 · R1, B3 · Takeaway and walk-in.** Staff can open a session with no table.
+**FR-TBL-11 · R1, B3 · Takeaway and walk-in.** Staff can open a session with no table, and take an order for any session.
+- Given a guest without a phone, when a waiter sends their order, then it goes to New Orders marked "Taken by Staff".
+
+**FR-TBL-12 · R1, B3 (until B5) · Close Table.** Staff close a table by hand until bills exist.
+- Given an order that isn't served or cancelled, then closing is refused with the reason.
 
 ### 4.3 Menu: FR-MENU
 
@@ -201,7 +207,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 - Given one Nasi Lemak "less spicy", when a plain Nasi Lemak is added, then the basket shows two lines.
 - Given a refresh or a lost signal, then the basket is still there.
 
-**FR-ORD-02 · R1, B3 · Shared basket.** One basket per table. Each line shows who added it, by colour and optional nickname. Diners change only their own lines, and may send everything or only their own.
+**FR-ORD-02 · R1, B3 · Shared basket.** One basket per table. Each line shows who added it, by colour and optional nickname. Diners change only their own lines, and may send everything or only their own. A diner who hasn't typed a name is "Guest 2".
 - Given two phones, when one adds a dish, then the other shows it within 1 s.
 - Given both phones tap Send at the same moment, then one round is created and the other phone sees "Already sent".
 
@@ -427,7 +433,7 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 | NFR-06 | 60 tables, 200 phones and 5 rounds a second for 10 minutes, with none lost or doubled. | Load test against `crates/server` on a test machine. Never against Vercel, whose rules forbid it without permission. |
 | NFR-07 | Guest JavaScript is under 128 kB gzip and contains no staff code. | `npm run budget` on every pull request |
 | NFR-08 | The same build runs on PostgreSQL, MySQL 8 and SQLite. | Contract tests on all three on every pull request |
-| NFR-09 | English screens match today's design except for listed changes. | Playwright comparison with the baseline screenshots. B1's differences are listed in 7 |
+| NFR-09 | English screens match today's design except for listed changes. | Playwright comparison with the baseline screenshots. Differences are listed in 7 to 9 |
 | NFR-10 | No card numbers, PINs, session codes or connection strings in logs. | Automated log scan during the end-to-end tests |
 | NFR-11 | A backup restores to a working system. | Drill in B6, timed and written down |
 
@@ -437,7 +443,7 @@ Problems 1 to 18 are from the brief. 19 and 20 were found while reading the code
 
 | # | Problem | Requirement | Step | Test that proves it is gone |
 |---|---|---|---|---|
-| 1 | The phone chooses the table | FR-TBL-03, 05 | B3 | `api: order_ignores_table_sent_by_client` |
+| 1 | The phone chooses the table | FR-TBL-03, 05 | B3 | `api: order_ignores_table_sent_by_client`, `playwright: the table comes from the scan, never from the address` |
 | 2 | Anyone can use the restaurant's AI key | FR-AI-01 | B1 | `api: the_model_only_proposes_and_the_server_prices`, `one_phone_can_not_flood_the_ai` |
 | 3 | One dish can't have two different notes | FR-ORD-01 | B1 | `vitest: basket keeps lines with different notes` |
 | 4 | "Complete / Paid" is one button | FR-ORD-05, FR-BILL-08 | B5 | `domain: round_completes_only_when_served_and_paid` |
@@ -455,7 +461,7 @@ Problems 1 to 18 are from the brief. 19 and 20 were found while reading the code
 | 16 | The menu asks for the phone's location | FR-INT-02 | B1 | `playwright: the menu never asks where the diner is` |
 | 17 | Diners see staff links and technical words | FR-AI-06 | B1 | `playwright: diners see no way into the staff screens`, and the bundle budget |
 | 18 | Two reset buttons do nothing | removed | B1 | Baseline comparison lists them as removed |
-| 19 | Order codes travel in the web address | FR-TBL-03, NFR-10 | B1, with a private cookie | `api: phones_see_only_their_own_orders` |
+| 19 | Order codes travel in the web address | FR-TBL-03, NFR-10 | B1 with a private cookie, B3 with the session | `api: phones_see_only_their_own_table` |
 | 20 | The same chip appears twice | FR-ORD-09 | B1 | `vitest: chips ignore capitals` |
 
 ## 7. What looks different after B1
@@ -485,3 +491,16 @@ The diner's screens are the same to the pixel.
 | Outlet settings | Three tabs at the top: Settings, Staff & Devices, Activity Log | FR-AUTH-01, FR-RPT-02 |
 | Gone | The browser's question for the counter key | FR-AUTH-07 |
 | New | Set up a device; choose your name and enter your PIN; manager approval; Staff & Devices; Activity Log | FR-AUTH-01, 02, 05 |
+
+## 9. What looks different after B3
+
+| Screen | Change | Why |
+|---|---|---|
+| Menu, weather button | "Ask Our Staff" at the top, with six buttons | FR-TBL-10 |
+| Basket | Once a second phone joins: a coloured name on each line, your own name with a pencil, and "Send only mine". With one phone it looks as before | FR-ORD-02 |
+| Order board | A third tab, "Tables". A bar when a table asks for something. "Open Menu (T4)" is gone, because opening a menu now takes a seat at a table | FR-TBL-01, 10 |
+| Table QR pop-up | The outlet's own tables; Print This One, Print All and New Code. "Open Tab" is gone, for the same reason | FR-TBL-02 |
+| Staff pop-ups | A ✕ in the corner | They could only be closed by tapping beside them |
+| Approval | It no longer appears for taking a dish off | Decision 12 |
+| Outlet settings | A fourth tab, "Tables", and two switches: who opens a table, and the cleaning step | FR-TBL-01, 04 |
+| New | Three messages for a phone without a table; the floor plan; a table's page with take order, move, merge, split and close; QR cards to print; setting up zones and tables | FR-TBL |

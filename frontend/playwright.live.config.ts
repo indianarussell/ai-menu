@@ -13,6 +13,8 @@ const folder = (process.env.LIVE_TEST_FOLDER ??= mkdtempSync(join(tmpdir(), 'kop
 export default defineConfig({
   testDir: './e2e/live',
   workers: 1,
+  // Every counter in a test first registers as a new device.
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: {

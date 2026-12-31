@@ -9,6 +9,7 @@ import { useMe } from '../staff/me';
 
 const PAGES = [
   { to: '/admin/settings', label: 'navSettings' },
+  { to: '/admin/tables', label: 'navTables' },
   { to: '/admin/staff', label: 'navStaff' },
   { to: '/admin/audit', label: 'navLog' },
 ] as const;

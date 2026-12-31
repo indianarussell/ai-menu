@@ -14,6 +14,7 @@ pub struct Model {
     pub note: String,
     pub tax_class: String,
     pub swapped_from: Option<String>,
+    pub guest_id: Option<Uuid>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

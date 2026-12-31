@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, ChefHat, QrCode, Settings, UtensilsCrossed, Volume2, VolumeX } from 'lucide-react';
+import { Bell, ChefHat, QrCode, Settings, Volume2, VolumeX } from 'lucide-react';
 import type { Round, RoundStatus } from '../../api/client';
 import { useMenu, useOutlet } from '../../api/queries';
 import { problemText, useBoard, useChangeRound, type RoundStep } from '../../api/staff';
+import { useFloor } from '../../api/tables';
 import { useLiveStatus } from '../../app/live';
 import { useTexts } from '../../i18n';
 import { staffTexts, type StaffText } from '../../i18n/staff';
+import { tableTexts } from '../../i18n/tables';
 import { playNewOrderChime } from '../../shared/audioChime';
 import { formatSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
@@ -14,6 +16,8 @@ import MenuManagerPanel from '../menu-manager/MenuManagerPanel';
 import ApprovalDialog from '../staff/ApprovalDialog';
 import { useMe } from '../staff/me';
 import PersonButton from '../staff/PersonButton';
+import FloorPanel from '../tables/FloorPanel';
+import RequestBar from '../tables/RequestBar';
 import TableQrModal from '../tables/TableQrModal';
 import CancelOrderModal from './CancelOrderModal';
 import OrderOverrideModal from './OrderOverrideModal';
@@ -100,15 +104,18 @@ function useNewOrder(rounds: Round[] | undefined, onArrive: () => void) {
 
 export default function CounterPage() {
   const t = useTexts(staffTexts);
+  const tables = useTexts(tableTexts);
   const { can } = useMe();
   const liveStatus = useLiveStatus((state) => state.status);
   const { data: outlet } = useOutlet();
   const { data: menu } = useMenu();
   const { data: board, isError, refetch } = useBoard();
+  const { data: floor } = useFloor();
   const { changeRound, isPending: cancelling, waiting } = useChangeRound();
+  const hasTablesTab = can('manage_tables');
   const hasMenuTab = can('edit_menu') || can('set_availability');
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'menu'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'tables' | 'menu'>('orders');
   const [editingOrder, setEditingOrder] = useState<Round | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<Round | null>(null);
   const [toast, showToast] = useToast(2800);
@@ -248,6 +255,19 @@ export default function CounterPage() {
               >
                 {t('liveOrders')}
               </button>
+              {hasTablesTab && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('tables')}
+                  className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${
+                    activeTab === 'tables'
+                      ? 'bg-[#1F1916] text-white shadow-2xs'
+                      : 'text-[#5D5148] hover:text-[#1F1916]'
+                  }`}
+                >
+                  {tables('tab')}
+                </button>
+              )}
               {hasMenuTab && (
                 <button
                   type="button"
@@ -285,14 +305,16 @@ export default function CounterPage() {
               {t(soundEnabled ? 'chimeOn' : 'muted')}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setQrOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD1C0] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1F1916] hover:border-[#C2532B]/50"
-            >
-              <QrCode className="h-3.5 w-3.5" />
-              {t('tableQrs')}
-            </button>
+            {hasTablesTab && (
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD1C0] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1F1916] hover:border-[#C2532B]/50"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                {t('tableQrs')}
+              </button>
+            )}
 
             {can('manage_outlet') && (
               <Link
@@ -305,17 +327,11 @@ export default function CounterPage() {
             )}
 
             <PersonButton onNotify={showToast} />
-
-            <Link
-              to="/menu?table=4"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#C2532B] px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-[#A4421F]"
-            >
-              <UtensilsCrossed className="h-3.5 w-3.5" />
-              {t('openMenu')}
-            </Link>
           </div>
         </div>
       </header>
+
+      <RequestBar requests={floor?.requests} onRing={handleArrival} onNotify={showToast} />
 
       {/* Incoming Order Live Banner */}
       {flashNewOrder && (
@@ -337,7 +353,9 @@ export default function CounterPage() {
       )}
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
-        {activeTab === 'menu' && hasMenuTab ? (
+        {activeTab === 'tables' && hasTablesTab && floor ? (
+          <FloorPanel floor={floor} onNotify={showToast} />
+        ) : activeTab === 'menu' && hasMenuTab ? (
           <MenuManagerPanel menu={menu} onNotify={showToast} />
         ) : !board && isError ? (
           <div className="rounded-3xl border border-dashed border-[#DDD1C0] bg-white px-6 py-14 text-center">
@@ -507,12 +525,14 @@ export default function CounterPage() {
 
       {waiting && <ApprovalDialog waiting={waiting} />}
 
-      <TableQrModal
-        isOpen={qrOpen}
-        onClose={() => setQrOpen(false)}
-        activeTable={4}
-        outletName={outlet?.name ?? ''}
-      />
+      {qrOpen && floor && (
+        <TableQrModal
+          floor={floor}
+          outletName={outlet?.name ?? ''}
+          onNotify={showToast}
+          onClose={() => setQrOpen(false)}
+        />
+      )}
     </div>
   );
 }

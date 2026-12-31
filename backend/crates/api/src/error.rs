@@ -52,6 +52,11 @@ impl From<UnavailableLine> for UnavailableDish {
 pub enum ApiError {
     BadRequest,
     NoGuest,
+    TableClosed,
+    WrongQr,
+    AskStaff,
+    TableTaken,
+    AlreadySent,
     NotSignedIn,
     NotAllowed,
     ApprovalNeeded(MoneySen),
@@ -109,6 +114,12 @@ impl From<AppError> for ApiError {
             AppError::WrongPin { tries_left } => Self::WrongPin(tries_left),
             AppError::PinLocked => Self::PinLocked,
             AppError::WrongCode => Self::WrongCode,
+            AppError::NoSeat => Self::NoGuest,
+            AppError::TableClosed => Self::TableClosed,
+            AppError::WrongQr => Self::WrongQr,
+            AppError::AskStaff => Self::AskStaff,
+            AppError::TableTaken => Self::TableTaken,
+            AppError::AlreadySent => Self::AlreadySent,
             AppError::NoOutlet => Self::NoOutlet,
             AppError::Storage(error) => {
                 tracing::warn!(%error, "photo not stored");
@@ -123,7 +134,18 @@ impl IntoResponse for ApiError {
         use StatusCode as S;
         let (status, code, message) = match &self {
             Self::BadRequest => (S::BAD_REQUEST, "bad_request", "The request can't be read."),
-            Self::NoGuest => (S::UNAUTHORIZED, "no_guest", "Please open the menu again."),
+            Self::NoGuest => {
+                (S::UNAUTHORIZED, "no_guest", "Please scan the QR code on your table.")
+            }
+            Self::TableClosed => (S::UNAUTHORIZED, "session_closed", "This table has been closed."),
+            Self::WrongQr => (S::NOT_FOUND, "wrong_qr", "Please ask our staff for help."),
+            Self::AskStaff => {
+                (S::FORBIDDEN, "ask_staff", "Please ask our staff to open this table.")
+            }
+            Self::TableTaken => (S::CONFLICT, "table_taken", "Somebody sits at that table."),
+            Self::AlreadySent => {
+                (S::CONFLICT, "basket_already_sent", "Somebody at your table already sent this.")
+            }
             Self::NotSignedIn => (S::UNAUTHORIZED, "not_signed_in", "Please sign in."),
             Self::NotAllowed => (S::FORBIDDEN, "not_allowed", "Your role can't do this."),
             Self::ApprovalNeeded(_) => {

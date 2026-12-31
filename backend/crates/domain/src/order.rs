@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::{
-    BusinessDate, Dish, DishId, DomainError, LineId, MoneySen, OutletId, PricingPolicy, RepoError,
-    RoundId, TaxClass, Totals,
+    BusinessDate, Dish, DishId, DomainError, GuestId, LineId, MoneySen, OutletId, PricingPolicy,
+    RepoError, RoundId, SessionId, TaxClass, Totals,
     menu::text_enum,
     text::{limited, required},
 };
@@ -50,6 +50,8 @@ text_enum!(
     OrderSource, "source" {
         Qr => "qr",
         AiWaiter => "ai_waiter",
+        /// Taken by staff, for a guest without a phone.
+        Staff => "staff",
         Imported => "imported",
     }
 );
@@ -66,11 +68,13 @@ pub struct OrderLine {
     pub note: String,
     pub tax_class: TaxClass,
     pub swapped_from: Option<String>,
+    /// Whose phone it came from. Bills can be split by person.
+    pub guest: Option<GuestId>,
 }
 
 impl OrderLine {
     pub const MAX_QUANTITY: u32 = 50;
-    const MAX_NOTE: usize = 200;
+    pub const MAX_NOTE: usize = 200;
 
     pub fn from_dish(dish: &Dish, quantity: u32, note: &str) -> Result<Self, DomainError> {
         Ok(Self {
@@ -82,6 +86,7 @@ impl OrderLine {
             note: limited("note", note, Self::MAX_NOTE)?,
             tax_class: dish.details.tax_class,
             swapped_from: None,
+            guest: None,
         })
     }
 
@@ -133,9 +138,11 @@ pub struct OrderRound {
     pub id: RoundId,
     pub number: i64,
     pub business_date: BusinessDate,
-    /// The table as shown on tickets. Sessions decide it from B3.
+    /// Whose visit it belongs to. `None` only for orders from before sessions.
+    pub session: Option<SessionId>,
+    /// The visit's label, copied so that old orders keep it.
     pub table_label: String,
-    /// Hash of the phone's cookie. `None` for orders without a phone.
+    /// Hash of the cookie of the phone that sent it, if one did.
     pub guest_hash: Option<String>,
     pub source: OrderSource,
     pub status: RoundStatus,
@@ -148,11 +155,28 @@ pub struct OrderRound {
     pub version: i32,
 }
 
+/// Part of a line that moves to another bill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinePick {
+    pub line: LineId,
+    pub quantity: u32,
+}
+
+/// What is left of an order after some of it moved to another bill.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Split {
+    /// Every line moves, so the order itself does.
+    Whole,
+    /// Two orders at the same stage. The second needs a number of its own.
+    Parts { stays: Box<OrderRound>, moves: Box<OrderRound> },
+}
+
 /// What a diner or the counter sends.
 #[derive(Clone, Debug)]
 pub struct NewRound {
     pub number: i64,
     pub business_date: BusinessDate,
+    pub session: Option<SessionId>,
     pub table_label: String,
     pub guest_hash: Option<String>,
     pub source: OrderSource,
@@ -168,6 +192,7 @@ impl OrderRound {
             id: RoundId::generate(),
             number: new.number,
             business_date: new.business_date,
+            session: new.session,
             table_label: required("table", &new.table_label, 20)?,
             guest_hash: new.guest_hash,
             source: new.source,
@@ -243,7 +268,7 @@ impl OrderRound {
                     let new = OrderLine::from_dish(dish, quantity, &note)?;
                     changes.push(format!("Swapped {} → {}", old.name, new.name));
                     let first = old.swapped_from.clone().unwrap_or_else(|| old.name.clone());
-                    OrderLine { id: old.id, swapped_from: Some(first), ..new }
+                    OrderLine { id: old.id, swapped_from: Some(first), guest: old.guest, ..new }
                 }
                 LineEdit::Add { dish, quantity, note } => {
                     let new = OrderLine::from_dish(dish, quantity, &note)?;
@@ -276,18 +301,75 @@ impl OrderRound {
         self.lines.iter().try_fold(MoneySen::ZERO, |sum, line| sum.checked_add(line.total()?))
     }
 
-    /// How much food a change took off an order the kitchen already had. That
-    /// is a void, however it was done: by cancelling, removing a dish, lowering
-    /// a quantity or swapping for something cheaper. `None` means no void.
+    /// Divides the order between two bills. Prices, notes and progress stay as
+    /// they are, so the two always add up to the old one.
+    pub fn split(
+        &self,
+        picks: &[LinePick],
+        to: (SessionId, &str),
+        now: DateTime<Utc>,
+    ) -> Result<Split, DomainError> {
+        if matches!(self.status, RoundStatus::Completed | RoundStatus::Cancelled) {
+            return Err(DomainError::Transition { from: self.status.as_str(), to: "split" });
+        }
+        let invalid = DomainError::Invalid { field: "lines" };
+        let (mut stays, mut moves) = (Vec::new(), Vec::new());
+        for line in &self.lines {
+            let mut picked = picks.iter().filter(|pick| pick.line == line.id);
+            let quantity = picked.next().map_or(0, |pick| pick.quantity);
+            if quantity > line.quantity || picked.next().is_some() {
+                return Err(invalid);
+            }
+            let rest = line.quantity - quantity;
+            // The part that stays keeps the ID, unless nothing stays.
+            if rest > 0 {
+                stays.push(OrderLine { quantity: rest, ..line.clone() });
+            }
+            if quantity > 0 {
+                let id = if rest > 0 { LineId::generate() } else { line.id };
+                moves.push(OrderLine { id, quantity, ..line.clone() });
+            }
+        }
+        if moves.is_empty() {
+            return Err(invalid);
+        }
+        if stays.is_empty() {
+            return Ok(Split::Whole);
+        }
+        let names: Vec<String> =
+            moves.iter().map(|line| format!("{}× {}", line.quantity, line.name)).collect();
+        let edit =
+            |text: String| Some(RoundEdit { at: now, summary: text.chars().take(500).collect() });
+        let names = names.join(" · ");
+        let (session, label) = to;
+        Ok(Split::Parts {
+            moves: Box::new(Self {
+                id: RoundId::generate(),
+                number: 0,
+                session: Some(session),
+                table_label: label.to_owned(),
+                lines: moves,
+                last_edit: edit(format!("Moved from order #{}", self.number)),
+                updated_at: now,
+                version: 1,
+                ..self.clone()
+            }),
+            stays: Box::new(Self {
+                lines: stays,
+                last_edit: edit(format!("Moved {names} → {label}")),
+                updated_at: now,
+                ..self.clone()
+            }),
+        })
+    }
+
+    /// What a cancellation takes off the bill when the kitchen already had the
+    /// order. That is a void and needs a manager. Editing one is not.
     pub fn voided_since(&self, before: &Self) -> Result<Option<MoneySen>, DomainError> {
-        if before.status == RoundStatus::New {
+        if self.status != RoundStatus::Cancelled || before.status == RoundStatus::New {
             return Ok(None);
         }
-        if self.status == RoundStatus::Cancelled {
-            return before.net().map(Some);
-        }
-        let lost = before.net()?.sen() - self.net()?.sen();
-        Ok((lost > 0).then(|| MoneySen::new(lost)))
+        self.net().map(Some)
     }
 
     pub fn totals(&self, policy: &PricingPolicy) -> Result<Totals, DomainError> {
@@ -322,12 +404,13 @@ pub trait RoundRepository: Send + Sync {
     /// Everything from one trading day, and older rounds still open. Newest first.
     async fn board(&self, outlet: OutletId, on: BusinessDate)
     -> Result<Vec<OrderRound>, RepoError>;
-    async fn by_guest(
-        &self,
-        outlet: OutletId,
-        guest_hash: &str,
-        on: BusinessDate,
-    ) -> Result<Vec<OrderRound>, RepoError>;
+    /// Every order of these visits, newest first.
+    async fn by_sessions(&self, sessions: &[SessionId]) -> Result<Vec<OrderRound>, RepoError>;
+    /// After a move or a merge. Everybody's copy of these orders is then old.
+    async fn hand_over(&self, from: SessionId, to: SessionId, label: &str)
+    -> Result<(), RepoError>;
+    /// One order that moved to another bill as a whole.
+    async fn give_to(&self, id: RoundId, to: SessionId, label: &str) -> Result<(), RepoError>;
 }
 
 #[cfg(test)]
@@ -344,6 +427,7 @@ mod tests {
         let new = NewRound {
             number: 1,
             business_date: BusinessDate::from_date(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()),
+            session: None,
             table_label: "4".into(),
             guest_hash: None,
             source: OrderSource::Qr,
@@ -453,7 +537,7 @@ mod tests {
     }
 
     #[test]
-    fn taking_food_off_an_accepted_order_is_a_void() {
+    fn only_cancelling_an_accepted_order_is_a_void() {
         let (nasi, laksa) = (dish("Nasi Lemak", 1890), dish("Laksa", 1650));
         let line = |d| OrderLine::from_dish(d, 1, "").unwrap();
         let mut order = round(vec![line(&nasi), line(&laksa)]);
@@ -464,17 +548,51 @@ mod tests {
         let mut accepted = new.clone();
         accepted.accept(false, now()).unwrap();
         assert_eq!(accepted.voided_since(&new), Ok(None));
-        let lost = |lines: Vec<OrderLine>| {
-            OrderRound { lines, ..accepted.clone() }.voided_since(&accepted).unwrap()
-        };
-        let [first, second] = accepted.lines.as_slice() else { panic!("two lines") };
-        assert_eq!(lost(vec![first.clone()]), Some(MoneySen::new(1650)));
-        assert_eq!(lost(vec![second.clone(), second.clone()]), Some(MoneySen::new(240)));
-        let more = OrderLine { quantity: 2, ..first.clone() };
-        assert_eq!(lost(vec![more, second.clone()]), None);
+        let mut smaller = accepted.clone();
+        smaller.edit(vec![keep(&accepted.lines[0])], "", now()).unwrap();
+        assert_eq!(smaller.voided_since(&accepted), Ok(None), "an edit needs nobody");
         let mut cancelled = accepted.clone();
         cancelled.cancel("Burnt", now()).unwrap();
         assert_eq!(cancelled.voided_since(&accepted), Ok(Some(MoneySen::new(3540))));
+    }
+
+    #[test]
+    fn a_split_always_adds_up() {
+        let line = |d, q| OrderLine::from_dish(d, q, "").unwrap();
+        let (nasi, laksa) = (dish("Nasi Lemak", 1890), dish("Laksa", 1650));
+        let mut order = round(vec![line(&nasi, 3), line(&laksa, 1)]);
+        order.accept(false, now()).unwrap();
+        let net = |order: &OrderRound| -> i64 {
+            order.lines.iter().map(|line| line.total().unwrap().sen()).sum()
+        };
+        let to = SessionId::generate();
+        let split = |picks: &[(usize, u32)]| {
+            let picks: Vec<LinePick> = picks
+                .iter()
+                .map(|&(i, quantity)| LinePick { line: order.lines[i].id, quantity })
+                .collect();
+            order.split(&picks, (to, "9"), now())
+        };
+        // Every way to divide 3 Nasi Lemak and 1 Laksa.
+        for nasi in 0..=3 {
+            for laksa in 0..=1 {
+                match split(&[(0, nasi), (1, laksa)]) {
+                    Ok(Split::Parts { stays, moves }) => {
+                        assert_eq!(net(&stays) + net(&moves), net(&order));
+                        assert_eq!((moves.status, moves.session), (order.status, Some(to)));
+                        assert_ne!(stays.lines[0].id, moves.lines[0].id);
+                    }
+                    Ok(Split::Whole) => assert_eq!((nasi, laksa), (3, 1)),
+                    Err(_) => assert_eq!((nasi, laksa), (0, 0), "nothing chosen"),
+                }
+            }
+        }
+        assert!(split(&[(0, 4)]).is_err(), "more than there are");
+        assert!(split(&[(0, 1), (0, 1)]).is_err(), "the same line twice");
+        let mut gone = order.clone();
+        gone.cancel("Burnt", now()).unwrap();
+        let pick = LinePick { line: gone.lines[0].id, quantity: 1 };
+        assert!(gone.split(&[pick], (to, "9"), now()).is_err());
     }
 
     #[test]

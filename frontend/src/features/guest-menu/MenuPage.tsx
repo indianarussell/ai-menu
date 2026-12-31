@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
 import { CloudRain, Flame, Leaf, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
-import { ApiProblem, NetworkProblem, type AddedItem, type Dish, type Mood, type RemovedItem } from '../../api/client';
-import { useMenu, useMyRounds, useOutlet, useQuote, useSendOrder } from '../../api/queries';
-import { restartLive, useLiveStatus, useLiveUpdates } from '../../app/live';
+import { ApiProblem, NetworkProblem, type BasketLine, type Dish, type Mood, type RemovedItem, type RequestKind, type Seat } from '../../api/client';
+import { useAskFor, useMenu, useNickname, useOutlet, useRemoveSoldOut, useSeat, useSendOrder, useTableOrders } from '../../api/queries';
+import { useLiveStatus, useLiveUpdates } from '../../app/live';
 import { guestTexts } from '../../i18n/guest';
 import { LANGUAGES, useLanguage, useTexts } from '../../i18n';
 import { matchesHalalFilter } from '../../shared/dish';
 import { previewTotals } from '../../shared/money';
 import { readJson, writeJson } from '../../shared/storage';
+import { useLater } from '../../shared/useLater';
 import { useToast } from '../../shared/useToast';
-import AiWaiterDrawer from '../ai-waiter/AiWaiterDrawer';
-import { useBasket } from '../basket/basketStore';
-import CartDrawer, { type BasketEntry } from '../basket/CartDrawer';
-import CustomizeItemSheet from '../basket/CustomizeItemSheet';
+import { keyFor, sendEdits, useUnsent, type Added } from '../basket/basketStore';
+import CartDrawer from '../basket/CartDrawer';
+import { useBasket } from '../basket/useBasket';
 import OrderTracker from '../order-tracker/OrderTracker';
+import AskStaff from './AskStaff';
 import MenuCard from './MenuCard';
+import Notice from './Notice';
 import SpotlightStrip from './SpotlightStrip';
 import { useMenuWeather, type WeatherChoice } from './weather';
+
+const loadAiWaiter = () => import('../ai-waiter/AiWaiterDrawer');
+const loadCustomizeSheet = () => import('../basket/CustomizeItemSheet');
 
 const DIETARY_PILLS = [
   { key: 'spicy', label: 'dietSpicy', icon: Flame },
@@ -57,17 +61,25 @@ const searchText = (dish: Dish, category: string) =>
     .join(' ')
     .toLowerCase();
 
+/** Orders need a table, so this shows the menu only to a phone that has one. */
 export default function MenuPage() {
+  const client = useQueryClient();
+  const { data: seat, error, refetch } = useSeat();
+  useLiveUpdates(client, { closeWhenHidden: true, ready: seat !== undefined });
+  // A lost connection keeps the menu on screen. A closed table does not.
+  if (error && (!seat || error instanceof ApiProblem)) {
+    return <Notice error={error} onRetry={() => void refetch()} />;
+  }
+  if (!seat) return <div aria-busy="true" className="min-h-screen bg-cream" />;
+  return <TableMenu seat={seat} />;
+}
+
+function TableMenu({ seat }: { seat: Seat }) {
+  const { tableLabel, myGuestId } = seat;
+  const client = useQueryClient();
   const t = useTexts(guestTexts);
   const { language, choose } = useLanguage();
   const offline = useLiveStatus((state) => state.status === 'offline');
-
-  // Until B3 the table comes from the QR link. Sessions replace it.
-  const [searchParams] = useSearchParams();
-  const tableLabel = useMemo(() => {
-    const raw = parseInt(searchParams.get('table') || '1', 10);
-    return String(Number.isFinite(raw) && raw > 0 && raw < 1000 ? raw : 1);
-  }, [searchParams]);
 
   const { data: outlet } = useOutlet();
   const menuQuery = useMenu();
@@ -87,27 +99,44 @@ export default function MenuPage() {
   const [activeDietary, setActiveDietary] = useState<Diet | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const basket = useBasket();
-  const { add, addOne, removeOne } = basket;
+  const [toast, showToast] = useToast(2200);
+  const handleBasketProblem = useCallback(
+    (problem: ApiProblem) => {
+      if (problem.code === 'session_closed' || problem.code === 'no_guest') {
+        void client.invalidateQueries({ queryKey: ['seat'] });
+      } else if (problem.code === 'lines_unavailable') {
+        void client.invalidateQueries({ queryKey: ['menu'] });
+        showToast(t('soldOutToast', { names: problem.lines.map((line) => line.name).join(', ') }));
+      } else if (problem.code !== 'not_found') {
+        // "Not found" means a friend has just sent that line. The tracker shows it.
+        showToast(t('changeFailed'));
+      }
+    },
+    [client, showToast, t],
+  );
+  const { lines, sums, actions } = useBasket(myGuestId, handleBasketProblem);
+  const { add, addOne, removeOne } = actions;
+  const mine = useMemo(() => lines.filter((line) => line.isMine), [lines]);
+  const whenSaved = useCallback(
+    () => sendEdits(client, handleBasketProblem),
+    [client, handleBasketProblem],
+  );
   const [cartOpen, setCartOpen] = useState(false);
+  const AiWaiterDrawer = useLater(loadAiWaiter);
+  const CustomizeItemSheet = useLater(loadCustomizeSheet);
   const [customizeItem, setCustomizeItem] = useState<Dish | null>(null);
 
-  const { data: rounds = [], isFetched, isSuccess } = useMyRounds();
-  const client = useQueryClient();
-  // That first answer brings the phone's cookie.
-  useLiveUpdates(client, { closeWhenHidden: true, ready: isFetched });
-  useEffect(() => {
-    if (isSuccess) restartLive();
-  }, [isSuccess]);
+  const { data: rounds = [] } = useTableOrders();
   const [dismissed, setDismissed] = useState(() => readJson<string[]>(DISMISSED, []));
   const sendOrder = useSendOrder();
+  const removeSoldOut = useRemoveSoldOut();
+  const askFor = useAskFor();
+  const nickname = useNickname();
 
   const [weatherMenuOpen, setWeatherMenuOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [weatherChoice, setWeatherChoice] = useState<WeatherChoice>('live');
   const { live: liveWeather, active: activeWeather } = useMenuWeather(weatherChoice);
-
-  const [toast, showToast] = useToast(2200);
 
   useEffect(() => {
     if (outlet) document.title = `${outlet.name} · Menu`;
@@ -122,22 +151,11 @@ export default function MenuPage() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [weatherMenuOpen]);
 
-  // A dish can leave the menu while it is in a basket kept from earlier.
-  const menuIsFresh = menuQuery.isFetchedAfterMount;
-  useEffect(() => {
-    if (!menuIsFresh || !menu) return;
-    const known = new Set(menu.dishes.map((dish) => dish.id));
-    if (basket.lines.some((line) => !known.has(line.dishId))) {
-      basket.keepOnly(known);
-      showToast(t('goneToast'));
-    }
-  }, [menu, menuIsFresh, basket, showToast, t]);
-
   // Stable functions, so one tap redraws one card and not the whole menu.
   const handleAdd = useCallback(
     (dish: Dish) => {
       vibrateLight();
-      add({ dishId: dish.id, quantity: 1 });
+      add({ dishId: dish.id, name: dish.name, unitPriceSen: dish.priceSen, quantity: 1 });
     },
     [add],
   );
@@ -158,80 +176,90 @@ export default function MenuPage() {
 
   function handleSaveCustomization(dish: Dish, quantity: number, note: string, separate: boolean) {
     vibrateLight();
-    const line = basket.lines.findLast((other) => other.dishId === dish.id);
+    const line = mine.findLast((other) => other.dishId === dish.id);
     if (line && !separate) {
-      basket.update(line.lineId, { quantity, note });
-      basket.tidy();
+      actions.update(line.id, { quantity, note });
+      actions.tidy();
     } else {
-      add({ dishId: dish.id, quantity, note });
+      add({ dishId: dish.id, name: dish.name, unitPriceSen: dish.priceSen, quantity, note });
     }
   }
 
-  function handleAddItemsFromAi(items: Pick<AddedItem, 'dishId' | 'quantity' | 'note'>[]) {
+  function handleAddItemsFromAi(items: Added[]) {
     vibrateLight();
-    for (const { dishId, quantity, note } of items) add({ dishId, quantity, note, fromAi: true });
+    for (const { dishId, name, unitPriceSen, quantity, note } of items) {
+      add({ dishId, name, unitPriceSen, quantity, note, fromAi: true });
+    }
     const count = items.reduce((sum, item) => sum + item.quantity, 0);
     showToast(t(count === 1 ? 'addedToast' : 'addedToastMany', { count }));
   }
 
   function handleRemoveItemsFromAi(items: RemovedItem[]) {
     vibrateLight();
-    for (const { lineId, quantity } of items) basket.remove(lineId, quantity);
+    for (const { lineId, quantity } of items) actions.remove(lineId, quantity);
     const count = items.reduce((sum, item) => sum + item.quantity, 0);
     showToast(t(count === 1 ? 'removedToast' : 'removedToastMany', { count }));
   }
 
-  const entries = useMemo<BasketEntry[]>(() => {
-    const byId = new Map(dishes.map((dish) => [dish.id, dish]));
-    return basket.lines.flatMap((line) => {
-      const dish = byId.get(line.dishId);
-      return dish ? [{ line, dish }] : [];
-    });
-  }, [basket.lines, dishes]);
   const quantities = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const line of basket.lines) {
+    for (const line of mine) {
       counts.set(line.dishId, (counts.get(line.dishId) ?? 0) + line.quantity);
     }
     return counts;
-  }, [basket.lines]);
-  const noteOf = (dishId: string) =>
-    basket.lines.findLast((line) => line.dishId === dishId)?.note ?? '';
+  }, [mine]);
+  const noteOf = (dishId: string) => mine.findLast((line) => line.dishId === dishId)?.note ?? '';
 
-  const orderLines = basket.lines.map(({ dishId, quantity, note }) => ({ dishId, quantity, note }));
-  const quote = useQuote(
-    orderLines.map((line) => ({ ...line, note: '' })),
-    cartOpen,
-  );
-  const totals =
-    quote.data?.totals ??
-    previewTotals(
-      entries.map(({ line, dish }) => ({ ...dish, unitPriceSen: dish.priceSen, quantity: line.quantity })),
+  const preview = (some: BasketLine[]) => {
+    const taxClass = new Map(dishes.map((dish) => [dish.id, dish.taxClass]));
+    return previewTotals(
+      some
+        .filter((line) => line.isAvailable)
+        .map((line) => ({ ...line, taxClass: taxClass.get(line.dishId) ?? 'fnb' })),
       outlet,
     );
+  };
 
-  function handleSubmitOrder() {
-    if (entries.length === 0 || sendOrder.isPending) return;
+  async function handleSend(wanted: BasketLine[]) {
+    if (wanted.length === 0 || sendOrder.isPending) return;
+    // The server orders what it has saved, so it must have the latest taps.
+    await whenSaved();
+    if (Object.keys(useUnsent.getState().edits).length > 0) {
+      showToast(t('noConnection'));
+      return;
+    }
+    const lineIds = wanted.map((line) => line.id);
     sendOrder.mutate(
-      { order: { tableLabel, lines: orderLines }, sendKey: basket.keyForSending() },
+      { lineIds, sendKey: keyFor(lineIds) },
       {
         onSuccess: (round) => {
           vibrateLight();
-          basket.clear();
           setCartOpen(false);
           showToast(t('sentToast', { number: round.orderNumber }));
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onError: (error) => {
-          if (error instanceof ApiProblem && error.code === 'lines_unavailable') {
-            void menuQuery.refetch();
-            showToast(t('soldOutToast', { names: error.lines.map((line) => line.name).join(', ') }));
-          } else {
-            showToast(t(error instanceof NetworkProblem ? 'noConnection' : 'sendFailed'));
-          }
+          if (error instanceof NetworkProblem) showToast(t('noConnection'));
+          else if (!(error instanceof ApiProblem)) showToast(t('sendFailed'));
+          else if (error.code === 'basket_already_sent') {
+            setCartOpen(false);
+            showToast(t('alreadySent'));
+          } else if (error.status < 500 && error.code !== 'slow_down') handleBasketProblem(error);
+          else showToast(t('sendFailed'));
         },
       },
     );
+  }
+
+  function handleAsk(kind: RequestKind) {
+    vibrateLight();
+    askFor.mutate(kind, {
+      onSuccess: () => {
+        setWeatherMenuOpen(false);
+        showToast(t('askedToast'));
+      },
+      onError: () => showToast(t('askFailed')),
+    });
   }
 
   const trackedRounds = rounds.filter((round) => !dismissed.includes(round.id));
@@ -291,6 +319,12 @@ export default function MenuPage() {
 
             {weatherMenuOpen && (
               <div className="animate-slide-up absolute right-0 top-[44px] z-40 w-60 overflow-hidden rounded-2xl border border-[#E4D9CB] bg-white p-2 shadow-xl">
+                <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wide text-[#8C7E72]">
+                  {t('askTitle')}
+                </p>
+                <AskStaff requests={seat.requests} onAsk={handleAsk} />
+                <div className="my-1.5 border-t border-[#EFE7DB]" />
+
                 <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wide text-[#8C7E72]">
                   {t('weatherTitle')}
                 </p>
@@ -537,11 +571,11 @@ export default function MenuPage() {
       )}
 
       {/* Secondary Customize / Add Note Bottom Sheet */}
-      {customizeItem && (
+      {customizeItem && CustomizeItemSheet && (
         <CustomizeItemSheet
           key={customizeItem.id}
           item={customizeItem}
-          quantity={basket.lines.findLast((line) => line.dishId === customizeItem.id)?.quantity ?? 0}
+          quantity={mine.findLast((line) => line.dishId === customizeItem.id)?.quantity ?? 0}
           note={noteOf(customizeItem.id)}
           onClose={() => setCustomizeItem(null)}
           onSave={(quantity, note, separate) =>
@@ -555,36 +589,40 @@ export default function MenuPage() {
         isOpen={cartOpen}
         onOpen={() => setCartOpen(true)}
         onClose={() => setCartOpen(false)}
-        entries={entries}
-        totals={totals}
+        lines={lines}
+        phones={seat.guests}
+        myId={myGuestId}
+        totals={sums?.totals ?? preview(lines)}
+        myTotals={sums?.myTotals ?? preview(mine)}
         serviceChargeBp={outlet?.serviceChargeBp ?? 0}
         tableLabel={tableLabel}
-        hasAiItems={basket.lines.some((line) => line.fromAi)}
         submitting={sendOrder.isPending}
-        onChangeQuantity={(lineId, by) => {
+        onChangeQuantity={(id, by) => {
           vibrateLight();
-          basket.changeQuantity(lineId, by);
+          actions.changeQuantity(id, by);
         }}
-        onRemove={basket.remove}
-        onNoteChange={(lineId, note) => basket.update(lineId, { note })}
-        onNoteDone={basket.tidy}
-        onRemoveSoldOut={() =>
-          basket.keepOnly(new Set(dishes.filter((dish) => dish.isAvailable).map((dish) => dish.id)))
-        }
-        onSubmitOrder={handleSubmitOrder}
+        onRemove={(id) => actions.remove(id)}
+        onNoteChange={(id, note) => actions.update(id, { note })}
+        onNoteDone={actions.tidy}
+        onRemoveSoldOut={() => removeSoldOut.mutate()}
+        onNickname={(name) => nickname.mutate(name)}
+        onSend={(wanted) => void handleSend(wanted)}
       />
 
       {/* Floating AI Waiter Pill (anchored above View Basket bar) */}
-      <AiWaiterDrawer
-        tableLabel={tableLabel}
-        weather={activeWeather}
-        chosenMood={weatherChoice === 'live' ? undefined : weatherChoice}
-        dishes={dishes}
-        basket={basket.lines}
-        onAddItems={handleAddItemsFromAi}
-        onRemoveItems={handleRemoveItemsFromAi}
-        onOpenCart={() => setCartOpen(true)}
-      />
+      {AiWaiterDrawer && (
+        <AiWaiterDrawer
+          tableLabel={tableLabel}
+          weather={activeWeather}
+          chosenMood={weatherChoice === 'live' ? undefined : weatherChoice}
+          dishes={dishes}
+          basket={mine}
+          whenSaved={whenSaved}
+          onAddItems={handleAddItemsFromAi}
+          onRemoveItems={handleRemoveItemsFromAi}
+          onOpenCart={() => setCartOpen(true)}
+        />
+      )}
     </div>
   );
 }

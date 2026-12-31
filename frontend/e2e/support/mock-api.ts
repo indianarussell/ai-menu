@@ -4,16 +4,22 @@ import { expect, type Page, type Route } from '@playwright/test';
 import type {
   AiReply,
   AuditPage,
+  Basket,
+  BasketLine,
   Board,
   Device,
   Door,
+  Floor,
   Menu,
   Outlet,
+  PartyDetail,
   Person,
   Role,
   Round,
   RoundStatus,
+  Seat,
   Settings,
+  Totals,
   Weather,
 } from '../../src/api/client';
 import menuFile from './menu.json' with { type: 'json' };
@@ -46,6 +52,8 @@ export const SETTINGS: Settings = {
   alcoholTaxBp: 800,
   serviceChargeBp: 0,
   kitchenUsesScreen: false,
+  staffOpenTables: false,
+  cleaningStep: true,
   version: 1,
 };
 
@@ -195,6 +203,133 @@ const FONT_CSS = `
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; src: url(https://fonts.gstatic.com/jakarta.woff2) format('woff2'); }
 `;
 
+const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
+
+/** A phone at table 4, on its own. */
+export const SEAT: Seat = {
+  tableLabel: '4',
+  status: 'open',
+  myGuestId: 'me',
+  guests: [{ id: 'me', number: 1, nickname: '', colour: 'terracotta' }],
+  requests: [],
+};
+
+/** The same table with a friend, who has a name and has added a drink. */
+export const SHARED_SEAT: Seat = {
+  ...SEAT,
+  guests: [...SEAT.guests, { id: 'mei', number: 2, nickname: 'Mei', colour: 'sage' }],
+};
+export function basketLine(dish: string, more: Partial<BasketLine> = {}): BasketLine {
+  const found = MENU.dishes.find((other) => other.name === dish);
+  if (!found) throw new Error(`No dish called ${dish} in menu.json`);
+  return {
+    id: `line-${found.id}`,
+    dishId: found.id,
+    name: found.name,
+    unitPriceSen: found.priceSen,
+    quantity: 1,
+    note: '',
+    guestId: 'me',
+    isMine: true,
+    isAvailable: true,
+    fromAi: false,
+    ...more,
+  };
+}
+
+const tableIn = (zoneId: string) => (number: number) => ({
+  id: `table-${number}`,
+  label: String(number),
+  zoneId,
+  state: number === 3 ? ('reserved' as const) : number === 9 ? ('cleaning' as const) : ('vacant' as const),
+  qrKey: `qrkeyoftable${String(number).padStart(2, '0')}`,
+  version: 1,
+});
+/** Twelve tables, as `posctl seed-demo` makes them, in the middle of lunch. */
+export const FLOOR: Floor = {
+  zones: [
+    { id: 'indoor', name: 'Indoor', version: 1 },
+    { id: 'outdoor', name: 'Outdoor', version: 1 },
+  ],
+  tables: [
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map(tableIn('indoor')),
+    ...[9, 10, 11, 12].map(tableIn('outdoor')),
+  ],
+  parties: [
+    {
+      id: 'party-4',
+      label: '4',
+      tableIds: ['table-4'],
+      status: 'open',
+      guests: 3,
+      orders: 1,
+      openOrders: 1,
+      openedAt: ago(35),
+      totalSen: 5756,
+    },
+    {
+      id: 'party-5',
+      label: '5 + 6',
+      tableIds: ['table-5', 'table-6'],
+      status: 'open',
+      guests: 1,
+      orders: 1,
+      openOrders: 0,
+      openedAt: ago(80),
+      totalSen: 2003,
+    },
+    {
+      id: 'party-7',
+      label: '7',
+      tableIds: ['table-7'],
+      status: 'bill_requested',
+      guests: 2,
+      orders: 1,
+      openOrders: 0,
+      openedAt: ago(62),
+      totalSen: 2109,
+    },
+    {
+      id: 'party-t',
+      label: 'Encik Lim',
+      tableIds: [],
+      status: 'open',
+      guests: 0,
+      orders: 1,
+      openOrders: 1,
+      openedAt: ago(6),
+      totalSen: 1749,
+    },
+  ],
+  requests: [],
+};
+export const REQUESTS: Floor['requests'] = [
+  { id: 'wish-1', partyId: 'party-7', tableLabel: '7', kind: 'bill', askedAt: ago(1) },
+  { id: 'wish-2', partyId: 'party-4', tableLabel: '4', kind: 'water', askedAt: ago(0) },
+];
+
+const PARTY_ROUNDS = [
+  round({
+    number: 108,
+    table: 4,
+    status: 'new',
+    minutesAgo: 0,
+    lines: [
+      { dish: 'Nasi Lemak Ayam Berempah', quantity: 2, note: 'Less spicy' },
+      { dish: 'Heritage Sarawak Laksa', quantity: 1 },
+    ],
+  }),
+];
+export const PARTY: PartyDetail = {
+  id: 'party-4',
+  label: '4',
+  status: 'open',
+  rounds: PARTY_ROUNDS,
+  totals: PARTY_ROUNDS[0]!.totals,
+};
+
+const FLOOR_WORK = ['manage_tables', 'answer_requests', 'place_round'];
+
 /** What each role may do, as the server lists it. The server has the real test. */
 const MAY: Record<Role, string[]> = {
   owner: [
@@ -208,6 +343,8 @@ const MAY: Record<Role, string[]> = {
     'edit_menu',
     'manage_outlet',
     'register_device',
+    'rotate_table_key',
+    ...FLOOR_WORK,
   ],
   cashier: [
     'accept_round',
@@ -216,8 +353,9 @@ const MAY: Record<Role, string[]> = {
     'cancel_new_round',
     'edit_round',
     'set_availability',
+    ...FLOOR_WORK,
   ],
-  waiter: ['accept_round', 'serve_round', 'cancel_new_round', 'edit_round'],
+  waiter: ['accept_round', 'serve_round', 'cancel_new_round', 'edit_round', ...FLOOR_WORK],
   kitchen: ['advance_round', 'set_availability'],
 };
 
@@ -320,6 +458,11 @@ type MockOptions = {
   /** Orders this phone already has. */
   mine?: Round[];
   aiReply?: AiReply;
+  /** Where this phone sits. `null` for a phone that never scanned a code. */
+  seat?: Seat | null;
+  /** What is in the table's basket already. */
+  basket?: BasketLine[];
+  floor?: Floor;
   /** Answers first. Return false to use the usual answer. */
   override?: (route: Route, path: string, method: string) => Promise<boolean> | boolean;
 };
@@ -349,11 +492,45 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
   );
 
   let mine = options.mine ?? [];
+  /** The table as the server has it. A test may change it, as another phone would. */
+  const table = {
+    seat: options.seat === undefined ? SEAT : options.seat,
+    lines: options.basket ?? [],
+    soldOut: new Set<string>(),
+  };
+  const basket = (): Basket => {
+    const lines = table.lines.map((line) => ({
+      ...line,
+      isAvailable: line.isAvailable && !table.soldOut.has(line.dishId),
+    }));
+    const outlet = options.outlet ?? OUTLET;
+    return {
+      lines,
+      totals: totalsOf(lines, outlet),
+      myTotals: totalsOf(lines.filter((line) => line.isMine), outlet),
+    };
+  };
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api', '');
     const method = request.method();
     if (await options.override?.(route, path, method)) return;
+    const lineId = /^\/guest\/basket\/lines\/([\w-]+)$/.exec(path)?.[1];
+    if (lineId) {
+      const others = table.lines.filter((line) => line.id !== lineId);
+      if (method === 'DELETE') table.lines = others;
+      else {
+        const { dishId, quantity, note, fromAi } = request.postDataJSON();
+        const name = MENU.dishes.find((dish) => dish.id === dishId)!.name;
+        const line = basketLine(name, { id: lineId, quantity, note, fromAi });
+        const at = table.lines.findIndex((other) => other.id === lineId);
+        table.lines = at < 0 ? [...others, line] : table.lines.with(at, line);
+      }
+      return route.fulfill({ json: basket() });
+    }
+    if (path.startsWith('/sessions/') && method === 'GET') {
+      return route.fulfill({ json: { ...PARTY, id: path.split('/')[2] } });
+    }
     switch (`${method} ${path}`) {
       case 'GET /menu':
         return route.fulfill({ json: options.menu ?? MENU });
@@ -370,17 +547,27 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
         return route.fulfill({ json: mine });
       case 'POST /guest/rounds':
         mine = options.placed ? [options.placed] : [];
+        table.lines = table.lines.filter(
+          (line) => !request.postDataJSON().lineIds.includes(line.id),
+        );
         return route.fulfill({ status: 201, json: options.placed });
-      case 'POST /guest/basket/quote':
-        return route.fulfill({
-          json: quote(request.postDataJSON().lines, options.outlet ?? OUTLET),
-        });
+      case 'GET /guest/session':
+        return route.fulfill(
+          table.seat
+            ? { json: table.seat }
+            : { status: 401, json: { code: 'no_guest', message: '' } },
+        );
+      case 'GET /guest/basket':
+        return route.fulfill({ json: basket() });
+      case 'DELETE /guest/basket/sold-out':
+        table.lines = basket().lines.filter((line) => line.isAvailable);
+        return route.fulfill({ json: basket() });
       case 'POST /guest/ai/messages':
         return route.fulfill({ json: options.aiReply });
-      case 'POST /guest/ai/added':
-        return route.fulfill({ status: 204 });
       case 'GET /rounds':
         return route.fulfill({ json: options.board ?? BOARD });
+      case 'GET /tables':
+        return route.fulfill({ json: options.floor ?? FLOOR });
       case 'GET /staff/door':
         return route.fulfill({ json: options.door ?? doorFor('owner') });
       case 'GET /admin/staff':
@@ -395,20 +582,19 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
         throw new Error(`The page called ${method} ${path}, which has no mock`);
     }
   });
+  return table;
 }
 
-function quote(lines: { dishId: string; quantity: number }[], outlet: Outlet) {
-  const netSen = lines.reduce(
-    (sum, line) =>
-      sum + line.quantity * (MENU.dishes.find((dish) => dish.id === line.dishId)?.priceSen ?? 0),
-    0,
-  );
+function totalsOf(lines: BasketLine[], outlet: Outlet): Totals {
+  const netSen = lines
+    .filter((line) => line.isAvailable)
+    .reduce((sum, line) => sum + line.quantity * line.unitPriceSen, 0);
   const serviceChargeSen = Math.round((netSen * outlet.serviceChargeBp) / 10_000);
   const taxes = outlet.taxes
     .filter((tax) => tax.class === 'fnb')
     .map((tax) => ({ ...tax, amountSen: Math.round((netSen * tax.rateBp) / 10_000) }));
   const totalSen = netSen + serviceChargeSen + taxes.reduce((sum, tax) => sum + tax.amountSen, 0);
-  return { totals: { netSen, serviceChargeSen, taxes, totalSen }, unavailable: [] };
+  return { netSen, serviceChargeSen, taxes, totalSen };
 }
 
 /** Waits for fonts and pictures, so a screenshot never catches them half loaded. */

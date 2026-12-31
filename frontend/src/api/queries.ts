@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { readJson, writeJson } from '../shared/storage';
-import { ApiProblem, request, type LineInput, type Menu, type OrderInput, type Outlet, type Quote, type Round, type Weather } from './client';
+import { request, type Basket, type Menu, type Outlet, type RequestKind, type Round, type Seat, type Weather } from './client';
 
 const MENU_COPY = 'kopi-menu';
 
@@ -28,47 +28,65 @@ export const useWeather = () =>
     staleTime: 15 * 60_000,
   });
 
-/** This phone's orders today. The first answer also gives the phone its cookie. */
-const loadMyRounds = () => request<Round[]>('/guest/rounds');
-export const useMyRounds = () => useQuery({ queryKey: ['rounds', 'mine'], queryFn: loadMyRounds });
+/** The table this phone sits at. Fails with `no_guest` or `session_closed`. */
+export const useSeat = () =>
+  useQuery({ queryKey: ['seat'], queryFn: () => request<Seat>('/guest/session') });
 
-/** Runs a guest request, and once more if the phone had lost its cookie. */
-export async function asGuest<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (!(error instanceof ApiProblem) || error.code !== 'no_guest') throw error;
-    await loadMyRounds();
-    return work();
-  }
-}
-
-export const useQuote = (lines: LineInput[], enabled: boolean) =>
-  useQuery({
-    queryKey: ['quote', lines],
-    queryFn: () => request<Quote>('/guest/basket/quote', { method: 'POST', body: { lines } }),
-    enabled: enabled && lines.length > 0,
-    placeholderData: undefined,
-  });
+/** Everything ordered at this phone's table. */
+const TABLE_ORDERS = ['rounds', 'mine'];
+export const useTableOrders = () =>
+  useQuery({ queryKey: TABLE_ORDERS, queryFn: () => request<Round[]>('/guest/rounds') });
 
 export function useSendOrder() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ order, sendKey }: { order: OrderInput; sendKey: string }) =>
-      asGuest(() =>
-        request<Round>('/guest/rounds', {
-          method: 'POST',
-          body: order,
-          headers: { 'Idempotency-Key': sendKey },
-        }),
-      ),
-    onSuccess: (round) => {
-      client.setQueryData<Round[]>(['rounds', 'mine'], (rounds = []) => [
+    mutationFn: ({ lineIds, sendKey }: { lineIds: string[]; sendKey: string }) =>
+      request<Round>('/guest/rounds', {
+        method: 'POST',
+        body: { lineIds },
+        headers: { 'Idempotency-Key': sendKey },
+      }),
+    onSuccess: (round, { lineIds }) => {
+      client.setQueryData<Round[]>(TABLE_ORDERS, (rounds = []) => [
         round,
         ...rounds.filter((other) => other.id !== round.id),
       ]);
+      client.setQueryData<Basket>(
+        ['basket'],
+        (basket) =>
+          basket && { ...basket, lines: basket.lines.filter(({ id }) => !lineIds.includes(id)) },
+      );
     },
     // Even after a lost reply the order may exist, so look.
-    onSettled: () => client.invalidateQueries({ queryKey: ['rounds', 'mine'] }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: TABLE_ORDERS });
+      void client.invalidateQueries({ queryKey: ['basket'] });
+    },
+  });
+}
+
+export function useRemoveSoldOut() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<Basket>('/guest/basket/sold-out', { method: 'DELETE' }),
+    onSuccess: (basket) => client.setQueryData(['basket'], basket),
+  });
+}
+
+export function useAskFor() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: RequestKind) =>
+      request('/guest/service-requests', { method: 'POST', body: { kind } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['seat'] }),
+  });
+}
+
+export function useNickname() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (nickname: string) =>
+      request('/guest/nickname', { method: 'PUT', body: { nickname } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['seat'] }),
   });
 }

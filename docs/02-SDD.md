@@ -2,7 +2,7 @@
 
 For developers. Requirements are in [01-FRS.md](01-FRS.md) and are referred to here by ID. Setup steps are in [03-DEVELOPER-SETUP-GUIDE.md](03-DEVELOPER-SETUP-GUIDE.md).
 
-Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 to B2 are built (31 December 2026); section 10 holds their measurements.
+Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 to B3 are built (31 December 2026); section 10 holds their measurements.
 
 ## 1. Glossary
 
@@ -10,7 +10,7 @@ The same word is used in Rust, table names, TypeScript and the interface.
 
 | Term | Meaning | Table |
 |---|---|---|
-| `TableSession` | One party's visit, from the first scan to settling the bill. Covers one table, several after a merge, or none for takeaway | `table_sessions`, `session_tables` |
+| `TableSession` (`Visit` in Rust, where "session" already means a database connection) | One party's visit, from the first scan to settling the bill. Covers one table, several after a merge, or none for takeaway | `table_sessions`, `session_tables` |
 | `Guest` | One phone in a session | `guests` |
 | `Basket`, `BasketLine` | What a session is about to order. Shared by its guests | `basket_lines` |
 | `OrderRound` | One batch sent to the kitchen. A session has many | `order_rounds` |
@@ -69,7 +69,7 @@ flowchart LR
 
 | Aggregate | Always true |
 |---|---|
-| `TableSession` | A table has at most one open session. A closed or merged session accepts nothing. A guest edits only their own lines. The basket can be sent once per `basket_version`. |
+| `TableSession` | A table has at most one open session. A closed or merged session accepts nothing. A guest edits only their own lines. A basket line can be sent once. |
 | `Order` (one `OrderRound` with its lines and tickets) | Only the transitions in 3.2 happen. Lines keep their snapshot. Ready only when every ticket that isn't cancelled is Ready. Completed only when served **and** settled. |
 | `Bill` | Lines freeze when issued. Splits add up to the total. Payments never exceed what is due, apart from cash change. Settled exactly once. |
 | `CashierShift` | One open shift per drawer. The expected amount stays hidden until a count is submitted. A closed shift never changes; a correction is a new record. |
@@ -137,7 +137,7 @@ A table's status is worked out, not stored twice: Occupied or BillRequested come
 
 ### 3.3 Rust signatures
 
-`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). B1 built its part under these names: `OrderRound` (accept, advance, cancel, edit) in `order.rs`, `PricingPolicy::total` in `pricing.rs`, `RoundRepository` and `MenuRepository`. The rest are planned shapes, compiled together as signatures.
+`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). B1 built its part under these names: `OrderRound` (accept, advance, cancel, edit) in `order.rs`, `PricingPolicy::total` in `pricing.rs`, `RoundRepository` and `MenuRepository`. B3 built its part in `table.rs`, with other names: `Visit` for `TableSession`, `Visit::absorb` for `TableMergeService`, `VisitRepository` for `SessionRepository`. The rest are planned shapes, compiled together as signatures.
 
 ```rust
 use domain::{BusinessDate, DomainError, MoneySen, OutletId, RepoError};
@@ -393,11 +393,21 @@ sequenceDiagram
 
 The reply waits for the publish, because on Vercel nothing may run after it. If Redis is down the order is still saved, and the outbox sends the event later.
 
-**Idempotency.** The key is unique per phone (per session from B3). The row stores the ID of the order it made, so a repeat returns that order as it is now. A repeat with a different body is 422. In B1 one order takes 16 SQL statements, and a test fails above 19.
+**Idempotency.** The key is unique per phone (per session from B3). The row stores the ID of the order it made, so a repeat returns that order as it is now. A repeat with a different body is 422. One order takes 22 SQL statements and one basket change 15. A test fails above 30 and 19.
 
-**A diner sends while the cashier merges.** Both change the session's `version`, so one of them loses. The order command then looks its guest up again. If the session was merged, the guest now belongs to the other one, and the command runs once more there. The diner notices nothing.
+**One table at a time.** Two phones, a cashier and a waiter may change one table at the same moment. Every change starts its transaction with the same statement, and reads only after it:
 
-**Two phones send at once.** Each request carries the `basket_version` it saw. The second finds a newer one and gets 409 `basket_already_sent`.
+```text
+UPDATE table_sessions SET version = version + 1 WHERE id = ? AND status is open or bill_requested
+```
+
+The row lock makes the others wait their turn, so nobody works with an old basket, and nobody has to retry. The order matters on MySQL: there a transaction keeps showing what it saw at its first read, so reading before the lock would show the basket as it was before the wait. When two tables merge, both are locked, the smaller ID first.
+
+**A diner sends while the cashier merges.** The order waits for the lock and then finds the table merged. It looks its guest up again, who now belongs to the other table, and runs once more there. A guest and their table are read in two statements, so a merge in between can make a phone look as if its table had closed. The lookup therefore starts again when it meets a merged table.
+
+**Two phones send at once.** Each request names the lines it was showing. The second finds them gone and gets 409 `basket_already_sent`. A line that a friend adds in the same moment isn't in the list, so it stays in the basket.
+
+**Taps on a poor connection.** The phone shows a change at once and keeps it, also after a refresh, until the server has it. Changes go one after another, each with the final quantity, so sending one again does no harm.
 
 ### 4.2 Live updates
 
@@ -428,7 +438,7 @@ sequenceDiagram
 | `bye` | Nothing. The browser reconnects by itself |
 | comment every 20 s | Nothing. It keeps proxies from closing the line |
 
-**The channels are chosen when a stream opens**, from the cookies sent with it. A new phone has no cookie yet, so the menu opens its stream only after the first answer from `/guest/rounds` has brought one. A tab that opens or signs in later asks the tab holding the stream to reconnect.
+**The channels are chosen when a stream opens**, from the cookies sent with it. A new phone has no cookie yet, so the menu opens its stream only once it knows its table. When two tables merge, the phones of the one that ended reconnect. A tab that opens or signs in later asks the tab holding the stream to reconnect.
 
 If the Redis subscription drops, the instance ends its streams instead of leaving them silently deaf. A reconnect that gets 503 makes `EventSource` stop for good, so the client wrapper creates a new one with a growing wait, and starts polling after 10 s without a stream. One tab holds the stream and shares it through `BroadcastChannel`. Diners' streams close when the tab is hidden.
 
@@ -461,13 +471,14 @@ The agent isn't a browser, so it sends its credential in an `Authorization` head
 
 ### 4.5 Security
 
-- **Cookies** are `HttpOnly`, `Secure`, `SameSite=Lax`: `kopi_guest` for a phone until B3, and `kopi_device` for a staff device, kept 400 days, the longest a browser allows. Each holds 256 random bits, and only the SHA-256 hash is stored. Nothing is signed, so there is no secret to set or change.
+- **Cookies** are `HttpOnly`, `Secure`, `SameSite=Lax`: `kopi_guest` for a phone, made when it scans, and `kopi_device` for a staff device, kept 400 days, the longest a browser allows. Each holds 256 random bits, and only the SHA-256 hash is stored. Nothing is signed, so there is no secret to set or change.
 - **Other websites.** A request that changes something is refused when the browser says another site made it (`Sec-Fetch-Site`). This replaces the planned `Origin` check, which needed the site's address as a setting on every host. A page can't change this header. Browsers too old to send it still have `SameSite=Lax`.
 - **Who may do what.** `domain/src/staff.rs` has one table of roles and permissions, and every staff command asks it. A test reads the table in the requirements document and compares every cell. The server also sends each person their list, but only so the screen can hide buttons.
 - **Devices.** A one-time code registers a device: 10 minutes from the owner's screen, an hour from `posctl setup-code`. Who is signed in is stored with the device, so removing a person or a device takes effect at its next request.
 - **PINs** use `argon2id` (19 MiB, 2 rounds). A try is counted **before** the PIN is checked, so many guesses at once still get only five.
 - **Limits.** 40 guest changes in 10 seconds for each phone, and 2,000 for each address, because a whole restaurant shares one. If the counters are down, diners can still order. The address comes from `X-Forwarded-For`, which our own proxies set.
 - **The log** is written in the same transaction as the change, so there is never one without the other. There is no code that edits or deletes an entry.
+- **QR keys** hold 100 random bits. The address of a table's menu holds the key, not the number, and once a phone has joined, the page moves on to `/menu`, so the key doesn't stay in the address bar. Anyone with a photo of the code can still join while the table is open: the owner can require staff to open tables, staff accept every order, and a new code stops the old print.
 - **Approval grants** are used with one guarded update: `used_at` changes from NULL where action, target, amount and expiry all match. Zero rows means refused.
 - **Logs** hold the path but never the query string, and configuration hides connection strings.
 
@@ -517,8 +528,8 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | B1 | `menu_categories` | outlet_id, name(60), position | – |
 | B1 | `menu_items` v | outlet_id, category_id, legacy_id(120), name(120), description text, price_sen, prep_minutes, remarks(200), halal_status(24), allergens_recorded, tax_class(24), photo_url(500), icon(24), tint_from(7), tint_to(7), is_best_seller, is_today_special, is_available, position, archived_at | unique (outlet_id, legacy_id) |
 | B1 | `item_labels` | **item_id, kind(16), position**, value(80): tags, aliases, note chips, allergens, weather | primary key |
-| B1 | `order_rounds` v | outlet_id, order_number, business_date, table_label(20), guest_hash(64), source(24), status(24), counter_note(200), void_reason(200), last_edit_summary(500), last_edit_at, created_at, updated_at. B3 adds table_session_id; B4 adds is_rush; B5 adds settled_at | (outlet_id, business_date, status), (outlet_id, status), (guest_hash, business_date) |
-| B1 | `order_line_items` | round_id, position, menu_item_id, name(120), unit_price_sen, quantity, note(200), tax_class(24), swapped_from(120). B3 adds guest_id; B4 adds variant_name, voided_at, void_reason and the table `order_line_modifiers` | (round_id) |
+| B1 | `order_rounds` v | outlet_id, order_number, business_date, table_label(20), guest_hash(64), source(24), status(24), counter_note(200), void_reason(200), last_edit_summary(500), last_edit_at, created_at, updated_at. B3 added table_session_id, indexed; B4 adds is_rush; B5 adds settled_at | (outlet_id, business_date, status), (outlet_id, status), (guest_hash, business_date) |
+| B1 | `order_line_items` | round_id, position, menu_item_id, name(120), unit_price_sen, quantity, note(200), tax_class(24), swapped_from(120). B3 added guest_id; B4 adds variant_name, voided_at, void_reason and the table `order_line_modifiers` | (round_id) |
 | B1 | `payments`, `idempotency_keys`, `ai_suggestions` | See the [migration](../backend/crates/migration/src/m20261231_000002_menu_and_orders.rs). Only the import writes payments, with the method `legacy_unknown` | in the migration |
 | B2 | `staff` v | outlet_id, name(80), role(24), is_approver, pin_hash(200), archived_at | in the [migration](../backend/crates/migration/src/m20270101_000003_staff_and_audit.rs) |
 | B2 | `devices` | outlet_id, name(80), token_hash(64), registered_by, staff_id, signed_in_until, last_used_at, revoked_at, created_at | token_hash |
@@ -526,12 +537,12 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | B2 | `pin_attempts` v | **device_id, staff_id**, failures, locked_until | primary key |
 | B2 | `approval_grants` | outlet_id, action(40), target_id, amount_sen, requested_by, approved_by, expires_at, used_at | – |
 | B2 | `audit_entries` | outlet_id, actor_id, approver_id, device_id, action(60), target(160), before_values text, after_values text, business_date, created_at | (outlet_id, business_date, id) |
-| B3 | `zones` v, `dining_tables` v | name(60), position; zone_id, label(20), qr_key(64), base_status(16) | unique qr_key |
-| B3 | `table_sessions` v | status(24), basket_version, merged_into_id, business_date, opened_at, closed_at | (outlet_id, status), (business_date) |
+| B3 | `zones` v, `dining_tables` v | outlet_id, name(60), archived_at; outlet_id, zone_id, label(20), qr_key(64), base_status(24), archived_at | unique qr_key |
+| B3 | `table_sessions` v | outlet_id, label(20), status(24), merged_into_id, business_date, opened_at, closed_at | (outlet_id, status) |
 | B3 | `session_tables` | session_id, table_id, open_table_key null, joined_at, left_at | **unique open_table_key**, (session_id) |
-| B3 | `guests` | session_id, token_hash(64), nickname(30), colour(16), language(8) | unique token_hash, (session_id) |
-| B3 | `basket_lines` v | session_id, guest_id, menu_item_id, variant_id, choices text, merge_key(64), note(200), quantity | (session_id) |
-| B3 | `service_requests` v | session_id, kind(24), created_at, acknowledged_by, acknowledged_at | (outlet_id, acknowledged_at) |
+| B3 | `guests` | session_id, token_hash(64), guest_number, nickname(30). The colour follows from the number | unique token_hash, (session_id) |
+| B3 | `basket_lines` | session_id, guest_id, menu_item_id, quantity, note(200), from_ai, added_at. The phone makes the ID. B4 adds variant and choices | (session_id) |
+| B3 | `service_requests` | outlet_id, session_id, kind(24), asked_at, acknowledged_by, acknowledged_at | (outlet_id, acknowledged_at), (session_id, kind) |
 | B4 | `menu_variants` v, `modifier_groups` v, `modifiers` v, `item_modifier_groups` | names(80), price_sen; min and max choices; position | by parent |
 | B4 | `combo_slots`, `menu_translations`, `stations` | slot rules; language(8), name, description; name(60) | by parent |
 | B4 | `daily_portions` | **menu_item_id, business_date**, portions_left | primary key |
@@ -584,7 +595,7 @@ So counters use one guarded update inside the order's transaction, and the row l
 
 The day's row is created **before** the transaction starts. Creating it inside many parallel transactions risks deadlocks on MySQL. Dishes are always updated in ID order for the same reason.
 
-Everything else keeps the version check. A version conflict is never retried blindly: the command reloads and lets the domain decide again.
+A table's visit uses a lock too (4.1). Everything else keeps the version check. A version conflict is never retried blindly: the command reloads and lets the domain decide again.
 
 ### 5.5 Adding another database
 
@@ -605,16 +616,16 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 |---|---|---|
 | Anyone | `GET /health/live`, `GET /health/ready` | B0, built |
 | Anyone | `GET /menu` (ETag from `menu_version`, read from the database), `GET /outlet`, `GET /weather` | B1, built |
-| Guest | `POST /guest/ai/messages`, `POST /guest/ai/added` | B1, built |
-| Guest | `POST /guest/session` (QR key), `GET /guest/session` | B3 |
-| Guest | `GET /guest/basket`, `POST, PATCH, DELETE /guest/basket/lines`, `POST /guest/basket/quote` | B1 quote, built. B3 rest |
+| Guest | `POST /guest/ai/messages` | B1, built |
+| Guest | `POST /guest/session` (QR key), `GET /guest/session`, `PUT /guest/nickname` | B3, built |
+| Guest | `GET /guest/basket`, `PUT, DELETE /guest/basket/lines/{id}`, `DELETE /guest/basket/sold-out` | B3, built |
 | Guest | `POST /guest/rounds`, `GET /guest/rounds`, `POST /guest/rounds/{id}/copy` | B1, built. Copy in B4 |
-| Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, B5 |
+| Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, built. Bill in B5 |
 | Staff | `GET /staff/door`: what the entrance shows, and what the person may do | B2, built |
 | Staff | `POST /staff/devices`, `/staff/sign-in`, `/staff/sign-out`, `/staff/approvals`, `PUT /staff/pin` | B2, built |
 | Staff | `GET /rounds`, `PATCH /rounds/{id}`, `POST /rounds/{id}/accept`, `/start`, `/ready`, `/serve`, `/cancel` | B1, built |
 | Staff | `POST /rounds/{id}/void`, `/rush` | B4 |
-| Staff | `GET /tables`, `POST /sessions`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/close` (until B5) | B3 |
+| Staff | `GET /tables`, `PUT /tables/{id}/state`, `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/rounds`, `/close` (until B5), `POST /service-requests/{id}/acknowledge` | B3, built |
 | Kitchen | `GET /kitchen/tickets`, `POST /kitchen/tickets/{id}/start`, `/ready` | B4 |
 | Menu | `POST /menu/items`, `PUT, DELETE /menu/items/{id}`, `POST /menu/items/{id}/availability`, `POST /menu/categories`, `PUT /menu/categories/{id}`, `POST /menu/photos` | B1, built. `/portions` in B4 |
 | Billing | `POST /sessions/{id}/bill`, `POST /bills/{id}/reopen`, `/splits`, `/discounts`, `/payments`, `POST /payments/{id}/void`, `/refunds` | B5 |
@@ -622,18 +633,21 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 | Admin | `GET, PUT /admin/settings` | B1, built |
 | Admin | `GET, POST /admin/staff`, `PUT, DELETE /admin/staff/{id}`, `PUT /admin/staff/{id}/pin` | B2, built |
 | Admin | `GET /admin/devices`, `POST /admin/devices/code`, `DELETE /admin/devices/{id}`, `GET /admin/audit?date=&before=` | B2, built |
+| Admin | `POST /admin/zones`, `PUT, DELETE /admin/zones/{id}`, `POST /admin/tables`, `PUT, DELETE /admin/tables/{id}`, `POST /admin/tables/{id}/key` | B3, built |
 | Admin | `/admin/reports/*`, `/admin/printing/*` | B4 to B6 |
 | Agent | `POST /agent/connect`, `GET /agent/events`, `GET /agent/jobs`, `POST /agent/jobs/{id}/claim`, `/result` | B4 |
 | Live | `GET /events` | B1, built |
-| Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0, removed in B3 |
+| Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0. Removed in B6, after the staging check has been run |
 
 **Photos.** `POST /menu/photos {"format":"webp"}` returns one link for 320 pixels and one for 640. The browser resizes the photo and sends each size there. Safari can't make WebP, so it asks for `jpeg`. The 640 address goes into the dish; the small one is the same name ending in `-320`.
 
-Sending the basket from B3 (`Idempotency-Key: 01a2c603-…`). In B1 the body is `tableLabel` and `lines`:
+Sending the basket (`Idempotency-Key: 01a2c603-…`). The body names the lines the phone was showing:
 
 ```json
-{ "basketVersion": 7, "scope": "everyone" }
+{ "lineIds": ["01a2c5ff-41b0-7c11-9a55-0d6f2b7a1e90"] }
 ```
+
+The reply. `modifiers`, `guest` and `estimatedWaitMinutes` arrive in B4:
 
 ```json
 {
@@ -657,22 +671,25 @@ A sold-out dish (422):
   "lines": [{ "lineId": "01a2c603-…", "name": "Heritage Sarawak Laksa", "reason": "sold_out" }] }
 ```
 
-Quote (`POST /guest/basket/quote`):
+The basket (`GET /guest/basket`, and the reply to every change). `myTotals` has the same shape as `totals`:
 
 ```json
-{ "netSen": 7210, "serviceChargeSen": 721, "taxes": [{ "class": "fnb", "rateBp": 600, "amountSen": 433 }],
-  "totalSen": 8364, "cashDueSen": 8365, "isEstimate": true }
+{ "lines": [{ "id": "01a2c5ff-…", "dishId": "01a2b0…", "name": "Heritage Sarawak Laksa", "unitPriceSen": 1650,
+              "quantity": 1, "note": "", "guestId": "01a2c5f0-…", "isMine": true, "isAvailable": true, "fromAi": false }],
+  "totals": { "netSen": 1650, "serviceChargeSen": 0, "taxes": [{ "class": "fnb", "rateBp": 600, "amountSen": 99 }], "totalSen": 1749 },
+  "myTotals": { } }
 ```
 
 | Error | HTTP | `code` |
 |---|---|---|
 | Bad shape | 400 | `bad_request` |
-| Not signed in, or session closed | 401 | `not_signed_in`, `session_closed` |
+| Not signed in, no table scanned, or the table was closed | 401 | `not_signed_in`, `no_guest`, `session_closed` |
 | A wrong PIN or device code | 401 | `wrong_pin` with `triesLeft`, `wrong_code` |
 | Role not allowed, or another website asked | 403 | `not_allowed`, `other_site` |
 | Needs a manager | 403 | `approval_needed`, with `amountSen`. The screen gets a grant from `POST /staff/approvals`, then sends the same request again with `approvalId` |
-| Not found | 404 | `not_found` |
-| Someone else changed it | 409 | `version_conflict`, `basket_already_sent`, `already_paid`, `duplicate` |
+| Only staff may open this table | 403 | `ask_staff` |
+| Not found, or a QR code that is no longer in use | 404 | `not_found`, `wrong_qr` |
+| Someone else changed it | 409 | `version_conflict`, `basket_already_sent`, `table_taken`, `already_paid`, `duplicate` |
 | A rule says no (`DomainError`) | 422 | `rule_violation` with `field`, `invalid_transition`, `lines_unavailable`, `ordering_paused` |
 | Too many requests, or five wrong PINs | 429 | `slow_down`, `pin_locked` |
 | Database busy, live updates down, or no photo storage | 503 | `busy`, `live_updates_down`, `photos_off` |
@@ -698,32 +715,35 @@ Quote (`POST /guest/basket/quote`):
 | `utils/audioChime.js` | `shared/audioChime.ts` |
 | `data/menuItems.js` | Removed. `formatRM` becomes `formatSen` in `shared/money.ts` |
 
-New in B1: `features/admin/SettingsPage.tsx`. New in B2: `features/staff` (the entrance, PIN pad and approval) and the pages for staff, devices and the log in `features/admin`. Every staff page sits inside `StaffGate`. Later: `features/kitchen`, `features/billing`, `features/shifts`. What each keeps and gains is in section 3 of the brief.
+New in B1: `features/admin/SettingsPage.tsx`. New in B2: `features/staff` (the entrance, PIN pad and approval) and the pages for staff, devices and the log in `features/admin`. Every staff page sits inside `StaffGate`. New in B3: `ScanPage`, `Notice` and `AskStaff` in `features/guest-menu`; the floor plan, a table's page, taking an order and the QR cards in `features/tables`; `TablesPage` in `features/admin`; `api/tables.ts`. Later: `features/kitchen`, `features/billing`, `features/shifts`. What each keeps and gains is in section 3 of the brief.
 
 **Rules.** Same markup, classes and wording. New components use the `@theme` colour tokens. A guest route never imports from a staff feature, and the bundle budget checks it.
 
-**Languages.** `i18n/guest.ts`, `i18n/staff.ts` and `i18n/people.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English.
+**What a diner downloads first.** The menu page and the basket. The AI Waiter and the customise sheet follow as soon as the menu shows, and Malay or Chinese only when chosen. The budget counts the first part and checks both for staff code.
+
+**Languages.** `i18n/guest.ts`, `staff.ts`, `people.ts` and `tables.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English.
 
 ### 7.2 Server state
 
 | Query key | Refetched when |
 |---|---|
 | `['outlet']`, `['menu', language]` | `MenuChanged`, `AvailabilityChanged` |
-| `['basket']` | `BasketChanged`, `RoundSent` |
-| `['rounds', 'mine']` | `RoundSent`, `RoundChanged`, `SessionMoved`, `SessionsMerged` |
+| `['seat']` | `SessionChanged`, `SessionMerged`, `RequestChanged` |
+| `['basket']` | `BasketChanged`, `RoundSent`, `MenuChanged` |
+| `['rounds', 'mine']` | `RoundSent`, `RoundChanged`, `SessionChanged` |
 | `['rounds', 'board', filters]`, `['tickets', station]` | `RoundSent`, `RoundChanged`, `LineVoided`, `TicketReady` |
 | `['door']`, `['people']`, `['devices']` | `StaffChanged`, or a reply that nobody is signed in |
-| `['tables']` | Any session event, `BillIssued`, `BillSettled` |
+| `['tables']`, `['tables', sessionId]` | `TablesChanged`, `RoundSent`, `RoundChanged`, `RequestChanged`; `BillIssued`, `BillSettled` from B5 |
 | `['bill', sessionId]` | `RoundChanged`, `LineVoided`, `BillIssued`, `BillSettled` |
 | `['shift', drawer]` | `CashTaken`, `ShiftOpened`, `ShiftClosed` |
 
 | Action | Shown before the server replies? | If it fails |
 |---|---|---|
-| Basket add, change, remove | Yes | Put back the previous basket, show a toast |
+| Basket add, change, remove | Yes | Without a connection: keep it and try again every 3 s. Refused: show the server's basket and say why |
 | Sold-out toggle, kitchen start and ready | From B4. B1 waits for the reply | Put back the previous state, show a toast |
 | Send order, payment, void, discount, close shift | **Never** | Button stays disabled with a spinner. Order retries reuse the same key |
 
-Zustand holds only the unsent basket copy (saved on the phone), open drawers, language and sound. Server data never goes there.
+Zustand holds only basket changes that the server doesn't have yet (saved on the phone), open drawers, language and sound. Server data never goes there.
 
 ## 8. Folder structure and tests
 
@@ -734,9 +754,9 @@ The structure is section 11 of the brief.
 | Domain | `cargo test`, `proptest` | Money, transitions, splits, dates | Every pull request |
 | Repositories | `infra/tests/contract.rs` | Section 5 on three databases | Every pull request, one job each |
 | Event bus | `infra/tests/redis_bus.rs` | Delivery between instances, dropped subscriptions | Every pull request |
-| API | `api/tests` | Permissions, codes, retries, races | Every pull request |
+| API | `api/tests` | Permissions, codes, retries, races, on three databases because races differ | Every pull request |
 | Types | `npm run api:generate`, then `git diff` | Rust and TypeScript agree | Every pull request |
-| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 108 baseline pictures, behaviour | Every pull request |
+| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 142 baseline pictures, behaviour | Every pull request |
 | Whole app | Playwright, `npm run test:live` | Two or three browsers on the real server with SQLite | Every pull request |
 | One-server setup | `deploy/` in CI | Starts the real images, makes a setup code, backs up and restores | Every pull request |
 | Print agent | Simulated printer, picture comparison | FR-INT-03, both paper widths, three languages | From P1 |
@@ -810,3 +830,18 @@ Taken on one Linux machine with everything local, so they prove behaviour, not s
 | Backup, delete, restore | Everything back. A cut-off backup file is refused and changes nothing |
 
 **Not tested in B2:** building and starting the Docker images. The machine used for building can't download base images, so the same programs were run directly and the containers are tested by the CI job `one-server`. The copy of a backup to outside storage is also untested.
+
+### 10.4 B3
+
+| Check | Result |
+|---|---|
+| Rust tests | 168 passed. The 30 contract tests and 60 of the API tests also passed on PostgreSQL 16 and MySQL 8.0 |
+| A diner sends while tables merge, many times over | Found and fixed on MySQL: a phone was told that its table had closed (4.1). Then no failure in 6 runs each on MySQL and PostgreSQL |
+| Ten phones scan one free table at once | One visit, ten guests |
+| From a tap to the other phone's screen, 40 taps, release build on one machine | Half within 23 ms, 95% within 31 ms. The network comes on top |
+| SQL statements | 15 for one basket change, 22 for one order |
+| Browser tests | 160 passed. The diner's pictures are unchanged, apart from the weather pop-up |
+| Real server, real browsers | 11 of 11 on SQLite |
+| Guest JavaScript | 125.4 kB gzip first, then 5.9 kB. No staff code |
+
+**Not tested in B3:** printing the QR cards on a real printer, and scanning one with a real phone's camera. The tests open the address in the code.

@@ -5,7 +5,7 @@ mod legacy;
 
 use std::{error::Error, process::ExitCode};
 
-use application::{PinHasher, UnitOfWork, staff};
+use application::{PinHasher, UnitOfWork, staff, tables};
 use chrono::Utc;
 use clap::{Parser, Subcommand};
 use domain::{AuditAction, AuditEntry, DayEndHour, Outlet, OutletId, OutletName, Pin, StaffMember};
@@ -51,7 +51,7 @@ enum Command {
         #[arg(long)]
         name: String,
     },
-    /// Fill an empty menu with the 15 sample dishes
+    /// Fill an empty menu with the 15 sample dishes, and add 12 tables
     SeedDemo,
     /// Copy the menu and orders from the old system into an empty menu
     ImportLegacy {
@@ -151,6 +151,8 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 serde_json::from_str(include_str!("../seed/menu.json"))?;
             let report = import::run(&config, &db, dishes, vec![], false).await?;
             println!("{report}");
+            let outlet = saved_outlet(&config, &db).await?;
+            tables::first_tables(&db, outlet.id, &[("Indoor", 1..=8), ("Outdoor", 9..=12)]).await?;
         }
         Command::ImportLegacy { from, dry_run } => {
             let (dishes, orders) = legacy::read(&from).await?;

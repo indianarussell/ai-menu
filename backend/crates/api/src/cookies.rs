@@ -36,7 +36,8 @@ fn write(state: &AppState, name: &str, value: &str, seconds: u32) -> Option<Head
 }
 
 /// One phone. The cookie holds 256 random bits; only their hash is stored.
-/// Table sessions replace it in B3.
+/// Which table it sits at, and whether that is still open, is looked up by
+/// the use case it calls.
 #[derive(Clone, Debug)]
 pub struct Guest {
     pub hash: String,
@@ -78,9 +79,10 @@ fn random_token() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A cookie for a phone we haven't seen before.
-pub fn new_guest(state: &AppState) -> Option<HeaderValue> {
-    write(state, GUEST, &random_token(), GUEST_SECONDS)
+/// A cookie for a phone that joins a table, and the fingerprint to store.
+pub fn new_guest(state: &AppState) -> Option<(HeaderValue, String)> {
+    let token = random_token();
+    Some((write(state, GUEST, &token, GUEST_SECONDS)?, fingerprint(&token)))
 }
 
 /// A cookie for a new staff device, and the fingerprint to store.

@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { ApiProblem, type Dish, type Outlet, type Round } from '../../api/client';
 import { problemText, useChangeRound } from '../../api/staff';
-import ApprovalDialog from '../staff/ApprovalDialog';
 import { useMe } from '../staff/me';
 import { useTexts } from '../../i18n';
 import { staffTexts } from '../../i18n/staff';
@@ -43,7 +42,7 @@ type Props = {
 
 export default function OrderOverrideModal({ order, dishes, outlet, onClose, onSaved, onStale }: Props) {
   const t = useTexts(staffTexts);
-  const { changeRound, isPending: saving, waiting } = useChangeRound();
+  const { changeRound, isPending: saving } = useChangeRound();
   const { can } = useMe();
   const [items, setItems] = useState<DraftLine[]>(() =>
     order.lines.map(({ id, dishId, name, unitPriceSen, quantity, note, swappedFrom }) => ({
@@ -419,7 +418,6 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
           </div>
         </div>
       </section>
-      {waiting && <ApprovalDialog waiting={waiting} />}
     </div>
   );
 }

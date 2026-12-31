@@ -2,6 +2,7 @@ mod menu;
 mod orders;
 mod staff;
 mod support;
+mod tables;
 
 use application::{Repositories, RetryKeyRepository, SuggestionRepository, Transaction};
 use async_trait::async_trait;
@@ -10,7 +11,7 @@ use domain::{
     ApprovalRepository, AuditLog, BusinessDate, DailyCounterRepository, DeviceRepository,
     EventEnvelope, MenuRepository, OutboxRepository, Outlet, OutletCode, OutletId,
     OutletRepository, PaymentRepository, RepoError, RoundRepository, SettingsRepository,
-    StaffRepository,
+    StaffRepository, TableRepository, VisitRepository,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
@@ -65,6 +66,12 @@ impl<C: ConnectionTrait + Send + Sync> Repositories for SeaRepositories<C> {
         self
     }
     fn audit(&self) -> &dyn AuditLog {
+        self
+    }
+    fn tables(&self) -> &dyn TableRepository {
+        self
+    }
+    fn visits(&self) -> &dyn VisitRepository {
         self
     }
 }

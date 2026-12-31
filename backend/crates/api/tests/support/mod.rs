@@ -1,4 +1,6 @@
-//! A whole server on a temporary SQLite file, with a scripted AI model.
+//! A whole server with a scripted AI model, on a temporary SQLite file. With
+//! `API_TEST_DATABASE_URL` set, each test makes a new database on that server
+//! instead and leaves it there, so point it at a throwaway one.
 #![allow(dead_code)]
 
 use std::sync::{
@@ -8,7 +10,7 @@ use std::sync::{
 
 use api::{AppState, bus_and_store, router};
 use application::{
-    Adapters, AiAnswer, AiError, AiModel, PinHasher, UnitOfWork, WeatherSource, staff,
+    Adapters, AiAnswer, AiError, AiModel, PinHasher, UnitOfWork, WeatherSource, staff, tables,
 };
 use async_trait::async_trait;
 use axum::{
@@ -19,10 +21,11 @@ use axum::{
 };
 use chrono::Utc;
 use domain::{
-    Category, CategoryId, DayEndHour, Dish, DishDraft, DishId, HalalStatus, MoneySen, Mood, Outlet,
-    OutletId, OutletName, Pin, Role, StaffMember, TaxClass, ai_waiter::Weather,
+    Category, CategoryId, DayEndHour, DiningTable, Dish, DishDraft, DishId, HalalStatus, MoneySen,
+    Mood, Outlet, OutletId, OutletName, Pin, Role, StaffMember, TaxClass, ai_waiter::Weather,
 };
 use infra::{Config, Database, pins::Argon2Pins, storage::LocalStorage};
+use sea_orm::{ConnectionTrait, Statement};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -99,7 +102,10 @@ pub async fn cafe() -> Cafe {
 pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
     let folder = std::env::temp_dir().join(format!("cafe_{}", Uuid::now_v7().simple()));
     std::fs::create_dir_all(&folder).unwrap();
-    let url = format!("sqlite://{}/test.db?mode=rwc", folder.display());
+    let url = match std::env::var("API_TEST_DATABASE_URL") {
+        Ok(server) if !server.is_empty() => new_database(&server).await,
+        _ => format!("sqlite://{}/test.db?mode=rwc", folder.display()),
+    };
     let config = Config::from_lookup(|name| match name {
         "DATABASE_URL" => Some(url.clone()),
         _ => extra.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_owned()),
@@ -130,6 +136,7 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
         ids.push(dish.id.0);
     }
     tx.commit().await.unwrap();
+    tables::first_tables(&db, outlet.id, &[("Indoor", 1..=8), ("Outdoor", 9..=12)]).await.unwrap();
 
     let model = Arc::new(FakeModel::default());
     let (bus, store) = bus_and_store(&config).unwrap();
@@ -154,6 +161,16 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
         outlet: outlet.id,
         folder,
     }
+}
+
+async fn new_database(server: &str) -> String {
+    let name = format!("api_test_{}", Uuid::now_v7().simple());
+    let admin = sea_orm::Database::connect(server).await.unwrap();
+    let sql = format!("CREATE DATABASE {name}");
+    let backend = admin.get_database_backend();
+    admin.execute_raw(Statement::from_string(backend, sql)).await.unwrap();
+    admin.close().await.unwrap();
+    format!("{}/{name}", server.rsplit_once('/').unwrap().0)
 }
 
 fn draft(category: CategoryId, name: &str, price: i64) -> DishDraft {
@@ -206,9 +223,30 @@ impl Cafe {
         finish(self.raw(who, request, body).await).await
     }
 
+    /// A phone at table 4, like every other one.
     pub async fn guest(&self) -> Person {
-        let reply = self.call(&Person::default(), "GET", "/api/guest/rounds", None).await;
+        self.guest_at("4").await
+    }
+
+    pub async fn guest_at(&self, label: &str) -> Person {
+        let reply = self.scan(&Person::default(), &self.key(label).await).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
         Person { cookie: Some(cookie_from(&reply)) }
+    }
+
+    pub async fn scan(&self, who: &Person, key: &str) -> Reply {
+        self.call(who, "POST", "/api/guest/session", Some(json!({ "qrKey": key }))).await
+    }
+
+    pub async fn table(&self, label: &str) -> DiningTable {
+        let session = self.db.session().await.unwrap();
+        let tables = session.tables().tables(self.outlet).await.unwrap();
+        tables.into_iter().find(|table| table.label == label).unwrap()
+    }
+
+    /// What the QR code on the table holds.
+    pub async fn key(&self, label: &str) -> String {
+        self.table(label).await.qr_key
     }
 
     /// The owner, on a registered device.
@@ -251,21 +289,42 @@ impl Cafe {
         self.call(device, "POST", "/api/staff/sign-in", Some(body)).await
     }
 
-    pub async fn send(&self, who: &Person, key: &str, lines: Value) -> Reply {
+    /// Puts dishes in the basket and returns the new lines.
+    pub async fn fill(&self, who: &Person, dishes: &[(Uuid, u32)]) -> Vec<Uuid> {
+        let mut ids = vec![];
+        for (dish, quantity) in dishes {
+            let id = Uuid::now_v7();
+            let reply = self.put(who, id, *dish, *quantity).await;
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            ids.push(id);
+        }
+        ids
+    }
+
+    pub async fn put(&self, who: &Person, line: Uuid, dish: Uuid, quantity: u32) -> Reply {
+        let path = format!("/api/guest/basket/lines/{line}");
+        let body = json!({ "dishId": dish, "quantity": quantity, "isNew": true });
+        self.call(who, "PUT", &path, Some(body)).await
+    }
+
+    pub async fn send(&self, who: &Person, key: &str, lines: &[Uuid]) -> Reply {
         let request = Request::builder()
             .method("POST")
             .uri("/api/guest/rounds")
             .header("idempotency-key", key);
-        let body = json!({ "tableLabel": "4", "lines": lines });
-        finish(self.raw(who, request, Some(body)).await).await
+        finish(self.raw(who, request, Some(json!({ "lineIds": lines }))).await).await
     }
 
     /// One Nasi Lemak and one Laksa, sent and returned.
     pub async fn order(&self, who: &Person) -> Value {
-        let lines = json!([{ "dishId": self.nasi, "quantity": 1 }, { "dishId": self.laksa, "quantity": 1 }]);
-        let reply = self.send(who, &Uuid::now_v7().to_string(), lines).await;
+        let lines = self.fill(who, &[(self.nasi, 1), (self.laksa, 1)]).await;
+        let reply = self.send(who, &Uuid::now_v7().to_string(), &lines).await;
         assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
         reply.body
+    }
+
+    pub async fn get(&self, who: &Person, path: &str) -> Value {
+        self.call(who, "GET", path, None).await.body
     }
 
     pub async fn dish(&self, id: Uuid) -> Value {

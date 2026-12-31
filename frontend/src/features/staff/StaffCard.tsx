@@ -1,12 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { X, type LucideIcon } from 'lucide-react';
 
 export const INPUT =
   'w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[13px] text-espresso placeholder:text-[#9A8E83] focus:border-terracotta focus:outline-none';
 export const PRIMARY =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-terracotta px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-terracotta-dark disabled:opacity-60';
-export const PLAIN =
-  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-espresso hover:bg-sand disabled:opacity-60';
+const OUTLINE =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2.5 text-[13px] font-semibold hover:bg-sand disabled:opacity-60';
+export const PLAIN = `${OUTLINE} text-espresso`;
+/** For what can't be undone. */
+export const DANGER = `${OUTLINE} text-[#B42323]`;
 
 export function Field({
   label,
@@ -52,20 +55,28 @@ export function PinField({
   );
 }
 
-type Props = { icon: LucideIcon; title: string; hint: string; children: ReactNode };
+type Props = {
+  icon: LucideIcon;
+  title: string;
+  hint: string;
+  /** The button in the corner of a pop-up. */
+  close?: ReactNode;
+  children: ReactNode;
+};
 
 /** The card of the table QR pop-up, used for everything about people. */
-export default function StaffCard({ icon: Icon, title, hint, children }: Props) {
+export default function StaffCard({ icon: Icon, title, hint, close, children }: Props) {
   return (
     <div className="w-full max-w-md overflow-hidden rounded-3xl bg-cream shadow-2xl">
       <div className="flex items-center gap-2.5 border-b border-line bg-white px-5 py-4">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8EAE3] text-terracotta">
           <Icon className="h-5 w-5" />
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 className="font-display text-lg font-semibold text-espresso">{title}</h2>
           <p className="text-[12px] text-muted">{hint}</p>
         </div>
+        {close}
       </div>
       <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5">{children}</div>
     </div>
@@ -77,7 +88,7 @@ export function StaffDialog({
   onClose,
   closeLabel,
   ...card
-}: Props & { onClose: () => void; closeLabel: string }) {
+}: Omit<Props, 'close'> & { onClose: () => void; closeLabel: string }) {
   // Otherwise a PIN typed on a keyboard would also land in the box behind.
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => dialog.current?.focus(), []);
@@ -88,16 +99,26 @@ export function StaffDialog({
       role="dialog"
       aria-modal="true"
       aria-label={card.title}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
       className="fixed inset-0 z-[60] flex items-center outline-none justify-center bg-[#1F1916]/50 p-4 backdrop-blur-[2px]"
     >
-      <button
-        type="button"
-        aria-label={closeLabel}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
+      <div onClick={onClose} className="absolute inset-0" />
       <div className="animate-slide-up relative z-10 flex w-full justify-center">
-        <StaffCard {...card} />
+        <StaffCard
+          {...card}
+          close={
+            <button
+              type="button"
+              aria-label={closeLabel}
+              onClick={onClose}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sand text-espresso hover:bg-line"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          }
+        />
       </div>
     </div>
   );

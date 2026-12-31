@@ -59,6 +59,6 @@ test('food editor', async ({ page }) => {
 test('table QR codes', async ({ page }) => {
   await openCounter(page);
   await page.getByRole('button', { name: 'Table QRs' }).click();
-  await expect(page.getByRole('button', { name: 'Close QR modal' })).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'Table QR Codes' })).toBeVisible();
   await shoot(page, 'table-qr');
 });

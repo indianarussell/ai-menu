@@ -1,5 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boardOf, doorFor, MENU, mockApi, round } from './support/mock-api';
+import {
+  basketLine,
+  boardOf,
+  doorFor,
+  FLOOR,
+  MENU,
+  mockApi,
+  REQUESTS,
+  round,
+  SEAT,
+  SHARED_SEAT,
+} from './support/mock-api';
 
 const LEMAK = 'Nasi Lemak Ayam Berempah';
 const LAKSA = 'Heritage Sarawak Laksa';
@@ -14,9 +25,10 @@ const placed = round({
 const card = (page: Page, dish: string) => page.locator('main article').filter({ hasText: dish });
 
 async function openWithDish(page: Page, options: Parameters<typeof mockApi>[1] = {}) {
-  await mockApi(page, { placed, ...options });
-  await page.goto('/menu?table=4');
+  const table = await mockApi(page, { placed, ...options });
+  await page.goto('/menu');
   await card(page, LEMAK).getByRole('button', { name: 'Add', exact: true }).click();
+  return table;
 }
 
 const openBasket = (page: Page) => page.getByRole('button', { name: /View Basket/ }).click();
@@ -65,18 +77,10 @@ test('sending again after a lost connection uses the same key', async ({ page })
 
 test('a dish that sells out while ordering is named and can be removed', async ({ page }) => {
   const dish = MENU.dishes.find((other) => other.name === LEMAK)!;
-  let soldOut = false;
-  await openWithDish(page, {
+  const table = await openWithDish(page, {
     override: async (route, path, method) => {
-      if (path === '/menu' && soldOut) {
-        const dishes = MENU.dishes.map((other) =>
-          other.id === dish.id ? { ...other, isAvailable: false } : other,
-        );
-        await route.fulfill({ json: { ...MENU, dishes } });
-        return true;
-      }
       if (path !== '/guest/rounds' || method !== 'POST') return false;
-      soldOut = true;
+      table.soldOut.add(dish.id);
       const lines = [{ index: 0, dishId: dish.id, name: dish.name }];
       await route.fulfill({ status: 422, json: { code: 'lines_unavailable', message: '', lines } });
       return true;
@@ -226,14 +230,16 @@ test('each role sees only the buttons it may use', async ({ page }) => {
       await has(/^Edit \//),
       await has('Menu Manager'),
       await has('Settings'),
+      await has('Tables'),
+      await has('Table QRs'),
     ];
   }
-  //                 accept ready  cancel edit   menu   settings
+  //                 accept ready  cancel edit   menu   settings tables codes
   expect(seen).toEqual({
-    owner: [true, true, true, true, true, true],
-    cashier: [true, true, true, true, true, false],
-    waiter: [true, false, true, true, false, false],
-    kitchen: [false, true, false, false, true, false],
+    owner: [true, true, true, true, true, true, true, true],
+    cashier: [true, true, true, true, true, false, true, true],
+    waiter: [true, false, true, true, false, false, true, true],
+    kitchen: [false, true, false, false, true, false, false, false],
   });
 });
 
@@ -273,7 +279,7 @@ test('a void waits for a manager, then goes through by itself', async ({ page })
   await page.getByRole('button', { name: 'Cancel Order', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Manager Approval' });
   await expect(
-    dialog.getByText('This takes RM 18.90 off an order the kitchen already has.'),
+    dialog.getByText('This cancels an accepted order worth RM 18.90.'),
   ).toBeVisible();
   // Aina owns the place and Siti is an approver. Ben and Raj can't approve.
   await expect(dialog.getByRole('button', { name: /^(Ben|Raj)$/ })).toHaveCount(0);
@@ -313,4 +319,183 @@ test('a cancelled device goes back to the start at its next tap', async ({ page 
   await page.getByRole('button', { name: /Accept & Prepare/ }).click();
   await expect(page.getByRole('heading', { name: 'Set Up This Device' })).toBeVisible();
   await expect(page.getByText('#109')).toHaveCount(0);
+});
+
+test('the table comes from the scan, never from the address', async ({ page }) => {
+  const scanned: unknown[] = [];
+  const table = await mockApi(page, {
+    seat: null,
+    override: async (route, path, method) => {
+      if (path !== '/guest/session' || method !== 'POST') return false;
+      scanned.push(route.request().postDataJSON());
+      table.seat = SEAT;
+      await route.fulfill({ status: 204 });
+      return true;
+    },
+  });
+  await page.goto('/menu?table=4');
+  await expect(page.getByText('Please scan the QR on your table')).toBeVisible();
+  await page.goto('/t/qrkeyoftable04');
+  await expect(page.getByText('Table 4 · Tap any dish to add')).toBeVisible();
+  await expect(page).toHaveURL(/\/menu$/);
+  expect(scanned).toEqual([{ qrKey: 'qrkeyoftable04' }]);
+});
+
+test("a friend's dishes are in the basket, but only they can change them", async ({ page }) => {
+  const sent: unknown[] = [];
+  const friend = { guestId: 'mei', isMine: false };
+  await mockApi(page, {
+    placed,
+    seat: SHARED_SEAT,
+    basket: [basketLine(LEMAK), basketLine(LAKSA, friend)],
+    override: (route, path, method) => {
+      if (path === '/guest/rounds' && method === 'POST') sent.push(route.request().postDataJSON());
+      return false;
+    },
+  });
+  await page.goto('/menu');
+  await expect(page.getByText('2 items · Table 4')).toBeVisible();
+  // The card counts only what this phone added.
+  await expect(card(page, LAKSA).getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+  await openBasket(page);
+  await expect(page.getByRole('button', { name: `Increase ${LEMAK}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Increase ${LAKSA}` })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Send only mine/ }).click();
+  await expect(page.getByText('Order #109 sent to kitchen!')).toBeVisible();
+  await expect(page.getByText('1 item · Table 4')).toBeVisible();
+  expect(sent).toEqual([{ lineIds: [basketLine(LEMAK).id] }]);
+});
+
+test('two people send at once: the second is told, and nothing is ordered twice', async ({ page }) => {
+  await openWithDish(page, {
+    override: async (route, path, method) => {
+      if (path !== '/guest/rounds' || method !== 'POST') return false;
+      await route.fulfill({ status: 409, json: { code: 'basket_already_sent', message: '' } });
+      return true;
+    },
+  });
+  await openBasket(page);
+  await send(page);
+  await expect(page.getByText('Already sent by someone at your table')).toBeVisible();
+});
+
+test('a table closed while the menu is open says so', async ({ page }) => {
+  let isClosed = false;
+  await mockApi(page, {
+    override: async (route, path) => {
+      if (!isClosed || !path.startsWith('/guest/')) return false;
+      await route.fulfill({ status: 401, json: { code: 'session_closed', message: '' } });
+      return true;
+    },
+  });
+  await page.goto('/menu');
+  await expect(card(page, LEMAK)).toBeVisible();
+  isClosed = true;
+  await card(page, LEMAK).getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('This table has been closed')).toBeVisible();
+});
+
+test('taps without a connection are kept and sent later', async ({ page }) => {
+  let isDown = true;
+  const table = await openWithDish(page, {
+    override: async (route, path) => {
+      if (!isDown || !path.startsWith('/guest/basket/lines/')) return false;
+      await route.abort();
+      return true;
+    },
+  });
+  await expect(page.getByText('1 item · Table 4')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('1 item · Table 4')).toBeVisible();
+  expect(table.lines).toEqual([]);
+  isDown = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => table.lines.map((line) => line.name)).toEqual([LEMAK]);
+});
+
+test('asking for the bill', async ({ page }) => {
+  const asked: unknown[] = [];
+  await mockApi(page, {
+    override: async (route, path) => {
+      if (path !== '/guest/service-requests') return false;
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+      return true;
+    },
+  });
+  await page.goto('/menu');
+  await page.getByRole('button', { name: 'Weather and quick menu options' }).click();
+  await page.getByRole('button', { name: 'Ask for the bill' }).click();
+  await expect(page.getByText('Our staff have been told')).toBeVisible();
+  expect(asked).toEqual([{ kind: 'bill' }]);
+});
+
+test('staff answer a request, split a bill and close a table', async ({ page }) => {
+  const calls: [string, unknown][] = [];
+  let floor = { ...FLOOR, requests: REQUESTS };
+  await mockApi(page, {
+    door: doorFor('waiter'),
+    override: async (route, path, method) => {
+      if (path === '/tables') {
+        await route.fulfill({ json: floor });
+        return true;
+      }
+      if (method !== 'POST' || !/^\/(sessions|service-requests)\//.test(path)) return false;
+      calls.push([path, route.request().postDataJSON()]);
+      if (path.endsWith('/acknowledge')) floor = { ...floor, requests: [REQUESTS[1]!] };
+      if (path.endsWith('/close')) {
+        floor = { ...floor, parties: floor.parties.filter((party) => party.id !== 'party-4') };
+      }
+      await route.fulfill({ json: { id: 'party-4', label: '8' } });
+      return true;
+    },
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto('/counter');
+  const bill = page.locator('li').filter({ hasText: 'Table 7 asks for: the bill' });
+  await bill.getByRole('button', { name: 'On My Way' }).click();
+  await expect(bill).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Tables', exact: true }).click();
+  await page.getByRole('button', { name: /^Table 4 / }).click();
+  await page.getByRole('button', { name: 'Split', exact: true }).click();
+  await page.getByRole('button', { name: `One more ${LEMAK}` }).click();
+  await page.getByRole('button', { name: '8', exact: true }).click();
+  await expect(page.getByText('1 moved to Table 8')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Table' }).click();
+  await expect(page.getByRole('button', { name: /^Table 4 Vacant/ })).toBeVisible();
+  expect(calls).toEqual([
+    ['/service-requests/wish-1/acknowledge', {}],
+    [
+      '/sessions/party-4/split',
+      { lines: [{ lineId: 'round-108-0', quantity: 1 }], to: { tableId: 'table-8' } },
+    ],
+    ['/sessions/party-4/close', {}],
+  ]);
+});
+
+test('an order staff take is sent once, even after a lost reply', async ({ page }) => {
+  const keys: (string | undefined)[] = [];
+  await mockApi(page, {
+    override: async (route, path) => {
+      if (path !== '/sessions/party-4/rounds') return false;
+      keys.push(route.request().headers()['idempotency-key']);
+      if (keys.length === 1) await route.abort();
+      else await route.fulfill({ status: 201, json: placed });
+      return true;
+    },
+  });
+  await page.goto('/counter');
+  await page.getByRole('button', { name: 'Tables', exact: true }).click();
+  await page.getByRole('button', { name: /^Table 4 / }).click();
+  await page.getByRole('button', { name: 'Take Order' }).click();
+  await page.getByLabel('Choose a dish…').selectOption({ label: `${LEMAK} — RM 18.90` });
+  await page.getByRole('button', { name: /^Send Order/ }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: /^Send Order/ }).click();
+  await expect(page.getByText('Order #109 sent for Table 4')).toBeVisible();
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
 });

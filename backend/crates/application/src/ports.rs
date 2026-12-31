@@ -3,7 +3,8 @@ use chrono::{DateTime, Utc};
 use domain::{
     ApprovalRepository, AuditLog, BusinessDate, DailyCounterRepository, DeviceRepository, DishId,
     EventEnvelope, MenuRepository, OutboxRepository, OutletId, OutletRepository, PaymentRepository,
-    Pin, RepoError, RoundRepository, SettingsRepository, StaffRepository,
+    Pin, RepoError, RoundRepository, SettingsRepository, StaffRepository, TableRepository,
+    VisitRepository,
     ai_waiter::{Proposal, Weather},
 };
 use futures::stream::BoxStream;
@@ -25,6 +26,8 @@ pub trait Repositories: Send + Sync {
     fn devices(&self) -> &dyn DeviceRepository;
     fn approvals(&self) -> &dyn ApprovalRepository;
     fn audit(&self) -> &dyn AuditLog;
+    fn tables(&self) -> &dyn TableRepository;
+    fn visits(&self) -> &dyn VisitRepository;
 }
 
 /// What a request with a retry key led to.

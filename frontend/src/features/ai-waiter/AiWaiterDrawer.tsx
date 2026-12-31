@@ -13,15 +13,15 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import type { AddedItem, AiReply, Dish, Mood, RemovedItem } from '../../api/client';
+import type { AddedItem, AiReply, BasketLine, Dish, Mood, RemovedItem } from '../../api/client';
 import { ApiProblem } from '../../api/client';
 import { guestTexts, type GuestText } from '../../i18n/guest';
 import { useTexts } from '../../i18n';
 import { photoSources, tintStyle } from '../../shared/dish';
 import { formatSen } from '../../shared/money';
 import { newId } from '../../shared/newId';
-import type { BasketLine } from '../basket/basketStore';
-import { askWaiter, reportSuggestionAdded } from './askWaiter';
+import type { Added } from '../basket/basketStore';
+import { askWaiter } from './askWaiter';
 import type { MenuWeather } from '../guest-menu/weather';
 
 /** Shown in the diner's language, sent in English: the built-in rules read English. */
@@ -127,8 +127,11 @@ type Props = {
   /** Set when the diner picked another weather in the menu. */
   chosenMood: Mood | undefined;
   dishes: Dish[];
+  /** This phone's own lines. */
   basket: BasketLine[];
-  onAddItems: (items: Pick<AddedItem, 'dishId' | 'quantity' | 'note'>[]) => void;
+  /** Resolves when the server has the basket as it is on this screen. */
+  whenSaved: () => Promise<void>;
+  onAddItems: (items: Added[]) => void;
   onRemoveItems: (items: RemovedItem[]) => void;
   onOpenCart: () => void;
 };
@@ -139,6 +142,7 @@ export default function AiWaiterDrawer({
   chosenMood,
   dishes,
   basket,
+  whenSaved,
   onAddItems,
   onRemoveItems,
   onOpenCart,
@@ -175,7 +179,8 @@ export default function AiWaiterDrawer({
     setInput('');
     setLoading(true);
     try {
-      const reply = await askWaiter(trimmed, tableLabel, basket, chosenMood);
+      await whenSaved();
+      const reply = await askWaiter(trimmed, chosenMood);
       setMode(reply.mode);
       if (reply.addedItems.length > 0) onAddItems(reply.addedItems);
       if (reply.removedItems.length > 0) onRemoveItems(reply.removedItems);
@@ -189,8 +194,7 @@ export default function AiWaiterDrawer({
   }
 
   function handleMiniCardAdd(item: Dish) {
-    onAddItems([{ dishId: item.id, quantity: 1, note: '' }]);
-    reportSuggestionAdded(item.id);
+    onAddItems([{ dishId: item.id, name: item.name, unitPriceSen: item.priceSen, quantity: 1 }]);
   }
 
   return (

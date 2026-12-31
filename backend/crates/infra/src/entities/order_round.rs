@@ -8,6 +8,7 @@ pub struct Model {
     pub outlet_id: Uuid,
     pub order_number: i64,
     pub business_date: Date,
+    pub table_session_id: Option<Uuid>,
     pub table_label: String,
     pub guest_hash: Option<String>,
     pub source: String,

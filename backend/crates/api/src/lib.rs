@@ -6,6 +6,7 @@ mod cookies;
 mod error;
 mod events;
 mod guard;
+mod guests;
 mod health;
 mod menu;
 pub mod openapi;
@@ -16,6 +17,7 @@ mod sse;
 mod staff;
 mod staging;
 mod state;
+mod tables;
 pub mod telemetry;
 mod waiter;
 
@@ -47,10 +49,24 @@ pub fn router(state: AppState) -> Router {
         .route("/api/menu/categories", post(menu::add_category))
         .route("/api/menu/categories/{id}", put(menu::rename_category))
         .route("/api/menu/photos", post(menu::photo_targets))
-        .route("/api/guest/basket/quote", post(rounds::quote))
-        .route("/api/guest/rounds", get(rounds::mine).post(rounds::send))
+        .route("/api/guest/session", get(guests::seat).post(guests::join))
+        .route("/api/guest/nickname", put(guests::nickname))
+        .route("/api/guest/basket", get(guests::basket))
+        .route("/api/guest/basket/lines/{id}", put(guests::set_line).delete(guests::remove_line))
+        .route("/api/guest/basket/sold-out", delete(guests::remove_sold_out))
+        .route("/api/guest/rounds", get(guests::orders).post(guests::send))
+        .route("/api/guest/service-requests", post(guests::ask_for))
         .route("/api/guest/ai/messages", post(waiter::ask))
-        .route("/api/guest/ai/added", post(waiter::added))
+        .route("/api/tables", get(tables::floor))
+        .route("/api/tables/{id}/state", put(tables::set_state))
+        .route("/api/sessions", post(tables::open))
+        .route("/api/sessions/{id}", get(tables::party))
+        .route("/api/sessions/{id}/move", post(tables::move_to))
+        .route("/api/sessions/{id}/merge", post(tables::merge))
+        .route("/api/sessions/{id}/split", post(tables::split))
+        .route("/api/sessions/{id}/close", post(tables::close))
+        .route("/api/sessions/{id}/rounds", post(tables::order))
+        .route("/api/service-requests/{id}/acknowledge", post(tables::acknowledge))
         .route("/api/rounds", get(rounds::board))
         .route("/api/rounds/{id}", patch(rounds::edit))
         .route("/api/rounds/{id}/accept", post(rounds::accept))
@@ -72,6 +88,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/admin/devices/code", post(staff::device_code))
         .route("/api/admin/devices/{id}", delete(staff::cancel_device))
         .route("/api/admin/audit", get(audit::page))
+        .route("/api/admin/zones", post(tables::add_zone))
+        .route("/api/admin/zones/{id}", put(tables::rename_zone).delete(tables::remove_zone))
+        .route("/api/admin/tables", post(tables::add_tables))
+        .route("/api/admin/tables/{id}", put(tables::edit_table).delete(tables::remove_table))
+        .route("/api/admin/tables/{id}/key", post(tables::new_key))
         .route("/api/admin/settings", get(outlet::settings).put(outlet::save_settings))
         .layer(DefaultBodyLimit::max(MAX_JSON_BYTES));
     if state.photo_folder.is_some() {

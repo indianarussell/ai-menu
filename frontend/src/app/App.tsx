@@ -5,8 +5,11 @@ import { ApiProblem } from '../api/client';
 
 // One download per kind of visitor. A diner never loads the staff screens.
 const MenuPage = lazy(() => import('../features/guest-menu/MenuPage'));
+const ScanPage = lazy(() => import('../features/guest-menu/ScanPage'));
 const CounterPage = lazy(() => import('../features/order-board/CounterPage'));
 const SettingsPage = lazy(() => import('../features/admin/SettingsPage'));
+const TablesPage = lazy(() => import('../features/admin/TablesPage'));
+const QrCardsPage = lazy(() => import('../features/tables/QrCardsPage'));
 const StaffPage = lazy(() => import('../features/admin/StaffPage'));
 const AuditPage = lazy(() => import('../features/admin/AuditPage'));
 const StaffGate = lazy(() => import('../features/staff/StaffGate'));
@@ -37,11 +40,14 @@ export default function App() {
     <QueryClientProvider client={client}>
       <Suspense fallback={<div aria-busy="true" className="min-h-screen bg-cream" />}>
         <Routes>
+          <Route path="/t/:qrKey" element={<ScanPage />} />
           <Route path="/menu" element={<MenuPage />} />
           <Route element={<StaffGate />}>
             <Route path="/staff" element={<Navigate to="/counter" replace />} />
             <Route path="/counter" element={<CounterPage />} />
             <Route path="/admin/settings" element={<SettingsPage />} />
+            <Route path="/counter/qr-cards" element={<QrCardsPage />} />
+            <Route path="/admin/tables" element={<TablesPage />} />
             <Route path="/admin/staff" element={<StaffPage />} />
             <Route path="/admin/audit" element={<AuditPage />} />
           </Route>

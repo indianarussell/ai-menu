@@ -5,11 +5,14 @@ import { request, type Category, type Settings } from '../../api/client';
 import { useMenu } from '../../api/queries';
 import { problemText, useSettings, useStaffChange } from '../../api/staff';
 import { LANGUAGES, useLanguage, useTexts } from '../../i18n';
+import { tableTexts } from '../../i18n/tables';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { parseSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
 import { Field, INPUT, PRIMARY } from '../staff/StaffCard';
 import AdminLayout, { Section } from './AdminLayout';
+
+const TABLE_RULES = ['staffOpenTables', 'cleaningStep'] as const;
 
 /** Everything as text while it is being typed. */
 type Draft = Record<TextKey | RateKey | PlaceKey, string>;
@@ -57,7 +60,12 @@ type Notify = (message: string) => void;
 
 function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify }) {
   const t = useTexts(staffTexts);
+  const tables = useTexts(tableTexts);
   const [draft, setDraft] = useState(() => toDraft(settings));
+  const [rules, setRules] = useState({
+    staffOpenTables: settings.staffOpenTables,
+    cleaningStep: settings.cleaningStep,
+  });
   const save = useStaffChange('settings', (input: Settings) =>
     request('/admin/settings', { method: 'PUT', body: input }),
   );
@@ -80,7 +88,7 @@ function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify
       notify(t(next));
       return;
     }
-    save.mutate(next, {
+    save.mutate({ ...next, ...rules }, {
       onSuccess: () => {
         notify(t('saved'));
         void client.invalidateQueries({ queryKey: ['outlet'] });
@@ -115,6 +123,24 @@ function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify
           <Field label={t('latitude')}>{input('latitude')}</Field>
           <Field label={t('longitude')}>{input('longitude')}</Field>
         </div>
+      </Section>
+      <Section title={tables('settingsSection')}>
+        {TABLE_RULES.map((rule) => (
+          <label key={rule} className="flex cursor-pointer items-start gap-2.5 text-[13px] font-semibold">
+            <input
+              type="checkbox"
+              checked={rules[rule]}
+              onChange={(e) => setRules((before) => ({ ...before, [rule]: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 accent-[#C2532B]"
+            />
+            <span>
+              {tables(rule)}
+              <span className="mt-0.5 block text-[12px] font-normal text-muted">
+                {tables(`${rule}Hint`)}
+              </span>
+            </span>
+          </label>
+        ))}
       </Section>
       <div className="flex justify-end">
         <button type="submit" disabled={save.isPending} className={PRIMARY}>

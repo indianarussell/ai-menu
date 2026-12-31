@@ -21,6 +21,10 @@ pub struct OutletSettings {
     pub alcohol_tax: BasisPoints,
     pub service_charge: BasisPoints,
     pub kitchen_uses_screen: bool,
+    /// Off: scanning a free table opens it. On: staff open it first.
+    pub staff_open_tables: bool,
+    /// A closed table waits for staff to say it is clean.
+    pub cleaning_step: bool,
 }
 
 /// One stored value.
@@ -47,6 +51,8 @@ impl Default for OutletSettings {
             alcohol_tax: BasisPoints::new(800).unwrap_or_default(),
             service_charge: BasisPoints::default(),
             kitchen_uses_screen: false,
+            staff_open_tables: false,
+            cleaning_step: true,
         }
     }
 }
@@ -96,6 +102,8 @@ impl OutletSettings {
             row("alcohol_tax_bp", self.alcohol_tax.get().to_string()),
             row("service_charge_bp", self.service_charge.get().to_string()),
             row("kitchen_uses_screen", self.kitchen_uses_screen.to_string()),
+            row("staff_open_tables", self.staff_open_tables.to_string()),
+            row("cleaning_step", self.cleaning_step.to_string()),
         ]
     }
 
@@ -117,6 +125,8 @@ impl OutletSettings {
             "kitchen_uses_screen" => {
                 self.kitchen_uses_screen = parse("kitchen_uses_screen", value)?;
             }
+            "staff_open_tables" => self.staff_open_tables = parse("staff_open_tables", value)?,
+            "cleaning_step" => self.cleaning_step = parse("cleaning_step", value)?,
             _ => {}
         }
         Ok(())

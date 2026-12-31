@@ -4,6 +4,7 @@ import { restartLive } from '../app/live';
 import { translate, useLanguage } from '../i18n';
 import { peopleTexts, type PeopleText } from '../i18n/people';
 import { staffTexts, type StaffText } from '../i18n/staff';
+import { tableTexts, type TableText } from '../i18n/tables';
 import {
   ApiProblem,
   NetworkProblem,
@@ -45,6 +46,14 @@ const PEOPLE_FIELDS: Record<string, PeopleText> = {
   last_owner: 'lastOwner',
 };
 
+const TABLE_PROBLEMS: Record<string, TableText> = { table_taken: 'tableTaken' };
+const TABLE_FIELDS: Record<string, TableText> = {
+  open_orders: 'openOrdersLeft',
+  zone_in_use: 'zoneInUse',
+  already_paid: 'alreadyPaid',
+  table_label: 'badRange',
+};
+
 /** What to tell staff. The server's own words are the last resort for broken rules. */
 export function problemText(error: unknown): string {
   const { language } = useLanguage.getState();
@@ -56,6 +65,8 @@ export function problemText(error: unknown): string {
   if (code === 'wrong_pin') return people(triesLeft === 1 ? 'wrongPinOne' : 'wrongPin', triesLeft);
   const known = PROBLEMS[code] ?? FIELDS[field];
   if (known) return text(known);
+  const aboutTables = TABLE_PROBLEMS[code] ?? TABLE_FIELDS[field];
+  if (aboutTables) return translate(tableTexts, language, aboutTables);
   const aboutPeople = PEOPLE_PROBLEMS[code] ?? PEOPLE_FIELDS[field];
   if (aboutPeople) return people(aboutPeople);
   return code === 'rule_violation' || code === 'lines_unavailable' ? error.message : text('failed');
@@ -74,7 +85,7 @@ export function useDoorChange<Input>(send: (input: Input) => Promise<unknown>) {
   return useMutation({
     mutationFn: send,
     onSuccess: async () => {
-      for (const key of ['settings', 'people', 'devices', 'audit']) {
+      for (const key of ['settings', 'people', 'devices', 'audit', 'tables']) {
         client.removeQueries({ queryKey: [key] });
       }
       restartLive();
@@ -96,12 +107,12 @@ export type RoundStep = 'accept' | 'start' | 'ready' | 'serve';
 type RoundChange =
   | { round: Round; step: RoundStep }
   | { round: Round; reason: string }
-  | { round: Round; edit: Omit<RoundEdit, 'version' | 'approvalId'> };
+  | { round: Round; edit: Omit<RoundEdit, 'version'> };
 
 function sendChange(change: RoundChange, approvalId?: string): Promise<Round> {
   const { id, version } = change.round;
   if ('edit' in change) {
-    const body = { ...change.edit, version, approvalId };
+    const body = { ...change.edit, version };
     return request(`/rounds/${id}`, { method: 'PATCH', body });
   }
   return 'step' in change

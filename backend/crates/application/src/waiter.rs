@@ -20,10 +20,9 @@ const MODEL_MESSAGES_PER_WINDOW: u64 = 20;
 const MESSAGES_PER_WINDOW: u64 = 60;
 
 pub struct Question {
+    /// The phone's cookie, as a hash.
     pub guest_hash: String,
-    pub table_label: String,
     pub message: String,
-    pub basket: Vec<BasketItem>,
     /// The weather the diner picked in the menu's weather switch.
     pub mood: Option<Mood>,
 }
@@ -37,6 +36,7 @@ impl App {
         question: Question,
     ) -> Result<(Reply, bool), AppError> {
         let message = required("message", &question.message, MAX_MESSAGE)?;
+        let seat = self.seat(here, &question.guest_hash).await?;
         let asked = self
             .store
             .count(&format!("ai:{}", question.guest_hash), WINDOW_SECONDS)
@@ -58,14 +58,26 @@ impl App {
             .suggestions()
             .dishes_since(&question.guest_hash, SuggestionStage::Shown, here.date, since)
             .await?;
+        // Only this phone's own lines: it may not change a friend's.
+        let mut basket = session.visits().basket(seat.visit.id).await?;
+        basket.retain(|line| line.guest == seat.guest.id);
+        let basket: Vec<BasketItem> = basket
+            .into_iter()
+            .map(|line| BasketItem {
+                line_id: line.id.to_string(),
+                dish: line.dish,
+                quantity: line.quantity,
+                note: line.note,
+            })
+            .collect();
         let local_time = here.now.with_timezone(&here.outlet.timezone).format("%H:%M").to_string();
         let context = Context {
             outlet_name: here.outlet.name.as_str(),
-            table_label: &question.table_label,
+            table_label: &seat.visit.label,
             local_time: &local_time,
             weather: &weather,
             menu: &menu.dishes,
-            basket: &question.basket,
+            basket: &basket,
             recent: recent.get(..3).unwrap_or(&recent),
         };
 
@@ -78,15 +90,20 @@ impl App {
         let live = by_model.is_some();
         let reply = by_model.unwrap_or_else(|| answer_by_rules(&message, &context));
 
-        let added: Vec<DishId> = reply.added.iter().map(|a| a.dish).collect();
-        let shown: Vec<DishId> = added.iter().chain(&reply.suggested).copied().collect();
-        for (dishes, stage) in [(&shown, SuggestionStage::Shown), (&added, SuggestionStage::Added)]
-        {
-            session
-                .suggestions()
-                .record(here.outlet.id, &question.guest_hash, dishes, stage, here.date, here.now)
-                .await?;
-        }
+        // Whether the diner adds them is recorded when they reach the basket.
+        let shown: Vec<DishId> =
+            reply.added.iter().map(|a| a.dish).chain(reply.suggested.iter().copied()).collect();
+        session
+            .suggestions()
+            .record(
+                here.outlet.id,
+                &question.guest_hash,
+                &shown,
+                SuggestionStage::Shown,
+                here.date,
+                here.now,
+            )
+            .await?;
         session.commit().await?;
         Ok((reply, live))
     }
@@ -110,33 +127,6 @@ impl App {
                 None
             }
         }
-    }
-
-    /// The diner tapped + Add on a suggestion card. Ignored unless this phone
-    /// was really shown the dish today.
-    pub async fn suggestion_added(
-        &self,
-        here: &Here,
-        guest_hash: &str,
-        dish: DishId,
-    ) -> Result<(), AppError> {
-        let since = here.now - chrono::Duration::hours(12);
-        let session = self.uow.session().await?;
-        let log = session.suggestions();
-        let shown = log.dishes_since(guest_hash, SuggestionStage::Shown, here.date, since).await?;
-        if shown.contains(&dish) {
-            log.record(
-                here.outlet.id,
-                guest_hash,
-                &[dish],
-                SuggestionStage::Added,
-                here.date,
-                here.now,
-            )
-            .await?;
-        }
-        session.commit().await?;
-        Ok(())
     }
 
     /// Never fails: without the weather service it guesses from the clock.

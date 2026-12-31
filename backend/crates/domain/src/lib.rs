@@ -15,6 +15,7 @@ pub mod payment;
 pub mod pricing;
 pub mod settings;
 pub mod staff;
+pub mod table;
 pub mod text;
 
 pub use audit::{AuditAction, AuditEntry, AuditLog};
@@ -22,12 +23,14 @@ pub use business_date::{BusinessDate, DayEndHour};
 pub use error::{DomainError, RepoError};
 pub use event::{Channel, DomainEvent, EventEnvelope, OutboxRepository};
 pub use ids::{
-    CategoryId, DeviceId, DishId, GrantId, LineId, OutletId, PaymentId, RoundId, StaffId,
+    CategoryId, DeviceId, DishId, GrantId, GuestId, LineId, OutletId, PaymentId, RequestId,
+    RoundId, SessionId, StaffId, TableId, ZoneId,
 };
 pub use menu::{Category, Dish, DishDraft, HalalStatus, MenuRepository, Mood, TaxClass};
 pub use money::MoneySen;
 pub use order::{
-    LineEdit, NewRound, OrderLine, OrderRound, OrderSource, RoundEdit, RoundRepository, RoundStatus,
+    LineEdit, LinePick, NewRound, OrderLine, OrderRound, OrderSource, RoundEdit, RoundRepository,
+    RoundStatus, Split,
 };
 pub use outlet::{DailyCounterRepository, Outlet, OutletCode, OutletName, OutletRepository};
 pub use payment::{Payment, PaymentRepository};
@@ -36,4 +39,8 @@ pub use settings::{OutletSettings, SettingRow, SettingsRepository};
 pub use staff::{
     Access, ApprovalAction, ApprovalGrant, ApprovalRepository, Device, DeviceRepository,
     Permission, Pin, PinAttempts, Role, StaffMember, StaffRepository,
+};
+pub use table::{
+    Asked, BasketLine, DiningTable, Guest, GuestColour, RequestKind, ServiceRequest, SessionStatus,
+    TableRepository, TableState, Visit, VisitRepository, Zone,
 };

@@ -6,11 +6,13 @@
 use application::{RetryRecord, SuggestionStage, UnitOfWork};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use domain::{
-    ApprovalAction, ApprovalGrant, AuditAction, AuditEntry, BasisPoints, BusinessDate, Category,
-    CategoryId, Channel, DayEndHour, Device, DeviceId, Dish, DishDraft, DishId, DomainEvent,
-    EventEnvelope, GrantId, HalalStatus, LineEdit, MoneySen, Mood, NewRound, OrderLine, OrderRound,
-    OrderSource, Outlet, OutletCode, OutletId, OutletName, OutletSettings, Payment, PaymentId,
-    PinAttempts, RepoError, Role, RoundStatus, StaffId, StaffMember, TaxClass,
+    ApprovalAction, ApprovalGrant, Asked, AuditAction, AuditEntry, BasisPoints, BasketLine,
+    BusinessDate, Category, CategoryId, Channel, DayEndHour, Device, DeviceId, DiningTable, Dish,
+    DishDraft, DishId, DomainEvent, EventEnvelope, GrantId, Guest, GuestId, HalalStatus, LineEdit,
+    MoneySen, Mood, NewRound, OrderLine, OrderRound, OrderSource, Outlet, OutletCode, OutletId,
+    OutletName, OutletSettings, Payment, PaymentId, PinAttempts, RepoError, RequestKind, Role,
+    RoundStatus, ServiceRequest, SessionId, SessionStatus, StaffId, StaffMember, TableId,
+    TableState, TaxClass, Visit, Zone, ZoneId,
 };
 use infra::{Database, dialect::Dialect, self_check};
 use sea_orm::{ConnectionTrait, Statement};
@@ -339,6 +341,7 @@ fn new_round(dish: &Dish, number: i64, on: BusinessDate) -> OrderRound {
     let new = NewRound {
         number,
         business_date: on,
+        session: None,
         table_label: "4".into(),
         guest_hash: Some("a".repeat(64)),
         source: OrderSource::Qr,
@@ -454,9 +457,6 @@ async fn the_board_shows_today_and_anything_still_open() {
     let numbers = |rounds: Vec<OrderRound>| rounds.iter().map(|r| r.number).collect::<Vec<_>>();
     assert_eq!(numbers(session.rounds().board(cafe, day(30)).await.unwrap()), [4, 3, 1]);
 
-    let mine = session.rounds().by_guest(cafe, &"a".repeat(64), day(30)).await.unwrap();
-    assert_eq!(numbers(mine), [4, 3]);
-    assert!(session.rounds().by_guest(cafe, "someone else", day(30)).await.unwrap().is_empty());
     drop(session);
     test.drop().await;
 }
@@ -666,5 +666,224 @@ async fn the_audit_log_reads_newest_first_in_pages() {
     let rest = session.audit().page(place.id, day(30), Some(page[2].id), 3).await.unwrap();
     assert_eq!(rest.len(), 2);
     assert!(session.audit().page(place.id, day(31), None, 3).await.unwrap().is_empty());
+    test.drop().await;
+}
+
+fn table(zone: ZoneId, label: &str) -> DiningTable {
+    DiningTable {
+        id: TableId::generate(),
+        zone,
+        label: label.into(),
+        qr_key: format!("key-{label}"),
+        state: TableState::Vacant,
+        archived_at: None,
+        version: 1,
+    }
+}
+
+/// A zone with tables 4, 5 and 6.
+async fn floor(db: &Database, cafe: OutletId) -> Vec<DiningTable> {
+    let zone =
+        Zone { id: ZoneId::generate(), name: "Indoor".into(), archived_at: None, version: 1 };
+    let session = db.session().await.unwrap();
+    session.tables().insert_zone(cafe, &zone).await.unwrap();
+    assert_eq!(session.tables().zones(cafe).await.unwrap(), std::slice::from_ref(&zone));
+    let tables: Vec<DiningTable> = ["4", "5", "6"].map(|label| table(zone.id, label)).into();
+    for table in &tables {
+        session.tables().insert_table(cafe, table).await.unwrap();
+    }
+    assert_eq!(session.tables().tables(cafe).await.unwrap(), tables, "in the order they came");
+    tables
+}
+
+fn guest(session: SessionId, number: i32) -> Guest {
+    Guest {
+        id: GuestId::generate(),
+        session,
+        token_hash: format!("token-{session:?}-{number}").chars().rev().take(64).collect(),
+        number,
+        nickname: "小美".into(),
+    }
+}
+
+fn wanted(guest: GuestId, dish: &Dish, ms: i64) -> BasketLine {
+    BasketLine {
+        id: Uuid::now_v7(),
+        guest,
+        dish: dish.id,
+        quantity: 2,
+        note: "Less spicy".into(),
+        from_ai: true,
+        added_at: moment(ms),
+    }
+}
+
+#[tokio::test]
+async fn a_table_has_one_open_visit_at_a_time() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let tables = floor(&test.db, cafe).await;
+    let session = test.db.session().await.unwrap();
+    let visits = session.visits();
+    let mut first = Visit::at_table(&tables[0], day(30), moment(0));
+    visits.insert(cafe, &first).await.unwrap();
+    assert_eq!(visits.find(cafe, first.id).await.unwrap().as_ref(), Some(&first));
+    assert_eq!(visits.at_table(tables[0].id).await.unwrap(), Some(first.id));
+    let second = Visit::at_table(&tables[0], day(30), moment(1));
+    let tx = test.db.begin().await.unwrap();
+    assert!(matches!(tx.visits().insert(cafe, &second).await, Err(RepoError::Duplicate)));
+    drop(tx);
+
+    // Closed, the table is free, and both visits stay in the history.
+    assert!(visits.lock(first.id).await.unwrap());
+    first.close(0, moment(2)).unwrap();
+    visits.save(&first, moment(2)).await.unwrap();
+    assert!(!visits.lock(first.id).await.unwrap(), "closed visits can't change");
+    let second = Visit::at_table(&tables[0], day(30), moment(3));
+    visits.insert(cafe, &second).await.unwrap();
+    assert_eq!(visits.active(cafe).await.unwrap(), std::slice::from_ref(&second));
+    let old = visits.find(cafe, first.id).await.unwrap().unwrap();
+    assert_eq!(
+        (old.status, old.closed_at, old.version),
+        (SessionStatus::Closed, Some(moment(2)), 2)
+    );
+
+    // Two takeaways: no table, so nothing to clash with.
+    for _ in 0..2 {
+        let bag = Visit::takeaway("", day(30), moment(4)).unwrap();
+        visits.insert(cafe, &bag).await.unwrap();
+    }
+    assert_eq!(visits.active(cafe).await.unwrap().len(), 3);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_merge_moves_everything() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let tables = floor(&test.db, cafe).await;
+    let tx = test.db.begin().await.unwrap();
+    let mut four = Visit::at_table(&tables[0], day(30), moment(0));
+    let mut five = Visit::at_table(&tables[1], day(30), moment(1));
+    let round = new_round(&dish, 1, day(30));
+    for visit in [&four, &five] {
+        tx.visits().insert(cafe, visit).await.unwrap();
+    }
+    let mei = guest(five.id, 1);
+    tx.visits().add_guest(&mei).await.unwrap();
+    let line = wanted(mei.id, &dish, 5);
+    tx.visits().add_line(five.id, &line).await.unwrap();
+    let round = OrderRound { session: Some(five.id), table_label: "5".into(), ..round };
+    tx.rounds().insert(cafe, &round).await.unwrap();
+
+    four.absorb(&mut five, &tables, false, moment(9)).unwrap();
+    tx.visits().save(&five, moment(9)).await.unwrap();
+    tx.visits().save(&four, moment(9)).await.unwrap();
+    tx.visits().save_guest(&Guest { session: four.id, number: 2, ..mei.clone() }).await.unwrap();
+    tx.visits().hand_over(five.id, four.id).await.unwrap();
+    tx.rounds().hand_over(five.id, four.id, "4 + 5").await.unwrap();
+    tx.commit().await.unwrap();
+
+    let session = test.db.session().await.unwrap();
+    let visits = session.visits();
+    let both = visits.find(cafe, four.id).await.unwrap().unwrap();
+    assert_eq!((both.label.as_str(), &both.tables), ("4 + 5", &vec![tables[0].id, tables[1].id]));
+    assert_eq!(visits.at_table(tables[1].id).await.unwrap(), Some(four.id));
+    let gone = visits.find(cafe, five.id).await.unwrap().unwrap();
+    assert_eq!((gone.status, gone.merged_into), (SessionStatus::Merged, Some(four.id)));
+    let found = visits.guest_by_token(&mei.token_hash).await.unwrap().unwrap();
+    assert_eq!((found.session, found.number, found.nickname), (four.id, 2, mei.nickname));
+    assert_eq!(visits.basket(four.id).await.unwrap(), [line]);
+    let moved = &session.rounds().by_sessions(&[four.id]).await.unwrap()[0];
+    assert_eq!((moved.table_label.as_str(), moved.version), ("4 + 5", round.version + 1));
+    drop(session);
+    test.drop().await;
+}
+
+/// The heart of "two phones send at once". Whoever waits for the lock must
+/// see what the other one did, on databases that keep old snapshots too.
+#[tokio::test]
+async fn whoever_waits_for_the_lock_reads_the_new_basket() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let tables = floor(&test.db, cafe).await;
+    let visit = Visit::at_table(&tables[0], day(30), moment(0));
+    let mei = guest(visit.id, 1);
+    let session = test.db.session().await.unwrap();
+    session.visits().insert(cafe, &visit).await.unwrap();
+    session.visits().add_guest(&mei).await.unwrap();
+    session.visits().add_line(visit.id, &wanted(mei.id, &dish, 1)).await.unwrap();
+    drop(session);
+
+    let send = async || {
+        application::retry::on_busy(|| async {
+            let tx = test.db.begin().await?;
+            assert!(tx.visits().lock(visit.id).await?);
+            let ids: Vec<Uuid> = tx.visits().basket(visit.id).await?.iter().map(|l| l.id).collect();
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tx.visits().remove_lines(&ids).await?;
+            tx.commit().await?;
+            Ok::<_, RepoError>(ids.len())
+        })
+        .await
+        .unwrap()
+    };
+    let sent = futures::future::join_all((0..6).map(|_| send())).await;
+    assert_eq!(sent.iter().sum::<usize>(), 1, "one phone found the line: {sent:?}");
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn service_requests_wait_until_somebody_answers() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let tables = floor(&test.db, cafe).await;
+    let session = test.db.session().await.unwrap();
+    let (visits, visit) = (session.visits(), Visit::at_table(&tables[0], day(30), moment(0)));
+    visits.insert(cafe, &visit).await.unwrap();
+    let ask = |kind, earlier, ms| ServiceRequest::ask(visit.id, kind, earlier, moment(ms));
+    let Asked::New(water) = ask(RequestKind::Water, None, 0) else { panic!() };
+    let Asked::New(bill) = ask(RequestKind::Bill, None, 10) else { panic!() };
+    for request in [&bill, &water] {
+        visits.add_request(cafe, request).await.unwrap();
+    }
+    assert_eq!(visits.waiting_requests(cafe).await.unwrap(), [water.clone(), bill.clone()]);
+    let latest = visits.latest_request(visit.id, RequestKind::Water).await.unwrap();
+    let Asked::Again(again) = ask(RequestKind::Water, latest, 150_000) else { panic!() };
+    visits.ring_again(&again).await.unwrap();
+    let ben = StaffId::generate();
+    assert_eq!(visits.acknowledge(cafe, bill.id, ben, moment(20)).await.unwrap(), visit.id);
+    let twice = visits.acknowledge(cafe, bill.id, ben, moment(21)).await;
+    assert!(matches!(twice, Err(RepoError::NotFound)));
+    assert_eq!(visits.waiting_requests(cafe).await.unwrap(), [again]);
+    assert_eq!(visits.requests_since(visit.id, moment(100_000)).await.unwrap().len(), 1);
+    visits.acknowledge_all(visit.id, ben, moment(30)).await.unwrap();
+    assert!(visits.waiting_requests(cafe).await.unwrap().is_empty());
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn tables_can_be_renamed_and_put_away() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let mut tables = floor(&test.db, cafe).await;
+    let session = test.db.session().await.unwrap();
+    let repo = session.tables();
+    let four = DiningTable { label: "庭院 4".into(), qr_key: "new".into(), ..tables[0].clone() };
+    repo.save_table(&four).await.unwrap();
+    assert!(matches!(repo.save_table(&four).await, Err(RepoError::VersionConflict)));
+    assert!(repo.table_by_key(cafe, "key-4").await.unwrap().is_none(), "the old print");
+    repo.set_state(&[four.id], TableState::Reserved).await.unwrap();
+    let found = repo.table_by_key(cafe, "new").await.unwrap().unwrap();
+    assert_eq!(
+        (found.label.as_str(), found.state, found.version),
+        ("庭院 4", TableState::Reserved, 2)
+    );
+    let gone = DiningTable { archived_at: Some(moment(1)), ..found };
+    repo.save_table(&gone).await.unwrap();
+    assert_eq!(repo.tables(cafe).await.unwrap(), tables.split_off(1));
+    drop(session);
     test.drop().await;
 }

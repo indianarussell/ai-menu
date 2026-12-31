@@ -199,6 +199,34 @@ async fn each_role_may_do_what_the_table_says_and_no_more() {
             is(&[Cashier, Waiter]),
         );
 
+        let party = round["sessionId"].as_str().unwrap();
+        let table = cafe.table("9").await;
+        let zone = table.zone.0;
+        let lines = json!([{ "dishId": cafe.nasi, "quantity": 1 }]);
+        let state = format!("/api/tables/{}/state", table.id.0);
+        let rounds = format!("/api/sessions/{party}/rounds");
+        for (method, path, body) in [
+            ("PUT", state, json!({ "state": "vacant" })),
+            ("POST", "/api/sessions".into(), json!({ "tableId": null })),
+            ("POST", format!("/api/sessions/{party}/move"), json!({ "tableId": Uuid::nil() })),
+            ("POST", format!("/api/sessions/{party}/merge"), json!({ "fromId": party })),
+            ("POST", format!("/api/sessions/{party}/split"), json!({ "lines": [], "to": {} })),
+            ("POST", format!("/api/sessions/{party}/close"), json!({})),
+            ("POST", format!("/api/service-requests/{party}/acknowledge"), json!({})),
+            ("POST", rounds, json!({ "lines": lines })),
+        ] {
+            let request = Request::builder()
+                .method(method)
+                .uri(&path)
+                .header("idempotency-key", Uuid::now_v7().to_string());
+            let reply = support::finish(cafe.raw(&person, request, Some(body)).await).await;
+            check(&format!("{method} {path}"), &reply, is(&[Cashier, Waiter]));
+        }
+        let floor = cafe.get(&person, "/api/tables").await;
+        assert_eq!(floor["tables"][0]["qrKey"].is_string(), is(&[Cashier, Waiter]));
+        let nine = format!("/api/admin/tables/{}", table.id.0);
+        let nine_key = format!("{nine}/key");
+
         let off = Some(json!({ "isAvailable": true }));
         check("sold out", &cafe.call(&person, "POST", &sold, off).await, is(&[Cashier, Kitchen]));
         let draft = cafe.edited(cafe.nasi, "priceSen", json!(1)).await;
@@ -215,6 +243,11 @@ async fn each_role_may_do_what_the_table_says_and_no_more() {
             ("GET", "/api/admin/devices", None),
             ("POST", "/api/admin/devices/code", None),
             ("GET", "/api/admin/audit", None),
+            ("POST", "/api/admin/zones", Some(json!({ "name": "VIP" }))),
+            ("POST", "/api/admin/tables", Some(json!({ "zoneId": zone, "labels": ["90"] }))),
+            ("PUT", nine.as_str(), Some(json!({ "zoneId": zone, "label": "99", "version": 1 }))),
+            ("DELETE", nine.as_str(), None),
+            ("POST", nine_key.as_str(), None),
         ] {
             check(
                 &format!("{method} {path}"),
@@ -275,31 +308,24 @@ async fn a_void_needs_a_managers_pin() {
 }
 
 #[tokio::test]
-async fn taking_food_off_an_accepted_order_is_a_void_too() {
+async fn taking_food_off_an_accepted_order_needs_nobody_but_is_logged() {
     let cafe = cafe().await;
     let owner = cafe.staff().await;
-    let (ben, _) = cafe.person("Ben", Role::Cashier).await;
+    let (ben, ben_id) = cafe.person("Ben", Role::Cashier).await;
     let round = accepted(&cafe, &owner).await;
     let path = format!("/api/rounds/{}", round["id"].as_str().unwrap());
-    let (nasi, laksa) = (&round["lines"][0], &round["lines"][1]);
-    let line = |line: &Value, quantity: u32| json!({ "id": line["id"], "dishId": line["dishId"], "quantity": quantity });
-    let edit = async |lines: Value| {
-        let body = json!({ "version": round["version"], "lines": lines });
-        cafe.call(&ben, "PATCH", &path, Some(body)).await
-    };
-    let removed = edit(json!([line(nasi, 1)])).await;
+    let nasi = &round["lines"][0];
+    let line = json!({ "id": nasi["id"], "dishId": nasi["dishId"], "quantity": 1 });
+    let body = json!({ "version": round["version"], "lines": [line] });
+    let reply = cafe.call(&ben, "PATCH", &path, Some(body)).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let entry = &log(&cafe, &owner).await[0];
+    assert_eq!((&entry["action"], &entry["staffId"]), (&json!("round.edited"), &json!(ben_id)));
     assert_eq!(
-        (&removed.body["code"], &removed.body["amountSen"]),
-        (&json!("approval_needed"), &json!(1650))
+        (&entry["before"]["net_sen"], &entry["after"]["net_sen"]),
+        (&json!("3540"), &json!("1890"))
     );
-    // A cheaper dish in its place: only the difference comes off.
-    let cheaper = edit(
-        json!([{ "id": nasi["id"], "dishId": laksa["dishId"], "quantity": 1 }, line(laksa, 1)]),
-    )
-    .await;
-    assert_eq!(cheaper.body["amountSen"], 240);
-    let more = edit(json!([line(nasi, 2), line(laksa, 1)])).await;
-    assert_eq!(more.status, StatusCode::OK, "adding food needs nobody: {}", more.body);
+    assert_eq!(entry["after"]["changes"], "Removed Sarawak Laksa");
 }
 
 #[tokio::test]
@@ -445,27 +471,26 @@ async fn another_website_can_not_act_for_a_visitor() {
 async fn one_busy_phone_does_not_hold_up_the_room() {
     let cafe = cafe().await;
     let (busy, calm) = (cafe.guest().await, cafe.guest().await);
-    let basket = Some(json!({ "lines": [{ "dishId": cafe.nasi, "quantity": 1 }] }));
-    let quote = async |who: &Person| {
-        cafe.call(who, "POST", "/api/guest/basket/quote", basket.clone()).await.status
-    };
+    let line = Uuid::now_v7();
     let mut slowed = 0;
     for _ in 0..100 {
-        slowed += u32::from(quote(&busy).await == StatusCode::TOO_MANY_REQUESTS);
+        let status = cafe.put(&busy, line, cafe.nasi, 1).await.status;
+        slowed += u32::from(status == StatusCode::TOO_MANY_REQUESTS);
     }
     assert_eq!(slowed, 60);
-    assert_eq!(quote(&calm).await, StatusCode::OK);
+    assert_eq!(cafe.put(&calm, Uuid::now_v7(), cafe.nasi, 1).await.status, StatusCode::OK);
 }
 
 #[tokio::test]
 async fn two_hundred_phones_on_one_wifi_are_all_served() {
     let cafe = cafe().await;
-    let basket = Some(json!({ "lines": [{ "dishId": cafe.nasi, "quantity": 1 }] }));
-    for _ in 0..200 {
-        let phone = cafe.guest().await;
-        for _ in 0..3 {
-            let reply = cafe.call(&phone, "POST", "/api/guest/basket/quote", basket.clone()).await;
-            assert_eq!(reply.status, StatusCode::OK);
+    for i in 0..200 {
+        let phone = cafe.guest_at(&(i % 12 + 1).to_string()).await;
+        let line = Uuid::now_v7();
+        for quantity in 1..=3 {
+            // At most 50 lines in one basket, so each phone tidies up.
+            let reply = cafe.put(&phone, line, cafe.nasi, quantity).await;
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
         }
     }
 }

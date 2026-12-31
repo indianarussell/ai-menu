@@ -1,6 +1,6 @@
 # Developer setup guide
 
-From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B2**. Design decisions are in [02-SDD.md](02-SDD.md).
+From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B3**. Design decisions are in [02-SDD.md](02-SDD.md).
 
 **What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. For 5.9 the same programs were run without Docker, and backup and restore were tried on them; CI runs the containers. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
 
@@ -29,7 +29,7 @@ cargo run -p posctl -- setup-code
 cargo run -p server
 ```
 
-The first build takes several minutes. `seed-demo` adds the 15 sample dishes. `setup-code` prints a code for the first staff device; it works once, for an hour. In a second terminal:
+The first build takes several minutes. `seed-demo` adds the 15 sample dishes and 12 tables. `setup-code` prints a code for the first staff device; it works once, for an hour. In a second terminal:
 
 ```bash
 cd frontend
@@ -39,9 +39,10 @@ npm run dev
 
 | Open | What it is |
 |---|---|
-| `http://localhost:5173/menu?table=4` | The diner's menu |
 | `http://localhost:5173/staff` | The staff screens. The first time, enter the setup code, your name and a new 6-digit PIN. That makes you the owner |
-| `http://localhost:5173/admin/settings` | Outlet settings, staff and devices, activity log (owner only) |
+| `http://localhost:5173/admin/settings` | Outlet settings, tables, staff and devices, activity log (owner only) |
+
+**To see the diner's menu**, open a table's own address, as a phone does after scanning: on the order board, tap **Table QRs**, choose a table, tap **Copy Link**, and paste it in a **private window**. Every private window or other browser is one more phone at that table. `/menu?table=4` no longer works, on purpose.
 
 `curl http://localhost:3001/api/health/ready` should show `"ready":true` with `sqlite` and `memory`.
 
@@ -91,7 +92,7 @@ Then repeat `migrate` and `outlet-init` from section 2. The new database starts 
 | `APP_ENV` | Names the environment in Redis keys. `production` hides debug headers | `staging` | – | Staging, production |
 | `OUTLET_CODE` | Short outlet name: small letters, digits, hyphens | `kopi-hearth` | You choose, and never change it | All |
 | `OUTLET_TIMEZONE` | Used by `outlet-init` | `Asia/Kuala_Lumpur` (default) | – | Other timezones only |
-| `STAGING_PROBES` | `on` adds the test stream and ping. **Never in production** | `on` | – | Local, staging, until B3 |
+| `STAGING_PROBES` | `on` adds the test stream and ping. **Never in production** | `on` | – | Local, staging, until B6 |
 | `SSE_MAX_SECONDS` | How long one live stream runs | `240` (default) | – | Tests only |
 | `HOST`, `PORT` | Address of the local server | `127.0.0.1`, `3001` | – | Local only |
 | `RUST_LOG` | Log detail | `debug` | – | Optional |
@@ -149,7 +150,7 @@ The browser must see one address for both, because the cookies only travel there
 
 4. For the first staff device, run **Actions → Staging database** with `setup-code`, then open `/staff` on the frontend and enter it straight away. Everyone who can read this repository can see the code in the action's log until it is used or an hour has passed.
 
-The menu starts empty: add dishes in the Menu Manager, or import the old ones (2.1).
+The menu starts empty: add dishes in the Menu Manager, or import the old ones (2.1). There are no tables either: add them under **Settings → Tables**, then print their codes from **Table QRs**.
 
 ### 5.5 Check it
 
@@ -271,7 +272,7 @@ The last line should show `"ready":true`. The tables and the outlet are made for
 docker compose exec api posctl setup-code
 ```
 
-Open `https://menu.example.com/staff` on the counter's tablet, enter the code, and choose a name and PIN. Add staff and other devices from **Settings → Staff & Devices**.
+Open `https://menu.example.com/staff` on the counter's tablet, enter the code, and choose a name and PIN. Add staff and other devices from **Settings → Staff & Devices**, and tables from **Settings → Tables**. Print the QR codes only when the domain is final: they contain it.
 
 **5. Back up every night.** Make a private bucket at another company and a key for that bucket only (it must read and write), fill in the `BACKUP_` lines in `.env`, then run it once by hand:
 
@@ -295,7 +296,7 @@ It keeps 14 days on the server. In the bucket's own settings, delete files after
 | Update the other programs, monthly | `apt update && apt upgrade -y && docker compose pull https db && docker compose up -d` |
 | Free disk space after many updates | `docker system prune`. Never add `--volumes`: that is where the data lives |
 
-**Move to another host.** Run `backup.sh`. On the new server do steps 2 and 3 with a copy of the same `.env`, copy the two backup files into `backups/`, and run `restore.sh`. Then change the domain's A record. Nothing in the app depends on the host.
+**Move to another host.** Run `backup.sh`. On the new server do steps 2 and 3 with a copy of the same `.env`, copy the two backup files into `backups/`, and run `restore.sh`. Then change the domain's A record. Nothing in the app depends on the host, and the printed QR codes keep working as long as the domain stays the same.
 
 **Later: more outlets.** Give each customer their own server first. When the pages, API and database must be apart, `BACKEND_URL` and `DATABASE_URL` are the only two addresses to change. A second copy of the API then needs Redis (`EVENT_BUS=redis`) and S3 storage for photos.
 
@@ -337,7 +338,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Contract tests on all three databases. The user in each address must be allowed to create databases:
+Contract and API tests on all three databases, because two people changing one table at once behaves differently on each. The user in each address must be allowed to create databases:
 
 ```bash
 TEST_POSTGRES_URL=postgres://postgres:postgres@localhost:5432/postgres \
@@ -392,7 +393,9 @@ On your own server, see 5.9. On Vercel this is written in B6; until then, run `m
 | Sign-in works, but the next request asks again | The page is on plain HTTP and `APP_ENV` isn't `development` | Add HTTPS (5.9) |
 | No certificate, or the browser warns | The domain doesn't point here yet, or port 80 or 443 is closed | `docker compose logs https`, then fix the A record or the firewall |
 | `password authentication failed for user "kopi"` | `DB_PASSWORD` was changed after the database was made | Put the old one back |
-| The menu works on this computer but a phone can't open it | Vite listens to this computer only | `npm run dev -- --host`, then open the address it prints |
+| The menu works on this computer but a phone can't open it | Vite listens to this computer only, and the QR code holds the address in your browser's bar | `npm run dev -- --host`, open the staff screens at the address it prints, then show the code from there |
+| "Please scan the QR on your table" on your own computer | This browser hasn't opened a table's address yet, or its table was closed | Section 2, "To see the diner's menu" |
+| The order board has no **Tables** or shows none | The person is kitchen staff, or no tables were added | **Settings → Tables**, or `posctl seed-demo` on a test database |
 | "Photo storage is not set up" | `STORAGE_KIND` is off, which is the default on Vercel | Section 5.4 |
 | A photo upload fails at once with S3 | The bucket's CORS rules | Allow `PUT` and `Content-Type` from your site |
 | The AI Waiter says "Simple answers for now" | No key, a wrong `GEMINI_MODEL`, a slow model, or the daily limit | The server log has the reason |

@@ -287,6 +287,7 @@ async fn import_orders(
                 note: clip(&line.note, 200),
                 tax_class: TaxClass::Fnb,
                 swapped_from: line.swapped_from.as_deref().map(|name| clip(name, 120)),
+                guest: None,
             });
         }
         if lines.is_empty() {
@@ -307,6 +308,7 @@ async fn import_orders(
             number: old.order_number,
             business_date,
             table_label: old.table_number.to_string(),
+            session: None,
             guest_hash: None,
             source: OrderSource::Imported,
             status: if old.status == "cancelled" {

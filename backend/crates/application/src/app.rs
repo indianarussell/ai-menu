@@ -37,6 +37,20 @@ pub enum AppError {
     PinLocked,
     #[error("wrong, used or expired code")]
     WrongCode,
+    /// The phone hasn't scanned a table's code.
+    #[error("no table yet")]
+    NoSeat,
+    #[error("this table has been closed")]
+    TableClosed,
+    /// The code was replaced, or never existed.
+    #[error("unknown table code")]
+    WrongQr,
+    #[error("staff have to open this table")]
+    AskStaff,
+    #[error("somebody sits at that table")]
+    TableTaken,
+    #[error("somebody at the table already sent this")]
+    AlreadySent,
     #[error("no outlet has been set up")]
     NoOutlet,
     #[error(transparent)]

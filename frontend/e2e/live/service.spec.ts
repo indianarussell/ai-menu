@@ -58,9 +58,16 @@ async function addDevice(owner: Page, page: Page, name: string) {
   await expect(page.getByText('Who Is Using This?')).toBeVisible();
 }
 
+/** What the code on that table holds, as the owner's tablet sees it. */
+async function qrKey(table: number): Promise<string> {
+  const floor = await (await ownerTablet.request.get('/api/tables')).json();
+  return floor.tables.find((other: { label: string }) => other.label === String(table)).qrKey;
+}
+
+/** A new phone scans the code on a table. */
 async function openMenu(browser: Browser, table: number) {
   const page = await (await browser.newContext()).newPage();
-  await page.goto(`/menu?table=${table}`);
+  await page.goto(`/t/${await qrKey(table)}`);
   await expect(card(page, LEMAK)).toBeVisible();
   return page;
 }
@@ -238,4 +245,133 @@ test('a cashier needs the owner for a void, and the log shows both', async ({ br
     .getByRole('button', { name: 'Cancel Device' })
     .click();
   await expect(tablet.getByRole('heading', { name: 'Set Up This Device' })).toBeVisible();
+});
+
+// The Laksa is sold out by now.
+const CHICKEN = 'Salted Egg Buttermilk Chicken';
+const basketBar = (page: Page, text: string) => page.getByText(text, { exact: true });
+const addDish = (page: Page, dish: string) =>
+  card(page, dish).getByRole('button', { name: 'Add', exact: true }).click();
+
+/** When a text appears, by the page's own clock, so the test's own steps don't count. */
+const whenShown = (page: Page, text: string) =>
+  page.evaluate(
+    (wanted) =>
+      new Promise<number>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!document.body.innerText.includes(wanted)) return;
+          observer.disconnect();
+          resolve(Date.now());
+        });
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      }),
+    text,
+  );
+
+test('two phones at one table share a basket within a second', async ({ browser }) => {
+  const [first, second] = [await openMenu(browser, 10), await openMenu(browser, 10)];
+  // The first tap also proves that both streams are open.
+  await addDish(first, LEMAK);
+  await expect(basketBar(second, '1 item · Table 10')).toBeVisible();
+
+  const waits: number[] = [];
+  await addDish(second, CHICKEN);
+  await expect(basketBar(first, '2 items · Table 10')).toBeVisible();
+  for (let count = 3; count <= 8; count += 1) {
+    const [from, to, dish] =
+      count % 2 === 0 ? [second, first, CHICKEN] : ([first, second, LEMAK] as const);
+    const seen = whenShown(to, `${count} items · Table 10`);
+    const tapped = await card(from, dish)
+      .getByRole('button', { name: /^Add one more/ })
+      .evaluate((button: HTMLElement) => {
+        const now = Date.now();
+        button.click();
+        return now;
+      });
+    waits.push((await seen) - tapped);
+  }
+  expect(Math.max(...waits)).toBeLessThan(1_000);
+  console.log(`The other phone saw the change after ${waits.join(', ')} ms`);
+
+  await first.getByRole('button', { name: /View Basket/ }).click();
+  await expect(first.getByText('Guest 2', { exact: true })).toBeVisible();
+  await second.getByRole('button', { name: /View Basket/ }).click();
+  await second.getByRole('button', { name: /^You: Guest 2/ }).click();
+  await second.getByLabel('Your nickname').fill('Mei');
+  await second.getByRole('button', { name: 'Save nickname' }).click();
+  await expect(first.getByText('Mei', { exact: true })).toBeVisible();
+
+  // One of them sends for both. The other's basket empties and shows the order.
+  await first.getByRole('button', { name: /^Send Order/ }).click();
+  await expect(second.getByText(/^Order #\d+ · Sent to Kitchen · Table 10/)).toBeVisible();
+  await expect(basketBar(second, 'Table 10 · Tap any dish to add')).toBeVisible();
+});
+
+test('move, join and close: the phones follow, and a closed table can not order', async ({ browser }) => {
+  const [counter, diner, friend] = [
+    await openCounter(browser),
+    await openMenu(browser, 11),
+    await openMenu(browser, 12),
+  ];
+  const table = (label: number | string) =>
+    counter.getByRole('button', { name: new RegExp(`^Table ${label} `) });
+  await addDish(diner, LEMAK);
+  await counter.getByRole('button', { name: 'Tables', exact: true }).click();
+
+  await table(11).click();
+  await counter.getByRole('button', { name: 'Move', exact: true }).click();
+  await counter.getByRole('dialog').getByRole('button', { name: '1', exact: true }).click();
+  await expect(basketBar(diner, '1 item · Table 1')).toBeVisible();
+
+  await counter.getByRole('button', { name: 'Merge', exact: true }).click();
+  await counter.getByRole('dialog').getByRole('button', { name: '12', exact: true }).click();
+  await expect(basketBar(friend, '1 item · Table 1 + 12')).toBeVisible();
+  // The friend's phone now hears this table's news, not the old one's.
+  await addDish(friend, CHICKEN);
+  await expect(basketBar(diner, '2 items · Table 1 + 12')).toBeVisible();
+  await diner.getByRole('button', { name: /^Add one more/ }).first().click();
+  await expect(basketBar(friend, '3 items · Table 1 + 12')).toBeVisible();
+
+  await counter.getByRole('button', { name: 'Close Table' }).click();
+  await expect(diner.getByText('This table has been closed')).toBeVisible();
+  await expect(friend.getByText('This table has been closed')).toBeVisible();
+  await expect(table(1)).toContainText('Cleaning');
+  await diner.goto('/menu?table=1');
+  await expect(diner.getByText('This table has been closed')).toBeVisible();
+});
+
+test('a request rings at the counter, and the table sees the answer', async ({ browser }) => {
+  const [counter, diner] = [await openCounter(browser), await openMenu(browser, 8)];
+  await diner.getByRole('button', { name: 'Weather and quick menu options' }).click();
+  await diner.getByRole('button', { name: 'Water' }).click();
+  const wish = counter.locator('li').filter({ hasText: 'Table 8 asks for: water' });
+  await wish.getByRole('button', { name: 'On My Way' }).click();
+  await expect(wish).toHaveCount(0);
+  await diner.getByRole('button', { name: 'Weather and quick menu options' }).click();
+  await expect(diner.getByText('On the way')).toBeVisible();
+});
+
+test('staff take an order for a takeaway, and a new QR code ends the old one', async ({ browser }) => {
+  const counter = await openCounter(browser);
+  await counter.getByRole('button', { name: 'Tables', exact: true }).click();
+  await counter.getByRole('button', { name: 'New Takeaway' }).click();
+  await counter.getByLabel('Name to call (optional)').fill('Encik Lim');
+  await counter.getByRole('dialog').getByRole('button', { name: 'New Takeaway' }).click();
+  await counter.getByRole('button', { name: 'Take Order' }).click();
+  await counter.getByLabel('Choose a dish…').selectOption({ label: `${LEMAK} — RM 18.90` });
+  await counter.getByRole('button', { name: /^Send Order/ }).click();
+  await expect(counter.getByText(/^Order #\d+ sent for Encik Lim$/)).toBeVisible();
+  await counter.getByRole('button', { name: 'Close', exact: true }).click();
+  await counter.getByRole('button', { name: 'Live Orders' }).click();
+  const ticket = counter.locator('article').filter({ hasText: 'Encik Lim' });
+  await expect(ticket).toContainText('Taken by Staff');
+
+  const oldKey = await qrKey(2);
+  await counter.getByRole('button', { name: 'Table QRs' }).click();
+  await counter.getByRole('button', { name: 'Table 2', exact: true }).click();
+  await counter.getByRole('button', { name: 'New Code' }).click();
+  await expect.poll(() => qrKey(2)).not.toBe(oldKey);
+  const late = await (await browser.newContext()).newPage();
+  await late.goto(`/t/${oldKey}`);
+  await expect(late.getByText('This QR code is no longer in use.')).toBeVisible();
 });

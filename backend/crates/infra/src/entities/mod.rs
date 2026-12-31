@@ -3,9 +3,12 @@
 pub(crate) mod ai_suggestion;
 pub(crate) mod approval_grant;
 pub(crate) mod audit_entry;
+pub(crate) mod basket_line;
 pub(crate) mod daily_counter;
 pub(crate) mod device;
 pub(crate) mod device_code;
+pub(crate) mod dining_table;
+pub(crate) mod guest;
 pub(crate) mod idempotency_key;
 pub(crate) mod item_label;
 pub(crate) mod menu_category;
@@ -17,7 +20,11 @@ pub(crate) mod outlet;
 pub(crate) mod outlet_setting;
 pub(crate) mod payment;
 pub(crate) mod pin_attempt;
+pub(crate) mod service_request;
+pub(crate) mod session_table;
 pub(crate) mod staff;
+pub(crate) mod table_session;
+pub(crate) mod zone;
 
 use chrono::{DateTime, Utc};
 use domain::RepoError;

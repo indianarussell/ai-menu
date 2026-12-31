@@ -11,6 +11,8 @@ pub mod probe;
 pub mod retry;
 mod settings;
 pub mod staff;
+pub mod tables;
+pub mod visits;
 pub mod waiter;
 
 pub use app::{Adapters, App, AppError, Here, Menu, UnavailableLine};

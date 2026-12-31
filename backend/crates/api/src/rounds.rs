@@ -1,12 +1,11 @@
 use application::{
-    App, Here, fingerprint,
-    orders::{EditRound, EditedLine, RoundAction, SendOrder, WantedLine},
+    App, Here,
+    orders::{EditRound, EditedLine, RoundAction},
 };
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Response},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use domain::{DishId, GrantId, LineId, OrderRound, RoundId, Totals};
@@ -16,15 +15,15 @@ use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
-    cookies::{Guest, Staff, new_guest},
-    error::{Body, ErrorBody, UnavailableDish},
+    cookies::Staff,
+    error::{Body, ErrorBody},
     menu::{Tax, api_enum},
 };
 
 api_enum!(Status from domain::RoundStatus {
     New, Confirmed, Preparing, Ready, Served, Completed, Cancelled
 });
-api_enum!(Source from domain::OrderSource { Qr, AiWaiter, Imported });
+api_enum!(Source from domain::OrderSource { Qr, AiWaiter, Staff, Imported });
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +87,8 @@ pub struct EditBody {
 #[serde(rename_all = "camelCase")]
 pub struct RoundBody {
     pub id: Uuid,
+    /// The party it belongs to. `null` only for orders from before B3.
+    pub session_id: Option<Uuid>,
     pub order_number: i64,
     pub table_label: String,
     pub status: Status,
@@ -104,7 +105,7 @@ pub struct RoundBody {
 }
 
 impl RoundBody {
-    fn new(round: OrderRound, here: &Here) -> Result<Self, ApiError> {
+    pub fn new(round: OrderRound, here: &Here) -> Result<Self, ApiError> {
         let totals = round.totals(&here.settings.pricing())?.into();
         let mut lines = Vec::with_capacity(round.lines.len());
         for line in round.lines {
@@ -121,6 +122,7 @@ impl RoundBody {
         }
         Ok(Self {
             id: round.id.0,
+            session_id: round.session.map(|session| session.0),
             order_number: round.number,
             table_label: round.table_label,
             status: round.status.into(),
@@ -137,110 +139,18 @@ impl RoundBody {
     }
 }
 
-fn bodies(rounds: Vec<OrderRound>, here: &Here) -> Result<Vec<RoundBody>, ApiError> {
+pub fn bodies(rounds: Vec<OrderRound>, here: &Here) -> Result<Vec<RoundBody>, ApiError> {
     rounds.into_iter().map(|round| RoundBody::new(round, here)).collect()
 }
 
-#[derive(Clone, Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LineInput {
-    pub dish_id: Uuid,
-    pub quantity: u32,
-    #[serde(default)]
-    pub note: String,
-}
-
-impl From<LineInput> for WantedLine {
-    fn from(line: LineInput) -> Self {
-        Self { dish: DishId(line.dish_id), quantity: line.quantity, note: line.note }
-    }
-}
-
-#[derive(Deserialize, ToSchema)]
-pub struct QuoteInput {
-    pub lines: Vec<LineInput>,
-}
-
-#[derive(Serialize, ToSchema)]
-pub struct QuoteBody {
-    pub totals: TotalsBody,
-    /// Dishes that can't be ordered now. They are left out of the totals.
-    pub unavailable: Vec<UnavailableDish>,
-}
-
-/// The real price of a basket.
-#[utoipa::path(post, path = "/api/guest/basket/quote", tag = "guest", request_body = QuoteInput,
-    responses((status = 200, body = QuoteBody), (status = 422, body = ErrorBody)))]
-pub async fn quote(
-    State(state): State<AppState>,
-    Body(input): Body<QuoteInput>,
-) -> Result<Json<QuoteBody>, ApiError> {
-    if input.lines.len() > OrderRound::MAX_LINES {
-        return Err(ApiError::BadRequest);
-    }
-    let here = state.app.here(Utc::now()).await?;
-    let lines: Vec<WantedLine> = input.lines.into_iter().map(Into::into).collect();
-    let quote = state.app.quote(&here, &lines).await?;
-    Ok(Json(QuoteBody {
-        totals: quote.totals.into(),
-        unavailable: quote.unavailable.into_iter().map(Into::into).collect(),
-    }))
-}
-
-#[derive(Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OrderInput {
-    /// As printed on the QR link. Table sessions replace it in B3.
-    pub table_label: String,
-    pub lines: Vec<LineInput>,
-}
-
-/// Sends a basket to the counter. Repeat it with the same `Idempotency-Key`
-/// after a lost reply: the first order comes back, and no second one is made.
-#[utoipa::path(post, path = "/api/guest/rounds", tag = "guest", request_body = OrderInput,
-    params(("Idempotency-Key" = String, Header, description = "A new random ID for each basket")),
-    responses((status = 201, body = RoundBody), (status = 401, body = ErrorBody),
-              (status = 422, body = ErrorBody)))]
-pub async fn send(
-    guest: Guest,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Body(input): Body<OrderInput>,
-) -> Result<(StatusCode, Json<RoundBody>), ApiError> {
-    let retry_key = headers
+/// Made by the screen for each order, and reused when it tries again.
+pub fn retry_key(headers: &HeaderMap) -> Result<String, ApiError> {
+    headers
         .get("idempotency-key")
         .and_then(|value| value.to_str().ok())
         .filter(|key| (8..=64).contains(&key.len()))
-        .ok_or(ApiError::BadRequest)?
-        .to_owned();
-    let text = serde_json::to_string(&input).map_err(|_| ApiError::BadRequest)?;
-    let here = state.app.here(Utc::now()).await?;
-    let order = SendOrder {
-        guest_hash: guest.hash,
-        table_label: input.table_label,
-        retry_key,
-        body_hash: fingerprint(&text),
-        lines: input.lines.into_iter().map(Into::into).collect(),
-    };
-    let round = state.app.send_order(&here, order).await?;
-    Ok((StatusCode::CREATED, Json(RoundBody::new(round, &here)?)))
-}
-
-/// Everything this phone ordered today. The first call also gives a new phone
-/// its cookie, so make it before sending an order.
-#[utoipa::path(get, path = "/api/guest/rounds", tag = "guest",
-    responses((status = 200, body = Vec<RoundBody>)))]
-pub async fn mine(
-    guest: Option<Guest>,
-    State(state): State<AppState>,
-) -> Result<Response, ApiError> {
-    let Some(guest) = guest else {
-        let cookie = new_guest(&state).ok_or(ApiError::Internal)?;
-        return Ok(([(header::SET_COOKIE, cookie)], Json(Vec::<RoundBody>::new())).into_response());
-    };
-    let here = state.app.here(Utc::now()).await?;
-    let rounds = state.app.guest_rounds(&here, &guest.hash).await?;
-    Ok(Json(bodies(rounds, &here)?).into_response())
+        .map(ToOwned::to_owned)
+        .ok_or(ApiError::BadRequest)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -309,10 +219,6 @@ pub struct EditInput {
     /// Accept the order in the same step.
     #[serde(default)]
     pub accept: bool,
-    /// From `POST /api/staff/approvals`. Needed when this takes food off an
-    /// order that was already accepted, unless a manager does it.
-    #[serde(default)]
-    pub approval_id: Option<Uuid>,
 }
 
 #[utoipa::path(patch, path = "/api/rounds/{id}", tag = "counter", request_body = EditInput,
@@ -339,7 +245,6 @@ pub async fn edit(
             .collect(),
         counter_note: input.counter_note,
         accept: input.accept,
-        approval: input.approval_id.map(GrantId),
     };
     let round = state.app.edit_round(&here, &actor, RoundId(id), edit).await?;
     Ok(Json(RoundBody::new(round, &here)?))

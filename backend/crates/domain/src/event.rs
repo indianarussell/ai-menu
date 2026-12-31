@@ -14,16 +14,13 @@ pub enum Channel {
     Kitchen {
         station: String,
     },
+    /// Every phone at one table.
     Session {
         id: Uuid,
     },
     /// Every open menu, signed in or not.
     Menu,
-    /// One phone, by the hash of its cookie. Sessions take over in B3.
-    Guest {
-        hash: String,
-    },
-    /// The B0 staging check. Removed in B3 when real channels are in use.
+    /// The B0 staging check, only with `STAGING_PROBES=on`.
     Probe,
 }
 
@@ -34,7 +31,6 @@ impl fmt::Display for Channel {
             Self::Kitchen { station } => write!(f, "kitchen:{station}"),
             Self::Session { id } => write!(f, "session:{id}"),
             Self::Menu => write!(f, "menu"),
-            Self::Guest { hash } => write!(f, "guest:{hash}"),
             Self::Probe => write!(f, "probe"),
         }
     }
@@ -49,7 +45,6 @@ impl FromStr for Channel {
             None if raw == "counter" => Ok(Self::Counter),
             None if raw == "menu" => Ok(Self::Menu),
             None if raw == "probe" => Ok(Self::Probe),
-            Some(("guest", hash)) if !hash.is_empty() => Ok(Self::Guest { hash: hash.to_owned() }),
             Some(("kitchen", station)) if !station.is_empty() => {
                 Ok(Self::Kitchen { station: station.to_owned() })
             }
@@ -67,6 +62,14 @@ text_enum!(
     DomainEvent, "event" {
         RoundSent => "round.sent",
         RoundChanged => "round.changed",
+        BasketChanged => "basket.changed",
+        /// Its table, its guests or whether it is still open.
+        SessionChanged => "session.changed",
+        /// Its phones now belong to another session, so they need a new stream.
+        SessionMerged => "session.merged",
+        RequestChanged => "request.changed",
+        /// The floor plan: tables, zones, or who sits where.
+        TablesChanged => "tables.changed",
         MenuChanged => "menu.changed",
         SettingsChanged => "settings.changed",
         StaffChanged => "staff.changed",
@@ -107,7 +110,6 @@ mod tests {
             Channel::Counter,
             Channel::Probe,
             Channel::Menu,
-            Channel::Guest { hash: "ab12".into() },
             Channel::Kitchen { station: "bar".into() },
             Channel::Session { id: Uuid::from_u128(7) },
         ] {

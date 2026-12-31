@@ -79,6 +79,11 @@ jobs:
         working-directory: backend
         env:
           CONTRACT_DATABASE_URL: ${{ matrix.url }}
+      # The races between phones and staff behave differently on each database.
+      - run: cargo test -p api --locked -- --test-threads=2
+        working-directory: backend
+        env:
+          API_TEST_DATABASE_URL: ${{ matrix.url }}
 
   frontend:
     runs-on: ubuntu-24.04

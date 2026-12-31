@@ -20,11 +20,15 @@ const POLL_MS = 15_000;
 const LONGEST_WAIT_MS = 30_000;
 
 const KEYS: Record<string, string[]> = {
-  'round.sent': ['rounds'],
-  'round.changed': ['rounds'],
-  'menu.changed': ['menu', 'quote'],
+  'round.sent': ['rounds', 'basket', 'tables'],
+  'round.changed': ['rounds', 'tables'],
+  'basket.changed': ['basket'],
+  'session.changed': ['seat', 'rounds'],
+  'request.changed': ['seat', 'tables'],
+  'tables.changed': ['tables', 'rounds'],
+  'menu.changed': ['menu', 'basket'],
   'staff.changed': ['door', 'people', 'devices'],
-  'settings.changed': ['outlet', 'quote', 'settings', 'rounds', 'weather'],
+  'settings.changed': ['outlet', 'basket', 'settings', 'rounds', 'tables', 'weather'],
 };
 
 /**
@@ -174,7 +178,11 @@ class LiveUpdates {
       if (this.source) this.connect();
     } else if (message.kind === 'status') setStatus(message.status);
     else if (message.kind === 'refetch') this.refetch();
-    else for (const key of KEYS[message.update.event] ?? []) this.invalidate(key);
+    else {
+      // Two tables became one, so this phone now belongs to another session.
+      if (message.update.event === 'session.merged' && this.source) this.connect();
+      for (const key of KEYS[message.update.event] ?? []) this.invalidate(key);
+    }
   }
 
   private refetch() {

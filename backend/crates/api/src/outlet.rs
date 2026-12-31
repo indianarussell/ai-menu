@@ -94,6 +94,10 @@ pub struct SettingsBody {
     pub alcohol_tax_bp: u32,
     pub service_charge_bp: u32,
     pub kitchen_uses_screen: bool,
+    /// Off: scanning a free table opens it. On: staff open it first.
+    pub staff_open_tables: bool,
+    /// A closed table waits for staff to say it is clean.
+    pub cleaning_step: bool,
     /// The version these settings were read at.
     pub version: i32,
 }
@@ -116,6 +120,8 @@ pub async fn settings(Staff { here, actor }: Staff) -> Result<Json<SettingsBody>
         alcohol_tax_bp: s.alcohol_tax.get(),
         service_charge_bp: s.service_charge.get(),
         kitchen_uses_screen: s.kitchen_uses_screen,
+        staff_open_tables: s.staff_open_tables,
+        cleaning_step: s.cleaning_step,
         version: here.outlet.version,
     }))
 }
@@ -140,6 +146,8 @@ pub async fn save_settings(
         alcohol_tax: BasisPoints::new(input.alcohol_tax_bp)?,
         service_charge: BasisPoints::new(input.service_charge_bp)?,
         kitchen_uses_screen: input.kitchen_uses_screen,
+        staff_open_tables: input.staff_open_tables,
+        cleaning_step: input.cleaning_step,
     };
     state.app.save_settings(&here, &actor, input.version, &input.name, settings).await?;
     Ok(StatusCode::NO_CONTENT)

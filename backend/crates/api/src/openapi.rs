@@ -1,6 +1,8 @@
 use utoipa::OpenApi;
 
-use crate::{audit, error, events, health, menu, outlet, rounds, sse, staff, staging, waiter};
+use crate::{
+    audit, error, events, guests, health, menu, outlet, rounds, sse, staff, staging, tables, waiter,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -23,9 +25,33 @@ use crate::{audit, error, events, health, menu, outlet, rounds, sse, staff, stag
         menu::add_category,
         menu::rename_category,
         menu::photo_targets,
-        rounds::quote,
-        rounds::send,
-        rounds::mine,
+        guests::join,
+        guests::seat,
+        guests::nickname,
+        guests::basket,
+        guests::set_line,
+        guests::remove_line,
+        guests::remove_sold_out,
+        guests::send,
+        guests::orders,
+        guests::ask_for,
+        tables::floor,
+        tables::set_state,
+        tables::open,
+        tables::party,
+        tables::move_to,
+        tables::merge,
+        tables::split,
+        tables::close,
+        tables::order,
+        tables::acknowledge,
+        tables::add_zone,
+        tables::rename_zone,
+        tables::remove_zone,
+        tables::add_tables,
+        tables::edit_table,
+        tables::remove_table,
+        tables::new_key,
         rounds::board,
         rounds::edit,
         rounds::accept,
@@ -34,7 +60,6 @@ use crate::{audit, error, events, health, menu, outlet, rounds, sse, staff, stag
         rounds::serve,
         rounds::cancel,
         waiter::ask,
-        waiter::added,
         events::listen,
         staff::door,
         staff::register,

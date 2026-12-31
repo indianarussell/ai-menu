@@ -46,3 +46,23 @@ test('activity log', async ({ page }) => {
   await expect(page.getByText('Approved by Aina')).toBeVisible();
   await shoot(page, 'activity-log', true);
 });
+
+test('a manager approves', async ({ page }) => {
+  await mockApi(page, {
+    door: doorFor('cashier'),
+    override: async (route, path) => {
+      if (!path.endsWith('/cancel')) return false;
+      const json = { code: 'approval_needed', message: '', amountSen: 1990 };
+      await route.fulfill({ status: 403, json });
+      return true;
+    },
+  });
+  await page.goto('/counter');
+  const ticket = page.locator('article').filter({ hasText: '#106' });
+  await ticket.getByRole('button', { name: 'Cancel order', exact: true }).click();
+  await page.getByRole('button', { name: 'Out of stock' }).click();
+  await page.getByRole('button', { name: 'Cancel Order', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manager Approval' });
+  await dialog.getByRole('button', { name: 'Siti' }).click();
+  await shoot(page, 'approval');
+});
