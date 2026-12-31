@@ -1,5 +1,8 @@
 //! Maintenance commands. They read the same variables as the server.
 
+mod import;
+mod legacy;
+
 use std::{error::Error, process::ExitCode};
 
 use application::UnitOfWork;
@@ -33,6 +36,17 @@ enum Command {
         /// Local hour at which the trading day ends, 0 to 11
         #[arg(long, default_value_t = 0)]
         day_end_hour: u8,
+    },
+    /// Fill an empty menu with the 15 sample dishes
+    SeedDemo,
+    /// Copy the menu and orders from the old system into an empty menu
+    ImportLegacy {
+        /// The old database, such as sqlite:///full/path/dev.sqlite3
+        #[arg(long, value_name = "URL")]
+        from: String,
+        /// Read and check everything, but save nothing
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Run parallel transactions to judge a database or connection pooler
     CheckDb {
@@ -97,6 +111,20 @@ async fn run() -> Result<(), Box<dyn Error>> {
             session.outlets().insert(&outlet).await?;
             session.commit().await?;
             println!("Saved outlet {}.", outlet.code.as_str());
+        }
+        Command::SeedDemo => {
+            let dishes: Vec<legacy::Dish> =
+                serde_json::from_str(include_str!("../seed/menu.json"))?;
+            let report = import::run(&config, &db, dishes, vec![], false).await?;
+            println!("{report}");
+        }
+        Command::ImportLegacy { from, dry_run } => {
+            let (dishes, orders) = legacy::read(&from).await?;
+            let report = import::run(&config, &db, dishes, orders, dry_run).await?;
+            println!("{report}");
+            if dry_run {
+                println!("Dry run: nothing was saved.");
+            }
         }
         Command::CheckDb { tasks } => {
             let report = self_check::parallel_transactions(&db, tasks).await?;

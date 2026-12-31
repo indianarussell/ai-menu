@@ -1,8 +1,8 @@
 # Developer setup guide
 
-From an empty computer to a working staging site. Updated at each build step; this version matches **B0**. Design decisions are in [02-SDD.md](02-SDD.md).
+From an empty computer to a working staging site. Updated at each build step; this version matches **B1**. Design decisions are in [02-SDD.md](02-SDD.md).
 
-**What was tested.** Sections 2, 3 and 10.1 were run on Linux from a fresh copy. Installing on Windows and macOS (section 1), and staging (section 5), have not been run yet; staging needs your own accounts. Correct this guide wherever a screen or command differs.
+**What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
 
 ## 1. Install
 
@@ -12,7 +12,6 @@ From an empty computer to a working staging site. Updated at each build step; th
 | Rust | set by `backend/rust-toolchain.toml` | `winget install Rustlang.Rustup` | [rustup.rs](https://rustup.rs) | [rustup.rs](https://rustup.rs) |
 | C compiler, for the built-in SQLite | any | Visual Studio Build Tools, "Desktop development with C++" | included above | `sudo apt install build-essential` |
 | Node.js | 22 or later | `winget install OpenJS.NodeJS.LTS` | [nodejs.org](https://nodejs.org) | [nodejs.org](https://nodejs.org) |
-| Bun, only for the old backend, until B1 | any | [bun.sh](https://bun.sh) | [bun.sh](https://bun.sh) | [bun.sh](https://bun.sh) |
 
 Commands below are for macOS, Linux, or Git Bash on Windows.
 
@@ -25,28 +24,41 @@ cd backend
 cp .env.example .env
 cargo run -p posctl -- migrate
 cargo run -p posctl -- outlet-init --name "Kopi & Hearth"
+cargo run -p posctl -- seed-demo
 cargo run -p server
 ```
 
-The first build takes several minutes. In a second terminal:
+The first build takes several minutes. `seed-demo` adds the 15 sample dishes. In a second terminal:
 
 ```bash
-curl http://localhost:3001/api/health/ready
+cd frontend
+npm install
+npm run dev
 ```
 
-You should see `"ready":true` with `sqlite` and `memory`.
+| Open | What it is |
+|---|---|
+| `http://localhost:5173/menu?table=4` | The diner's menu |
+| `http://localhost:5173/counter` | The order board. The key is `COUNTER_KEY` in `backend/.env` |
+| `http://localhost:5173/admin/settings` | Outlet settings |
 
-**During B0 there are two backends.** The screens still use the old one. To see the app itself:
+`curl http://localhost:3001/api/health/ready` should show `"ready":true` with `sqlite` and `memory`.
+
+SST is off until you enter an SST number in the settings. The AI Waiter uses its built-in rules until you set `GEMINI_API_KEY`.
+
+### 2.1 Bring the old menu and orders over
+
+Use an empty database: run `migrate` and `outlet-init`, but not `seed-demo`. Work from a **copy** of the old database.
 
 ```bash
-cd legacy-backend && npm install && cp .env.example .env && npm run db:setup && npm run api
+cargo run -p posctl -- import-legacy --from "sqlite:///full/path/dev.sqlite3" --dry-run
+cargo run -p posctl -- import-legacy --from "sqlite:///full/path/dev.sqlite3"
 ```
 
-```bash
-cd frontend && npm install && npm run dev
-```
+The first line checks everything and saves nothing. Compare its dish count, order count and total with the old system before running the second. An outlet that already has dishes is refused.
 
-Open `http://localhost:5173/menu?table=4` and `http://localhost:5173/counter`. The counter key is in `legacy-backend/.env`. From B1, start the frontend with `API_TARGET=http://localhost:3001 npm run dev` instead.
+- Old orders keep their totals. Their payment method is recorded as *unknown*, and sales reports will leave them out.
+- Halal status and allergens become *not recorded*. **Someone must fill them in before opening.** The old system guessed them.
 
 ## 3. Switch local work to MySQL 8
 
@@ -78,8 +90,13 @@ Then repeat `migrate` and `outlet-init` from section 2. The new database starts 
 | `SSE_MAX_SECONDS` | How long one live stream runs | `240` (default) | – | Tests only |
 | `HOST`, `PORT` | Address of the local server | `127.0.0.1`, `3001` | – | Local only |
 | `RUST_LOG` | Log detail | `debug` | – | Optional |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | AI Waiter | – | Google AI Studio | From B1 |
-| `STORAGE_*` | Dish photos | – | The storage provider | From B1 |
+| `COUNTER_KEY` | The shared key staff type. Without it nobody can open the staff screens. Goes away in B2 | 20 or more random characters | `openssl rand -hex 16` | All, until B2 |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | AI Waiter. Set both or neither | – | Google AI Studio, and its list of models | Optional |
+| `AI_DAILY_LIMIT` | AI answers a day for the outlet, then the built-in rules take over | `500` (default) | – | Optional |
+| `STORAGE_KIND` | Where dish photos go: `folder`, `s3` or `off` | `s3` | Default: `folder` locally, `off` on Vercel | Staging, production |
+| `STORAGE_FOLDER` | The folder | `./photos` | – | Local only |
+| `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | The S3-compatible store | `https://s3.ap-southeast-1.amazonaws.com` | The storage provider | With `s3` |
+| `STORAGE_PUBLIC_URL` | Where diners load photos from | `https://img.example.com` | The storage provider | With `s3` |
 | `COOKIE_SECRET`, `APP_ORIGIN` | Sign-in cookies | – | 32 random bytes; the site's address | From B2 |
 | `API_TARGET` | Where the frontend's dev server sends `/api` | `http://localhost:3001` | – | Local frontend |
 
@@ -87,7 +104,7 @@ Staging, production and each customer use separate values for all of them.
 
 ## 5. Staging
 
-> **Keep this away from a live site.** The old backend has moved to `legacy-backend/`, and `backend/` is now the new one, which has no menu or orders until B1. If a Vercel project already deploys `backend/` from `main`, don't merge this into `main` yet. Work on the `staging` branch.
+> **Keep this away from a live site.** `backend/` is now the Rust server, and the old one is gone. If a Vercel project already deploys `backend/` from `main`, don't merge this into `main` until staging has passed and the old data has been imported. Work on the `staging` branch.
 
 ### 5.1 Database: Prisma Postgres
 
@@ -103,7 +120,7 @@ Staging, production and each customer use separate values for all of them.
 
 1. In Vercel, add a project from this repository. Set **Root Directory** to `backend` and name it `kopi-api-staging`.
 2. Under its Git settings, set the **Production Branch** to `staging`. Preview deployments sit behind Vercel's login, which would block the frontend.
-3. Add these variables: `DATABASE_URL` (direct), `DB_MAX_CONNECTIONS=3`, `EVENT_BUS=redis`, `APP_ENV=staging`, `OUTLET_CODE=kopi-hearth`, `STAGING_PROBES=on`.
+3. Add these variables: `DATABASE_URL` (direct), `DB_MAX_CONNECTIONS=3`, `EVENT_BUS=redis`, `APP_ENV=staging`, `OUTLET_CODE=kopi-hearth`, `STAGING_PROBES=on`, `COUNTER_KEY`. Photos and the AI Waiter work once their variables are added too (section 4).
 
 ### 5.3 Redis
 
@@ -113,12 +130,16 @@ Staging, production and each customer use separate values for all of them.
 4. Under **Settings → Environment Variables**, check that `REDIS_URL` exists and starts with `rediss://`. The `KV_REST_API_*` values are not used.
 5. **Redeploy.** New variables reach only new deployments.
 
-### 5.4 Frontend project
+### 5.4 Photos and the frontend project
+
+**Photos**, optional. Create a bucket in any S3-compatible store and a key that may only write to that bucket. The browser uploads straight to it, so the bucket's CORS rules must allow `PUT` from your site's address with the header `Content-Type`. Diners need to be able to read the files at `STORAGE_PUBLIC_URL`. Without this, staff can still paste a photo's address.
+
+**Frontend.**
 
 1. Edit `frontend/vercel.json` on the `staging` branch: replace `YOUR-BACKEND.vercel.app` with the backend's address. Commit and push.
-2. Add a second Vercel project with **Root Directory** `frontend` and **Production Branch** `staging`. Leave `VITE_API_URL` unset, so the browser sees one address.
+2. Add a second Vercel project with **Root Directory** `frontend` and **Production Branch** `staging`.
 
-The menu will be empty until B1. That is expected.
+The browser must see one address for both, because the cookies only travel there. The menu starts empty: add dishes in the Menu Manager, or import the old ones (2.1).
 
 ### 5.5 Check it
 
@@ -213,10 +234,14 @@ The Redis test is skipped unless `TEST_REDIS_URL` is set. It disconnects every s
 ```bash
 cd frontend
 npm run typecheck
+npm test
 npm run build && npm run budget
 npx playwright install chromium
 npm run test:e2e
+npm run test:live
 ```
+
+`test:e2e` compares pictures and checks behaviour with a pretend server. `test:live` builds the real server, gives it a new SQLite file, and drives a counter and several phones against it.
 
 **Screenshots** must be compared on the system that made them, or text differs slightly. If they fail on your computer, use the same container as CI:
 
@@ -243,6 +268,11 @@ Written in B6. Until then: run `migrate` from **Actions → Staging database** b
 | `EVENT_BUS=memory can't be used on Vercel` | `EVENT_BUS` missing | Add `EVENT_BUS=redis`, redeploy |
 | `prepared statement ... already exists` | A pooled address in normal mode | Use the direct address, or `DB_POOLED=on` |
 | `unsupported startup parameter: extra_float_digits` | Your own PgBouncer refuses a setting the driver sends | Add `ignore_startup_parameters = extra_float_digits` to PgBouncer |
+| Staff can't sign in with the right key | `COUNTER_KEY` is not set on the server, or ten tries in five minutes | Set it and restart, or wait five minutes |
+| The menu works on this computer but a phone can't open it | Vite listens to this computer only | `npm run dev -- --host`, then open the address it prints |
+| "Photo storage is not set up" | `STORAGE_KIND` is off, which is the default on Vercel | Section 5.4 |
+| A photo upload fails at once with S3 | The bucket's CORS rules | Allow `PUT` and `Content-Type` from your site |
+| The AI Waiter says "Simple answers for now" | No key, a wrong `GEMINI_MODEL`, a slow model, or the daily limit | The server log has the reason |
 | Live stream answers 503 | Redis can't be reached | Check `REDIS_URL` and the Upstash status. Orders still save |
 | `/api/staging/...` answers 404 | `STAGING_PROBES` is off | Turn it on, except in production |
 | A linker error on Windows | C++ build tools missing | Install them (section 1), open a new terminal |

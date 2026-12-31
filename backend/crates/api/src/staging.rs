@@ -27,7 +27,7 @@ pub struct Ping {
      content_type = "text/event-stream", body = sse::StreamEvent),
     (status = 503, body = ErrorBody)))]
 pub async fn stream(State(state): State<AppState>) -> Result<Response, ApiError> {
-    let messages = state.bus.subscribe().await.map_err(|error| {
+    let messages = state.app.bus.subscribe().await.map_err(|error| {
         tracing::warn!(%error, "live stream refused");
         ApiError::LiveUpdatesDown
     })?;
@@ -39,6 +39,6 @@ pub async fn stream(State(state): State<AppState>) -> Result<Response, ApiError>
 #[utoipa::path(post, path = "/api/staging/ping", tag = "staging",
     responses((status = 202, body = Ping), (status = 503, body = ErrorBody)))]
 pub async fn ping(State(state): State<AppState>) -> Result<(StatusCode, Json<Ping>), ApiError> {
-    let event_id = probe::send(state.uow.as_ref(), state.bus.as_ref(), Utc::now()).await?;
+    let event_id = probe::send(state.app.uow.as_ref(), state.app.bus.as_ref(), Utc::now()).await?;
     Ok((StatusCode::ACCEPTED, Json(Ping { event_id, instance_id: state.instance_id })))
 }

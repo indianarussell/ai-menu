@@ -1,9 +1,14 @@
-use application::{Repositories, Transaction};
+mod menu;
+mod orders;
+mod support;
+
+use application::{Repositories, RetryKeyRepository, SuggestionRepository, Transaction};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    BusinessDate, DailyCounterRepository, EventEnvelope, OutboxRepository, Outlet, OutletCode,
-    OutletId, OutletRepository, RepoError,
+    BusinessDate, DailyCounterRepository, EventEnvelope, MenuRepository, OutboxRepository, Outlet,
+    OutletCode, OutletId, OutletRepository, PaymentRepository, RepoError, RoundRepository,
+    SettingsRepository,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
@@ -28,6 +33,24 @@ impl<C: ConnectionTrait + Send + Sync> Repositories for SeaRepositories<C> {
         self
     }
     fn outbox(&self) -> &dyn OutboxRepository {
+        self
+    }
+    fn settings(&self) -> &dyn SettingsRepository {
+        self
+    }
+    fn menu(&self) -> &dyn MenuRepository {
+        self
+    }
+    fn rounds(&self) -> &dyn RoundRepository {
+        self
+    }
+    fn payments(&self) -> &dyn PaymentRepository {
+        self
+    }
+    fn retry_keys(&self) -> &dyn RetryKeyRepository {
+        self
+    }
+    fn suggestions(&self) -> &dyn SuggestionRepository {
         self
     }
 }

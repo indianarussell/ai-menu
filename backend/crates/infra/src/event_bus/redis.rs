@@ -4,49 +4,24 @@ use application::{BusError, BusMessage, EventBus};
 use async_trait::async_trait;
 use domain::EventEnvelope;
 use futures::{StreamExt, stream::BoxStream};
-use redis::{
-    AsyncCommands, Client, RedisError,
-    aio::{ConnectionManager, ConnectionManagerConfig, PubSubStream},
-};
-use tokio::{
-    sync::{Mutex, OnceCell, broadcast},
-    time::timeout,
-};
+use redis::{AsyncCommands, Client, RedisError, aio::PubSubStream};
+use tokio::sync::{Mutex, broadcast};
 use tokio_stream::wrappers::BroadcastStream;
 
 use super::wire::WireEvent;
-
-const PATIENCE: Duration = Duration::from_secs(2);
+use crate::redis_link::{RedisLink, within};
 
 /// Redis pub/sub. An instance holds one subscription, shared by all its
 /// streams, and only while at least one stream is open.
 pub struct RedisBus {
-    client: Client,
+    link: RedisLink,
     topic: String,
-    publisher: OnceCell<ConnectionManager>,
     listeners: Arc<Mutex<Option<broadcast::Sender<BusMessage>>>>,
 }
 
 impl RedisBus {
-    /// Doesn't connect yet, so a Redis outage can't stop the server starting.
-    pub fn new(url: &str, prefix: &str) -> Result<Self, RedisError> {
-        Ok(Self {
-            client: Client::open(url)?,
-            topic: format!("{prefix}events"),
-            publisher: OnceCell::new(),
-            listeners: Arc::default(),
-        })
-    }
-
-    async fn publisher(&self) -> Result<ConnectionManager, BusError> {
-        let connect = || async {
-            let config = ConnectionManagerConfig::new()
-                .set_connection_timeout(Some(PATIENCE))
-                .set_response_timeout(Some(PATIENCE))
-                .set_number_of_retries(1);
-            ConnectionManager::new_with_config(self.client.clone(), config).await
-        };
-        within(self.publisher.get_or_try_init(connect)).await.cloned()
+    pub fn new(link: RedisLink, prefix: &str) -> Self {
+        Self { link, topic: format!("{prefix}events"), listeners: Arc::default() }
     }
 }
 
@@ -55,7 +30,7 @@ impl EventBus for RedisBus {
     async fn publish(&self, event: &EventEnvelope) -> Result<(), BusError> {
         let body =
             serde_json::to_string(&WireEvent::from(event)).map_err(|e| BusError(e.to_string()))?;
-        let mut connection = self.publisher().await?;
+        let mut connection = self.link.connection().await?;
         within(connection.publish::<_, _, i64>(&self.topic, body)).await?;
         Ok(())
     }
@@ -65,7 +40,7 @@ impl EventBus for RedisBus {
         let receiver = match listeners.as_ref() {
             Some(sender) => sender.subscribe(),
             None => {
-                let messages = within(listen(&self.client, &self.topic)).await?;
+                let messages = within(listen(&self.link.client, &self.topic)).await?;
                 let (sender, receiver) = broadcast::channel(256);
                 *listeners = Some(sender.clone());
                 tokio::spawn(relay(messages, sender, Arc::clone(&self.listeners)));
@@ -76,17 +51,9 @@ impl EventBus for RedisBus {
     }
 
     async fn ping(&self) -> Result<(), BusError> {
-        let mut connection = self.publisher().await?;
+        let mut connection = self.link.connection().await?;
         within(connection.ping::<String>()).await?;
         Ok(())
-    }
-}
-
-async fn within<T>(work: impl Future<Output = Result<T, RedisError>>) -> Result<T, BusError> {
-    match timeout(PATIENCE, work).await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(error)) => Err(BusError(error.to_string())),
-        Err(_) => Err(BusError("Redis did not answer in time".into())),
     }
 }
 

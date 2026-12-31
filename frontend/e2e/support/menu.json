@@ -1,0 +1,631 @@
+{
+    "menuVersion": 2,
+    "categories": [
+        {
+            "id": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Mains"
+        },
+        {
+            "id": "01a2c97d-168f-76c8-9291-b46601cc0771",
+            "name": "Sides"
+        },
+        {
+            "id": "01a2c97d-1690-75bd-b856-a945f696d752",
+            "name": "Drinks"
+        },
+        {
+            "id": "01a2c97d-1690-75bd-b856-a94650392f9a",
+            "name": "Desserts"
+        }
+    ],
+    "dishes": [
+        {
+            "id": "01a2c97d-1690-75bd-b856-a947d6f18783",
+            "categoryId": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Nasi Lemak Ayam Berempah",
+            "description": "Fragrant coconut pandan rice, crispy spiced chicken leg with aromatic crumbs, house-cooked sambal, ikan bilis, peanuts, cucumber, and a jammy soft-boiled egg.",
+            "priceSen": 1890,
+            "prepMinutes": 12,
+            "tags": [
+                "Spicy"
+            ],
+            "aliases": [
+                "nasi lemak",
+                "chicken rice",
+                "ayam berempah",
+                "spicy chicken"
+            ],
+            "noteChips": [
+                "Less spicy",
+                "Extra sambal",
+                "Sambal on side"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "evening"
+            ],
+            "photoUrl": "/images/nasi-lemak-640.webp",
+            "icon": "fries",
+            "tint": [
+                "#F6E1C8",
+                "#E9B996"
+            ],
+            "isBestSeller": true,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1691-769b-bd3d-9e3a446a9e74",
+            "categoryId": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Heritage Sarawak Laksa",
+            "description": "Rich prawn-and-lemongrass coconut broth over silky rice vermicelli, topped with tiger prawns, shredded chicken, omelette ribbons, lime, and sambal belacan.",
+            "priceSen": 1650,
+            "prepMinutes": 10,
+            "tags": [
+                "Chef's Special",
+                "Spicy"
+            ],
+            "aliases": [
+                "laksa",
+                "sarawak laksa",
+                "soup noodles",
+                "noodles",
+                "broth"
+            ],
+            "noteChips": [
+                "No belacan",
+                "Less spicy",
+                "Extra lime"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": "/images/sarawak-laksa-640.webp",
+            "icon": "fries",
+            "tint": [
+                "#F8DEC2",
+                "#E5A76E"
+            ],
+            "isBestSeller": true,
+            "isTodaySpecial": true,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1691-769b-bd3d-9e3bb625bec3",
+            "categoryId": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Smoked Duck Aglio Olio",
+            "description": "Al dente spaghetti tossed in garlic confit oil with crispy smoked duck breast, bird’s eye chilli flakes, sautéed wild mushrooms, and fresh parsley.",
+            "priceSen": 2490,
+            "prepMinutes": 14,
+            "tags": [
+                "Chef's Special",
+                "Spicy"
+            ],
+            "aliases": [
+                "pasta",
+                "spaghetti",
+                "smoked duck",
+                "aglio olio",
+                "duck"
+            ],
+            "noteChips": [
+                "Less spicy",
+                "No chilli flakes",
+                "Extra garlic"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "evening"
+            ],
+            "photoUrl": "/images/smoked-duck-pasta-640.webp",
+            "icon": "fries",
+            "tint": [
+                "#F3E2CF",
+                "#DFB997"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1691-769b-bd3d-9e3c8e6fbef1",
+            "categoryId": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Salted Egg Buttermilk Chicken",
+            "description": "Crisp golden chicken tossed in velvety curry-leaf buttermilk and salted egg yolk glaze over warm jasmine rice, finished with a crispy-edged fried egg.",
+            "priceSen": 1990,
+            "prepMinutes": 12,
+            "tags": [],
+            "aliases": [
+                "buttermilk",
+                "buttermilk chicken",
+                "salted egg",
+                "rice bowl"
+            ],
+            "noteChips": [
+                "No chilli",
+                "Extra sauce",
+                "Well-done egg"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": "/images/buttermilk-chicken-640.webp",
+            "icon": "fries",
+            "tint": [
+                "#FAE8C3",
+                "#ECC478"
+            ],
+            "isBestSeller": true,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1692-7054-ab16-57c86369a8d5",
+            "categoryId": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Wild Mushroom Truffle Risotto",
+            "description": "Slow-simmered Arborio rice with roasted shiitake and oyster mushrooms, aged parmesan, fragrant herb oil, and toasted crushed hazelnuts.",
+            "priceSen": 2350,
+            "prepMinutes": 16,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "risotto",
+                "mushroom",
+                "truffle",
+                "vegetarian main"
+            ],
+            "noteChips": [
+                "Extra parmesan",
+                "No nuts",
+                "Light truffle"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": "/images/mushroom-risotto-640.webp",
+            "icon": "fries",
+            "tint": [
+                "#ECE4D6",
+                "#D4C3A8"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": true,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1692-7054-ab16-57c904771042",
+            "categoryId": "01a2c97d-168f-76c8-9291-b465170248f9",
+            "name": "Roasted Chicken & Pesto Melt",
+            "description": "Crisp artisan sourdough filled with herb-roasted chicken, basil pesto, caramelised onions, melted mozzarella, and a refreshing apple-cabbage slaw.",
+            "priceSen": 2090,
+            "prepMinutes": 10,
+            "tags": [
+                "Chef's Special"
+            ],
+            "aliases": [
+                "sandwich",
+                "sourdough",
+                "melt",
+                "pesto",
+                "chicken melt"
+            ],
+            "noteChips": [
+                "No onion",
+                "Extra toasted",
+                "Cut in half"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "hot"
+            ],
+            "photoUrl": "/images/sourdough-melt-640.webp",
+            "icon": "fries",
+            "tint": [
+                "#EFE6D2",
+                "#C8CFAF"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1692-7054-ab16-57caea8bf183",
+            "categoryId": "01a2c97d-168f-76c8-9291-b46601cc0771",
+            "name": "Truffle Parmesan Fries",
+            "description": "Twice-cooked skin-on potato fries tossed in white truffle oil, shaved parmesan, and cracked black pepper. Served with roasted garlic aioli.",
+            "priceSen": 1290,
+            "prepMinutes": 8,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "fries",
+                "truffle fries",
+                "side",
+                "potato"
+            ],
+            "noteChips": [
+                "Sauce on side",
+                "Light salt",
+                "Extra crispy"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "fries",
+            "tint": [
+                "#F7E8C9",
+                "#E3C184"
+            ],
+            "isBestSeller": true,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1693-77aa-815e-6d8cc6ad7766",
+            "categoryId": "01a2c97d-168f-76c8-9291-b46601cc0771",
+            "name": "Crispy Sambal Cauliflower",
+            "description": "Light tempura cauliflower florets glazed in sweet-spicy sambal caramel, toasted sesame seeds, and charred spring onions.",
+            "priceSen": 1350,
+            "prepMinutes": 9,
+            "tags": [
+                "Vegetarian",
+                "Spicy"
+            ],
+            "aliases": [
+                "cauliflower",
+                "sambal bites",
+                "veggie side",
+                "bites"
+            ],
+            "noteChips": [
+                "Less spicy",
+                "Glaze on side",
+                "No sesame"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "hot",
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "spicy",
+            "tint": [
+                "#F7DCCB",
+                "#E29F7E"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1693-77aa-815e-6d8d838a33af",
+            "categoryId": "01a2c97d-168f-76c8-9291-b46601cc0771",
+            "name": "Spiced Pumpkin & Coconut Soup",
+            "description": "Velvety roasted butternut pumpkin soup swirled with Sarawak coconut cream, toasted pepitas, and warm garlic sourdough soldiers.",
+            "priceSen": 1400,
+            "prepMinutes": 7,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "soup",
+                "pumpkin soup",
+                "warm soup",
+                "coconut soup"
+            ],
+            "noteChips": [
+                "Extra bread",
+                "No cream swirl",
+                "Served piping hot"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "soup",
+            "tint": [
+                "#FAE0C0",
+                "#E6A665"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": true,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1693-77aa-815e-6d8ee9f48a1f",
+            "categoryId": "01a2c97d-1690-75bd-b856-a945f696d752",
+            "name": "Iced Teh Tarik Gula Apong",
+            "description": "Hand-pulled Sarawak black tea layered over silky condensed milk, smoky nipah palm sugar, and chilled soft grass jelly.",
+            "priceSen": 890,
+            "prepMinutes": 4,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "iced tea",
+                "teh tarik",
+                "tea",
+                "gula apong",
+                "cincau",
+                "milk tea"
+            ],
+            "noteChips": [
+                "Less sweet",
+                "Less ice",
+                "No grass jelly"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "hot"
+            ],
+            "photoUrl": null,
+            "icon": "iced-tea",
+            "tint": [
+                "#F2E0CC",
+                "#CFA478"
+            ],
+            "isBestSeller": true,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1693-77aa-815e-6d8fd760a501",
+            "categoryId": "01a2c97d-1690-75bd-b856-a945f696d752",
+            "name": "Iced Yuzu Espresso Tonic",
+            "description": "Double-shot house espresso layered over sparkling botanical tonic, bright Japanese yuzu citrus, and a sprig of fresh rosemary.",
+            "priceSen": 1190,
+            "prepMinutes": 4,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "yuzu",
+                "espresso tonic",
+                "iced coffee",
+                "coffee",
+                "cold drink",
+                "tonic"
+            ],
+            "noteChips": [
+                "Less ice",
+                "No sugar syrup",
+                "Single shot"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "hot"
+            ],
+            "photoUrl": null,
+            "icon": "espresso",
+            "tint": [
+                "#FBF0D1",
+                "#E6C574"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": true,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1694-7758-a41f-6f16fd1e29ca",
+            "categoryId": "01a2c97d-1690-75bd-b856-a945f696d752",
+            "name": "Hot Ginger Lemongrass Tea",
+            "description": "Soothing freshly bruised lemongrass, young Bentong ginger slices, and raw wildflower honey steeped piping hot in a glass teapot.",
+            "priceSen": 790,
+            "prepMinutes": 4,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "hot tea",
+                "ginger tea",
+                "lemongrass",
+                "warm tea",
+                "herbal tea"
+            ],
+            "noteChips": [
+                "Less honey",
+                "No honey",
+                "Extra ginger"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "hot-tea",
+            "tint": [
+                "#F5EDCF",
+                "#D9CC8E"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1694-7758-a41f-6f1766c3680c",
+            "categoryId": "01a2c97d-1690-75bd-b856-a945f696d752",
+            "name": "Gula Melaka Pandan Latte",
+            "description": "Velvety house espresso paired with creamy oat milk, natural pandan reduction, palm sugar caramel, and toasted coconut flakes.",
+            "priceSen": 1250,
+            "prepMinutes": 5,
+            "tags": [
+                "Chef's Special",
+                "Vegetarian"
+            ],
+            "aliases": [
+                "latte",
+                "pandan latte",
+                "gula melaka",
+                "oat latte",
+                "coffee"
+            ],
+            "noteChips": [
+                "Served hot",
+                "Iced",
+                "Less sweet"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "hot",
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "coffee",
+            "tint": [
+                "#E3ECD8",
+                "#AFC29B"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1694-7758-a41f-6f1840e01eaa",
+            "categoryId": "01a2c97d-1690-75bd-b856-a94650392f9a",
+            "name": "Basque Burnt Cheesecake",
+            "description": "Deeply caramelised crust giving way to a custardy Madagascar vanilla centre, served chilled with tart mixed berry compote.",
+            "priceSen": 1590,
+            "prepMinutes": 3,
+            "tags": [
+                "Vegetarian"
+            ],
+            "aliases": [
+                "cheesecake",
+                "burnt cheesecake",
+                "dessert",
+                "cake"
+            ],
+            "noteChips": [
+                "No berry compote",
+                "Extra fork",
+                "Serve with main"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "hot",
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "cake",
+            "tint": [
+                "#F5E0C9",
+                "#D9A77A"
+            ],
+            "isBestSeller": true,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        },
+        {
+            "id": "01a2c97d-1695-77b6-b4d4-c99439de9332",
+            "categoryId": "01a2c97d-1690-75bd-b856-a94650392f9a",
+            "name": "Warm Pandan Kaya Croissant",
+            "description": "Flaky French-butter croissant baked crisp, split warm with house-made pandan coconut kaya jam and cold salted butter slabs.",
+            "priceSen": 1150,
+            "prepMinutes": 5,
+            "tags": [
+                "Chef's Special",
+                "Vegetarian"
+            ],
+            "aliases": [
+                "croissant",
+                "kaya",
+                "pandan croissant",
+                "pastry",
+                "dessert"
+            ],
+            "noteChips": [
+                "Cut in half",
+                "Less kaya",
+                "Extra butter"
+            ],
+            "remarks": "",
+            "allergens": null,
+            "halalStatus": "unspecified",
+            "taxClass": "fnb",
+            "weatherMoods": [
+                "rainy",
+                "evening"
+            ],
+            "photoUrl": null,
+            "icon": "pastry",
+            "tint": [
+                "#EFE6CC",
+                "#CDBD88"
+            ],
+            "isBestSeller": false,
+            "isTodaySpecial": false,
+            "isAvailable": true,
+            "version": 1
+        }
+    ]
+}

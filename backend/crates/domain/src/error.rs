@@ -7,10 +7,27 @@ pub enum DomainError {
     Required { field: &'static str },
     #[error("{field} is longer than {max} characters")]
     TooLong { field: &'static str, max: usize },
+    #[error("{field} has more than {max} entries")]
+    TooMany { field: &'static str, max: usize },
+    #[error("an order that is {from} can't become {to}")]
+    Transition { from: &'static str, to: &'static str },
     #[error("{field} is not valid")]
     Invalid { field: &'static str },
     #[error("amount is too large")]
     AmountOverflow,
+}
+
+impl DomainError {
+    /// The value that broke the rule, when there is one to point at.
+    pub const fn field(&self) -> Option<&'static str> {
+        match self {
+            Self::Required { field }
+            | Self::TooLong { field, .. }
+            | Self::TooMany { field, .. }
+            | Self::Invalid { field } => Some(field),
+            Self::Transition { .. } | Self::AmountOverflow => None,
+        }
+    }
 }
 
 /// What a repository can report, whatever database is underneath.

@@ -4,6 +4,8 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: './e2e',
+  // These need the real server. Run them with npm run test:live.
+  testIgnore: 'live/**',
   snapshotPathTemplate: '{testDir}/baseline/{projectName}/{arg}{ext}',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

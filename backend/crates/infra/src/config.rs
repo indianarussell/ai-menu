@@ -4,7 +4,7 @@ use chrono_tz::Tz;
 use domain::OutletCode;
 use thiserror::Error;
 
-use crate::dialect::Dialect;
+use crate::{dialect::Dialect, storage::S3Settings};
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConfigError {
@@ -37,6 +37,21 @@ impl BusKind {
     }
 }
 
+#[derive(Clone)]
+pub struct GeminiSettings {
+    pub model: String,
+    pub key: String,
+}
+
+/// Where dish photos go.
+#[derive(Clone)]
+pub enum StorageSettings {
+    /// Uploads are switched off; pasted links still work.
+    Off,
+    Folder(String),
+    S3(S3Settings),
+}
+
 /// No `Debug` derive: connection strings hold passwords.
 #[derive(Clone)]
 pub struct Config {
@@ -54,6 +69,12 @@ pub struct Config {
     /// How long one live stream runs before it closes itself. Must stay under
     /// the platform's limit, which is 300 seconds on Vercel.
     pub sse_max_seconds: u64,
+    pub gemini: Option<GeminiSettings>,
+    /// AI answers per trading day for the whole outlet.
+    pub ai_daily_limit: u64,
+    pub storage: StorageSettings,
+    /// The shared counter password. Staff accounts replace it in B2.
+    pub counter_key: Option<String>,
     pub on_vercel: bool,
 }
 
@@ -106,7 +127,17 @@ impl Config {
             return Err(ConfigError::Missing("REDIS_URL"));
         }
 
+        let gemini = match (get("GEMINI_API_KEY"), get("GEMINI_MODEL")) {
+            (None, _) => None,
+            (Some(_), None) => return Err(ConfigError::Missing("GEMINI_MODEL")),
+            (Some(key), Some(model)) => Some(GeminiSettings { model, key }),
+        };
+
         Ok(Self {
+            storage: storage(&get, on_vercel)?,
+            gemini,
+            ai_daily_limit: parse("AI_DAILY_LIMIT", get("AI_DAILY_LIMIT"), 500)?,
+            counter_key: get("COUNTER_KEY"),
             database_url,
             dialect,
             db_max_connections: parse("DB_MAX_CONNECTIONS", get("DB_MAX_CONNECTIONS"), 3)?,
@@ -132,6 +163,33 @@ impl Config {
     /// Every Redis key and channel starts with this.
     pub fn redis_prefix(&self) -> String {
         format!("{}:{}:", self.app_env, self.outlet_code.as_str())
+    }
+}
+
+fn storage(
+    get: &impl Fn(&str) -> Option<String>,
+    on_vercel: bool,
+) -> Result<StorageSettings, ConfigError> {
+    let need = |name: &'static str| get(name).ok_or(ConfigError::Missing(name));
+    match get("STORAGE_KIND").as_deref() {
+        // Vercel's disk is temporary, so there is no useful default there.
+        None if on_vercel => Ok(StorageSettings::Off),
+        None | Some("folder") if !on_vercel => {
+            Ok(StorageSettings::Folder(get("STORAGE_FOLDER").unwrap_or_else(|| "photos".into())))
+        }
+        Some("off") => Ok(StorageSettings::Off),
+        Some("s3") => Ok(StorageSettings::S3(S3Settings {
+            endpoint: need("STORAGE_ENDPOINT")?.trim_end_matches('/').to_owned(),
+            region: need("STORAGE_REGION")?,
+            bucket: need("STORAGE_BUCKET")?,
+            access_key: need("STORAGE_ACCESS_KEY_ID")?,
+            secret_key: need("STORAGE_SECRET_ACCESS_KEY")?,
+            public_url: need("STORAGE_PUBLIC_URL")?.trim_end_matches('/').to_owned(),
+        })),
+        _ => Err(ConfigError::Invalid {
+            name: "STORAGE_KIND",
+            reason: "expected s3 or off, or folder when not on Vercel".into(),
+        }),
     }
 }
 
@@ -185,6 +243,27 @@ mod tests {
         assert_eq!(no_redis.unwrap_err(), ConfigError::Missing("REDIS_URL"));
         let other_db = load(&[("DATABASE_URL", "sqlserver://u:p@h/d")]);
         assert!(other_db.unwrap_err().to_string().starts_with("DATABASE_URL"));
+    }
+
+    #[test]
+    fn photos_need_real_storage_on_vercel() {
+        let cloud = [
+            ("VERCEL", "1"),
+            ("DATABASE_URL", "postgres://h/d"),
+            ("EVENT_BUS", "redis"),
+            ("REDIS_URL", "redis://h"),
+        ];
+        assert!(matches!(load(&cloud).unwrap().storage, StorageSettings::Off));
+        let folder = [&cloud[..], &[("STORAGE_KIND", "folder")]].concat();
+        assert!(load(&folder).unwrap_err().to_string().starts_with("STORAGE_KIND"));
+        let partial = [&cloud[..], &[("STORAGE_KIND", "s3")]].concat();
+        assert_eq!(load(&partial).unwrap_err(), ConfigError::Missing("STORAGE_ENDPOINT"));
+    }
+
+    #[test]
+    fn a_gemini_key_needs_a_model_name() {
+        let vars = [("DATABASE_URL", "sqlite://a.db"), ("GEMINI_API_KEY", "k")];
+        assert_eq!(load(&vars).unwrap_err(), ConfigError::Missing("GEMINI_MODEL"));
     }
 
     #[test]

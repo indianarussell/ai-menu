@@ -2,25 +2,25 @@
 
 For the restaurant owner and for testers. It says what the system must do. How it is built is in [02-SDD.md](02-SDD.md).
 
-Status: draft for approval, 30 December 2026.
+Status: approved for building. B0 and B1 are built (31 December 2026).
 
 **How to read a requirement.** Each has an ID, the release and build step it lands in, the rule, and one or more checks written as *Given / When / Then*. R1 is the first product; R2 and R3 follow. "B", "C", "D" and "P" are build steps.
 
 ## 1. Decisions to confirm
 
-The original brief had rules that clashed, or left a gap. These are the answers this document uses. Rows marked **Owner** depend on how the restaurant works, so please check those first.
+The original brief had rules that clashed, or left a gap. These are the answers this document uses. The owner confirmed rows 2, 3 and 9 on 30 December 2026.
 
 | # | Question | Decision |
 |---|---|---|
 | 1 | Two merged tables share one bill, but the brief let a bill hold only one table. The second table would look free and open a new bill when scanned. | A bill can cover several tables. Each table can still have only one open bill. |
-| 2 **Owner** | A round became "Completed" as soon as the bill was paid. A takeaway paid upfront would complete before it was cooked. | A round completes when it is both served and paid. |
-| 3 **Owner** | "Accept & Prepare" lets a waiter do something the permission table forbids, and leaves the kitchen's own start button with nothing to do. | A setting, `Kitchen uses a screen`. Off: accepting also starts cooking. On: accepting only confirms, and the kitchen starts it. |
+| 2 | A round became "Completed" as soon as the bill was paid. A takeaway paid upfront would complete before it was cooked. | A round completes when it is both served and paid. |
+| 3 | "Accept & Prepare" lets a waiter do something the permission table forbids, and leaves the kitchen's own start button with nothing to do. | A setting, `Kitchen uses a screen`. Off: accepting also starts cooking. On: accepting only confirms, and the kitchen starts it. |
 | 4 | Many orders at once would fight over the next order number, and some would fail. | The number is taken in one database step. Forty orders at once were tested on all three databases with none lost. |
 | 5 | Some build steps needed parts from later steps. | See 1.1. |
 | 6 | Screenshots of today's app show 6% SST, but SST must be hidden until a registration number is entered. | Compare screenshots with a test registration number entered. Test the "no SST" screens separately. |
 | 7 | Diners' order codes travel in the web address, so they can end up in server logs. | Added as problem 19. |
 | 8 | "Less spicy" and "Less Spicy" both appear as chips on some dishes, and tapping one selects both. | Added as problem 20. |
-| 9 **Owner** | The "Halal/No Pork" button can't keep its name once it is based on recorded facts. | The button becomes "Muslim-friendly" and shows dishes marked *certified* or *Muslim-friendly*. Only *certified* dishes carry a "Halal certified" badge. Malaysian law limits how the word "halal" may be used, so confirm the wording before launch. |
+| 9 | The "Halal/No Pork" button used to match every dish that didn't mention pork. | The button keeps its name. It shows only dishes staff recorded as *certified* or *Muslim-friendly*, and the screen says that other dishes should be asked about. Only *certified* dishes carry a "Halal certified" tag. Malaysian law limits how the word "halal" may be used, so confirm the wording before launch. |
 | 10 | Rounding when a bill is paid partly in cash. | Only the cash payment that finishes the bill is rounded. Earlier cash payments must be a multiple of 5 sen. |
 | 11 | Service charge when menu prices include tax. | It is worked out on the price without tax. |
 
@@ -29,6 +29,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | Step | Gap | Answer |
 |---|---|---|
 | B1 | Old orders import with a payment method, but payments arrive in B5 | The payments table is created in B1 and only the import writes to it. Sales reports leave those rows out. |
+| B1 | Staff accounts arrive in B2 | One shared counter key opens the staff screens until then. It is typed once and kept in a private cookie. |
 | B1 | The AI limit is per guest session, but sessions arrive in B3 | B1 gives each phone a random cookie and limits by that. B3 swaps it for the session. |
 | B3, B4 | A table can't close until billing exists in B5 | Staff get a temporary "Close table" button. B5 removes it. |
 | P1 | The "printing is offline" warning depends on an open shift, and shifts arrive in B5 | Until B5 the warning shows whenever the print agent has been silent for 90 s. |
@@ -173,8 +174,8 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 
 **FR-MENU-04 · R1, B4 · Combos.** A combo has one price and a fixed set of slots. Each part goes to its own kitchen station.
 
-**FR-MENU-05 · R1, B1 · Halal status and allergens.** Halal status is *certified*, *Muslim-friendly*, *non-halal* or *not recorded*, set by staff. New and imported dishes are *not recorded*. Allergens are chosen from a list; empty means not recorded.
-- Given a dish that is *not recorded*, then it never appears under the "Muslim-friendly" filter, whatever its description says.
+**FR-MENU-05 · R1, B1 · Halal status and allergens.** Halal status is *certified*, *Muslim-friendly*, *non-halal* or *not recorded*, set by staff. New and imported dishes are *not recorded*. Allergens are typed as a list. "We have checked this dish" separates *none* from *not recorded*.
+- Given a dish that is *not recorded*, then it never appears under the "Halal/No Pork" filter, whatever its description says.
 - Given a dish with no allergens recorded, then the diner sees "Allergens not recorded. Please ask our staff".
 
 **FR-MENU-06 · R1, B1 · Sold out.** Kitchen or counter can switch it. It reaches open menus within 2 s and changes nothing else about the dish.
@@ -187,7 +188,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 
 **FR-MENU-08 · R1, B1 and B4 · Three languages.** English, Bahasa Melayu and Simplified Chinese. Interface text comes in B1 and dish text in B4. Missing text shows in English. A native speaker checks the wording before launch.
 
-**FR-MENU-09 · R1, B1 · Archive and photos.** Deleting a dish hides it; past orders keep its name and price. Photos are resized to under 80 kB for the card and kept outside the database.
+**FR-MENU-09 · R1, B1 · Archive and photos.** Deleting a dish hides it; past orders keep its name and price. Photos are resized in the browser to 320 and 640 pixels wide and kept outside the database. The sample photos are all under 80 kB.
 - Given a dish with past orders, when it is deleted, then those orders and their totals are unchanged and can still be edited.
 
 **FR-MENU-10 · R2, C1 · Timed menus and prices.** Menus and prices by day and time. The price when the diner sends the order applies, and they confirm if it changed while in the basket.
@@ -224,6 +225,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 - Given a Completed round, when anyone tries to edit or cancel it, then the server refuses.
 
 **FR-ORD-06 · R1, B1 · Cancel and void.** Diners can't cancel. Staff cancel a `New` round with a reason. From `Confirmed`, a void needs a reason and manager approval (approval arrives in B2; until then only a reason).
+- Given no reason, then the cancel button stays off and the server refuses.
 
 **FR-ORD-07 · R1, B1 · Two people editing.** The second save is refused with "Someone else changed this order", and shows the latest version. Neither change is lost silently.
 
@@ -232,7 +234,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 **FR-ORD-09 · R1, B1 · Quick notes.** Chips are free preferences only. The same chip never appears twice, whatever its capitals.
 - Given a dish with its own "Less spicy" chip, then the general "Less Spicy" chip is not added.
 
-**FR-ORD-10 · R1, B1 · The diner sees every round.** The tracker shows all rounds in the session and survives a refresh. B1 remembers rounds on the phone; B3 loads them from the session.
+**FR-ORD-10 · R1, B1 · The diner sees every round.** The tracker shows all rounds in the session and survives a refresh. B1 finds them by a private cookie on the phone; B3 loads them from the session.
 
 **FR-ORD-11 · R1, B4 · Order again.** Copies a past round into the basket after checking price, stock and required choices, and says what changed. It never orders by itself.
 
@@ -338,7 +340,7 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 ### 4.8 AI Waiter: FR-AI
 
-**FR-AI-01 · R1, B1 · The server writes the instructions.** The phone sends only a message and the basket. Limits apply per phone, plus a daily cap for the outlet.
+**FR-AI-01 · R1, B1 · The server writes the instructions.** The phone sends only a message, the basket, and the weather if the diner picked one. Limits apply per phone, plus a daily cap for the outlet.
 - Given a request with its own instructions for the AI, then they are ignored or refused.
 
 **FR-AI-02 · R1, B1 · Nothing from the AI is trusted.** Every suggested change is checked: the dish exists, is in stock, quantity is 1 to 20, required choices are present. Prices come from the menu.
@@ -359,7 +361,7 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 ### 4.9 Reports and audit: FR-RPT
 
-**FR-RPT-01 · R1, B1 (from payments: B5) · Sales figures.** Worked out by the server, not from the orders on screen. Net sales and tax are separate. From B5 they count payments. In B1, before payments exist, the card is titled "Order value today", because unpaid orders are not sales.
+**FR-RPT-01 · R1, B1 (from payments: B5) · Sales figures.** Worked out by the server, not from the orders on screen. Net sales and tax are separate. From B5 they count payments. In B1, before payments exist, the card is titled "Order Value Today (RM)", before tax, because unpaid orders are not sales.
 
 **FR-RPT-02 · R1, B2 · Audit log.** Every create, edit, void, discount, refund, price change, setting change, drawer opening and PIN failure, with who, when, before and after. Nobody can edit or delete entries.
 
@@ -375,7 +377,7 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 ### 4.10 Printing, settings and connections: FR-INT
 
-**FR-INT-01 · R1, B1 · Outlet settings.** Name, logo, address, location, receipt text, opening hours, day-end hour, service charge, SST number. Used everywhere the name "Kopi & Hearth" is typed in today.
+**FR-INT-01 · R1, B1 (logo: P2) · Outlet settings.** Name, logo, address, location, receipt text, opening hours, service charge, SST number. The day-end hour is set once by `posctl outlet-init`. Used everywhere the name "Kopi & Hearth" is typed in today.
 
 **FR-INT-02 · R1, B1 · Weather.** Fetched by the server for the outlet's location, shared for 15 minutes. The diner's phone is never asked for its location.
 
@@ -423,7 +425,7 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 | NFR-06 | 60 tables, 200 phones and 5 rounds a second for 10 minutes, with none lost or doubled. | Load test against `crates/server` on a test machine. Never against Vercel, whose rules forbid it without permission. |
 | NFR-07 | Guest JavaScript is under 128 kB gzip and contains no staff code. | `npm run budget` on every pull request |
 | NFR-08 | The same build runs on PostgreSQL, MySQL 8 and SQLite. | Contract tests on all three on every pull request |
-| NFR-09 | English screens match today's design except for listed changes. | Playwright comparison with 78 baseline screenshots |
+| NFR-09 | English screens match today's design except for listed changes. | Playwright comparison with the baseline screenshots. B1's differences are listed in 7 |
 | NFR-10 | No card numbers, PINs, session codes or connection strings in logs. | Automated log scan during the end-to-end tests |
 | NFR-11 | A backup restores to a working system. | Drill in B6, timed and written down |
 
@@ -434,22 +436,38 @@ Problems 1 to 18 are from the brief. 19 and 20 were found while reading the code
 | # | Problem | Requirement | Step | Test that proves it is gone |
 |---|---|---|---|---|
 | 1 | The phone chooses the table | FR-TBL-03, 05 | B3 | `api: order_ignores_table_sent_by_client` |
-| 2 | Anyone can use the restaurant's AI key | FR-AI-01 | B1 | `api: ai_rejects_raw_prompt`, `ai_daily_cap` |
-| 3 | One dish can't have two different notes | FR-ORD-01 | B1 | `vitest: basket_keeps_lines_with_different_notes` |
+| 2 | Anyone can use the restaurant's AI key | FR-AI-01 | B1 | `api: the_model_only_proposes_and_the_server_prices`, `one_phone_can_not_flood_the_ai` |
+| 3 | One dish can't have two different notes | FR-ORD-01 | B1 | `vitest: basket keeps lines with different notes` |
 | 4 | "Complete / Paid" is one button | FR-ORD-05, FR-BILL-08 | B5 | `domain: round_completes_only_when_served_and_paid` |
 | 5 | Sales count unpaid orders and tax | FR-RPT-01 | B1, B5 | `api: sales_exclude_unpaid_and_tax` |
-| 6 | Halal is guessed from words | FR-MENU-05, FR-AI-04 | B1 | `domain: unrecorded_halal_never_matches`, `ai: never_claims_halal` |
+| 6 | Halal is guessed from words | FR-MENU-05, FR-AI-04 | B1 | `vitest: only recorded dishes match the halal filter`, `domain: never_claims_halal_or_safe` |
 | 7 | Any status can become any other | FR-ORD-05 | B1 | `domain: round_transition_table` (every pair) |
-| 8 | Editing re-prices the whole order | FR-ORD-04 | B1 | `api: edit_keeps_original_prices`, `edit_after_dish_deleted` |
-| 9 | Paid add-ons are never charged | FR-MENU-03 | B1, B4 | `domain: modifier_price_reaches_total` |
-| 10 | Photos live inside menu rows | FR-MENU-09 | B1 | `api: menu_response_has_no_data_urls` |
-| 11 | Sample photos total 4.9 MB | FR-MENU-09 | B1 | CI size check, 80 kB for each card photo |
+| 8 | Editing re-prices the whole order | FR-ORD-04 | B1 | `api: edit_keeps_original_prices_even_after_the_dish_is_deleted` |
+| 9 | Paid add-ons are never charged | FR-MENU-03 | B1, B4 | B1: `live: a chip that promises a price` is refused. B4: `domain: modifier_price_reaches_total` |
+| 10 | Photos live inside menu rows | FR-MENU-09 | B1 | `api: photos_go_to_storage_and_never_into_the_menu` |
+| 11 | Sample photos total 4.9 MB | FR-MENU-09 | B1 | All six samples are 80 kB or less, in two sizes |
 | 12 | A retry creates a second order | FR-ORD-03 | B1 | `api: same_key_returns_same_order` |
-| 13 | Two people overwrite each other | FR-ORD-07, FR-MENU-06 | B1 | `api: second_edit_is_conflict`, `sold_out_keeps_price_edit` |
-| 14 | Refresh loses basket and tracker | FR-ORD-01, 10 | B1, B3 | `playwright: refresh_keeps_basket_and_rounds` |
-| 15 | Money is floating point, tax is fixed | FR-BILL-01, 02 | B1, B5 | `domain: worked_examples`, CI search for hard-coded rates |
-| 16 | The menu asks for the phone's location | FR-INT-02 | B1 | `playwright: no_geolocation_request` |
-| 17 | Diners see staff links and technical words | FR-AI-06 | B1 | `playwright: guest_has_no_staff_links` |
+| 13 | Two people overwrite each other | FR-ORD-07, FR-MENU-06 | B1 | `api: second_edit_is_conflict`, `sold_out_keeps_price_edit_and_the_other_way_round` |
+| 14 | Refresh loses basket and tracker | FR-ORD-01, 10 | B1, B3 | `playwright: refresh keeps the basket and the orders` |
+| 15 | Money is floating point, tax is fixed | FR-BILL-01, 02 | B1, B5 | `domain`: worked examples 1, 4 and 6. Examples 2, 3, 5 and 7 come with bills in B5 |
+| 16 | The menu asks for the phone's location | FR-INT-02 | B1 | `playwright: the menu never asks where the diner is` |
+| 17 | Diners see staff links and technical words | FR-AI-06 | B1 | `playwright: diners see no way into the staff screens`, and the bundle budget |
 | 18 | Two reset buttons do nothing | removed | B1 | Baseline comparison lists them as removed |
-| 19 | Order codes travel in the web address | FR-TBL-03, NFR-10 | B1 moves them to a header, B3 to the cookie | `api: my_orders_rejects_query_tokens` |
-| 20 | The same chip appears twice | FR-ORD-09 | B1 | `vitest: chips_ignore_case` |
+| 19 | Order codes travel in the web address | FR-TBL-03, NFR-10 | B1, with a private cookie | `api: phones_see_only_their_own_orders` |
+| 20 | The same chip appears twice | FR-ORD-09 | B1 | `vitest: chips ignore capitals` |
+
+## 7. What looks different after B1
+
+Compared with the original pictures, using the same photos and a test SST number. Everything not listed here is the same.
+
+| Screen | Change | Why |
+|---|---|---|
+| Menu, weather button | "Table QR Links" and "Counter Dashboard" gone; language choice added | Problem 17, FR-MENU-08 |
+| Menu, Halal/No Pork | Shows only recorded dishes, with a line that says so | Problem 6 |
+| Customise sheet | No repeated chip; allergen line; "Add as a separate item" when the dish is already in the basket | Problems 3 and 20, FR-MENU-05 |
+| Basket | SST appears only with an SST number; service charge row when set; sold-out dishes named, with one button to remove them | FR-BILL-03, FR-MENU-06 |
+| AI Waiter | "Demo Mode" and the model's name gone | Problem 17 |
+| Order board | "Reset Demo" replaced by "Settings"; "Total Sales" is now "Order Value Today", before tax; "Complete / Paid" is now "Mark Served", and "Paid" is "Served"; cancelled orders show the reason | Problems 4, 5 and 18, FR-ORD-06 |
+| Menu manager | "Reset Default" gone | Problem 18 |
+| Food editor | Halal status, SST type and allergens added; the remark example no longer suggests an unpaid extra | Problems 6 and 9 |
+| New | Outlet settings; a question asking why an order is cancelled; a message with "Try Again" when the menu can't load | FR-INT-01, FR-ORD-06 |

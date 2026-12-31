@@ -43,7 +43,7 @@ impl From<&EventEnvelope> for ActiveModel {
         Self {
             id: Set(event.id),
             channel: Set(event.channel.to_string()),
-            event: Set(event.event.name().to_owned()),
+            event: Set(event.event.as_str().to_owned()),
             entity_id: Set(event.entity_id),
             entity_version: Set(event.entity_version),
             occurred_at: Set(to_ms(event.occurred_at)),

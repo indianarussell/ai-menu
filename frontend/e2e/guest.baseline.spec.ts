@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { MENU_ITEMS } from '../src/data/menuItems.js';
-import { COUNTER_EDIT, mockApi, order, settled, shoot, type OrderStatus } from './support/mock-api';
+import type { Round, RoundStatus } from '../src/api/client';
+import { COUNTER_EDIT, MENU, mockApi, round, settled, shoot } from './support/mock-api';
 
 async function openMenu(page: Page, options: Parameters<typeof mockApi>[1] = {}) {
   await mockApi(page, options);
@@ -28,8 +28,8 @@ test('menu', async ({ page }) => {
 });
 
 test('menu with sold-out dishes', async ({ page }) => {
-  const menu = MENU_ITEMS.map((dish, i) => ({ ...dish, available: i % 3 !== 1 }));
-  await openMenu(page, { menu });
+  const dishes = MENU.dishes.map((dish, i) => ({ ...dish, isAvailable: i % 3 !== 1 }));
+  await openMenu(page, { menu: { ...MENU, dishes } });
   await shoot(page, 'menu-sold-out', true);
 });
 
@@ -93,17 +93,28 @@ test('full basket', async ({ page }) => {
 });
 
 test('AI waiter', async ({ page }) => {
-  await openMenu(page);
+  const tea = MENU.dishes.find((dish) => dish.name.startsWith('Iced Teh'))!;
+  await openMenu(page, {
+    aiReply: {
+      text: "Done! I've added Iced Teh Tarik Gula Apong to your basket.",
+      addedItems: [
+        { dishId: tea.id, name: tea.name, quantity: 1, note: '', unitPriceSen: tea.priceSen },
+      ],
+      removedItems: [],
+      suggestedItemIds: [],
+      mode: 'live',
+    },
+  });
   await page.getByRole('button', { name: 'Ask AI Waiter' }).click();
   await shoot(page, 'ai-waiter');
   await page.getByPlaceholder(/Something spicy/).fill('Add one iced teh tarik');
   await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.getByText(/Demo Mode \(Gemini unreachable/)).toBeVisible();
+  await expect(page.getByText(/^Done!/)).toBeVisible();
   await expect(page.getByText(/^Added \d item/)).toBeHidden();
   await shoot(page, 'ai-waiter-reply');
 });
 
-const steps: { name: string; status: OrderStatus; extra?: Record<string, unknown> }[] = [
+const steps: { name: string; status: RoundStatus; extra?: Partial<Round> }[] = [
   { name: 'sent', status: 'new' },
   { name: 'preparing', status: 'preparing' },
   { name: 'ready', status: 'ready' },
@@ -113,11 +124,14 @@ const steps: { name: string; status: OrderStatus; extra?: Record<string, unknown
 ];
 for (const { name, status, extra } of steps) {
   test(`order tracker: ${name}`, async ({ page }) => {
-    const placedOrder = order({
+    const placed = round({
       number: 109, table: 4, status, minutesAgo: 0, extra,
-      lines: [{ id: 'nasi-lemak-aym', quantity: 2 }, { id: 'sarawak-laksa', quantity: 1 }],
+      lines: [
+        { dish: 'Nasi Lemak Ayam Berempah', quantity: 2 },
+        { dish: 'Heritage Sarawak Laksa', quantity: 1 },
+      ],
     });
-    await openMenu(page, { placedOrder });
+    await openMenu(page, { placed });
     await fillBasket(page);
     await page.getByRole('button', { name: /View Basket/ }).click();
     await page.getByRole('button', { name: /Send|Submit|Place/ }).click();

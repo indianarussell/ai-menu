@@ -1,8 +1,8 @@
 # User guide: Kopi & Hearth
 
-> **Outline only.** Each part is written when its screens are finished, using the exact words on the buttons and real screenshots. The last column shows when. Nothing below is ready for staff yet.
+> **Parts written so far:** ordering, the AI Waiter, the order board, dishes and outlet settings. The other parts are listed with the build step that brings them. Staff sign in with one shared key until step B2, so don't open to customers yet.
 
-**Who it is for.** Restaurant owners and staff. No technical words. Each part makes sense by itself, so it can be printed and put on the wall.
+**Who it is for.** Restaurant owners and staff. No technical words. Each part makes sense by itself, so it can be printed and put on the wall. The pictures use the sample menu.
 
 ## 1. Getting started
 
@@ -16,23 +16,83 @@
 
 | Topic | Written in |
 |---|---|
-| Scan the QR on your table and choose your language | B3 |
-| Find a dish, choose a size and extras, add a note | B4 |
-| Share one basket with your table, and send it | B3 |
-| Ask the AI Waiter. For allergies, always ask our staff | B1 |
-| Follow your order, and order the same again | B4 |
+| Scan the QR on your table | B3 |
+| Choose a size and paid extras | B4 |
+| Share one basket with your table | B3 |
+| Order the same again | B4 |
 | Call a waiter, ask for water, ask for the bill | B3 |
+
+### 2.1 Order food
+
+![Menu, customise sheet and basket](images/diner-order.png)
+
+1. Tap **+ Add** on a dish. Tap **+** or **−** to change how many.
+2. To ask for something, such as less spicy, tap **Customize / Add Note**. For one plain and one less spicy, use **Add as a separate item**.
+3. Tap **View Basket** and check the total.
+4. Tap **Send Order to Counter**. You can order again at any time, and pay at the counter after your meal.
+
+**If the connection drops,** your basket stays on the phone. Tap Send again: your order is only sent once.
+
+**If a dish has just sold out,** the basket names it. Tap **Remove Sold-Out Dishes**, then send.
+
+### 2.2 Change the language
+
+Tap the weather button at the top right and choose English, Bahasa Melayu or 简体中文. Dish names stay as the restaurant typed them until step B4.
+
+### 2.3 Ask the AI Waiter, and follow your order
+
+![AI Waiter, and an order being prepared](images/diner-ai-and-tracker.png)
+
+- Tap **Ask AI Waiter** and type what you feel like, such as "something spicy and a cold drink". It can fill your basket, but it never sends the order. You do that.
+- **For allergies, always ask our staff.** The AI Waiter tells you only what the restaurant has recorded, and never that a dish is safe.
+- Your order appears at the top of the menu: **Sent**, **Preparing**, **Ready**.
 
 ## 3. For waiters
 
 | Topic | Written in |
 |---|---|
 | What the table colours mean | B3 |
-| Accept an order. Take an order for a guest without a phone | B3 |
+| Take an order for a guest without a phone | B3 |
 | Move, merge and split tables | B3 |
 | Answer a service request | B3 |
-| Mark food as served | B5 |
-| Cancel an order, and when you need a manager | B4 |
+
+### 3.1 Open the order board
+
+Open the counter address on the counter's tablet or computer and type the counter key. Your manager has it. The tablet remembers it for 16 hours.
+
+![The order board](images/board.png)
+
+New orders arrive by themselves, with a chime. The orange outline means an order has waited 5 minutes or more. Look at the small label beside the title:
+
+| Label | Meaning |
+|---|---|
+| **Live Sync** | Everything is working |
+| **Checking every 15 s** | New orders still arrive, a little later |
+| **Offline** | Check the Wi-Fi. New orders are not arriving here |
+
+### 3.2 Handle an order
+
+1. Check it, then tap **Accept & Prepare**.
+2. When the food is ready, tap **Mark Ready**.
+3. When it is on the table, tap **Mark Served**.
+
+The diner's phone follows each step. **Mark Served does not record a payment.** Take payments the way you do today, until step B5.
+
+### 3.3 Change an order
+
+Tap **Edit / Swap Before Accepting**, or **Edit / Override Order** after accepting.
+
+![Changing an order](images/edit-order.png)
+
+Change the quantity, swap a dish, or add one, then tap **Save Changes**. The diner sees the change and your remark. Dishes you don't touch keep the price they were ordered at.
+
+If you see *"Someone else just changed this"*, another person was faster. The latest version is now on your screen. Check it, then try again.
+
+### 3.4 Cancel an order
+
+Tap the red ✕, say why, then tap **Cancel Order**. A cancelled order can't be brought back.
+
+![Saying why an order is cancelled](images/cancel.png)
 
 ## 4. For cashiers
 
@@ -67,13 +127,51 @@
 
 | Topic | Written in |
 |---|---|
-| Dishes, prices, photos, halal status and allergens | B1 |
 | Sizes, extras, combos and translations | B4 |
-| Outlet name, address and opening hours | B1 |
 | Staff, PINs and who can approve | B2 |
 | Tables, and printing their QR codes | B3 |
-| SST number, tax and service charge. Check with your accountant first | B5 |
 | Reports, and the record of who did what | B5 |
+
+### 7.1 Dishes, prices and photos
+
+On the order board, tap **Menu Manager**. Every change reaches open menus within seconds.
+
+![Menu Manager](images/menu-manager.png)
+
+- **Mark Sold Out** when something runs out, and **Mark In Stock** when it is back.
+- **Edit** changes anything about a dish. Orders already sent keep the old price.
+- The bin hides a dish from the menu. Past orders keep it.
+- **Upload Photo** takes a normal phone photo and makes it small for you.
+- **Remark chips are free requests**, such as "Less spicy". They can't have a price. Paid extras come in step B4.
+
+### 7.2 Halal status and allergens
+
+![Halal status and allergens](images/halal.png)
+
+**Do this for every dish before you open.** Nothing is filled in for you, because a mistake here can hurt someone.
+
+| Choose | When |
+|---|---|
+| Halal certified | You hold a current halal certificate that covers this dish |
+| Muslim-friendly (no certificate) | No pork, lard or alcohol, but no certificate |
+| Not halal | It contains any of these |
+| Not recorded | You haven't checked yet |
+
+Diners who tap **Halal/No Pork** see only the first two. Only the first shows a "Halal certified" tag.
+
+For allergens, tick **We have checked this dish for allergens** and type what it contains, such as *peanut, egg*. Leave the box empty only if it contains none. Without the tick, diners read "Allergens not recorded. Please ask our staff".
+
+### 7.3 Outlet settings
+
+On the order board, tap **Settings**.
+
+![Outlet settings](images/settings.png)
+
+- **SST number.** Leave it empty if you aren't registered: no SST is charged or shown. Once it is filled in, SST is added to new orders. **Check the rates with your accountant first.**
+- **Service charge.** 0 means none.
+- **Weather.** Your outlet's position, so the menu can suggest hot soup when it rains. To find it, press and hold your outlet on Google Maps.
+- **Menu categories.** Rename one, or add one.
+- **Language on this device** changes only the screen you are using.
 
 ## 8. Checklists, one page each
 

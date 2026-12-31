@@ -6,7 +6,7 @@ use application::{BusMessage, EventBus};
 use chrono::{TimeZone, Utc};
 use domain::{Channel, DomainEvent, EventEnvelope};
 use futures::StreamExt;
-use infra::event_bus::RedisBus;
+use infra::{event_bus::RedisBus, redis_link::RedisLink};
 use tokio::time::timeout;
 use uuid::Uuid;
 
@@ -21,7 +21,7 @@ fn redis_url() -> Option<String> {
 }
 
 fn bus(url: &str, prefix: &str) -> RedisBus {
-    RedisBus::new(url, prefix).unwrap()
+    RedisBus::new(RedisLink::new(url).unwrap(), prefix)
 }
 
 fn unique_prefix() -> String {

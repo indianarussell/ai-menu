@@ -1,30 +1,70 @@
 //! HTTP layer: routes, request and response types, live streams and error
 //! mapping. No business rules.
 
+mod cookies;
 mod error;
+mod events;
 mod health;
+mod menu;
 pub mod openapi;
+mod outlet;
+mod photos;
+mod rounds;
 mod sse;
+mod staff;
 mod staging;
 mod state;
 pub mod telemetry;
+mod waiter;
 
 use axum::{
     Router,
-    extract::{Request, State},
-    http::HeaderValue,
+    extract::{DefaultBodyLimit, Request, State},
+    http::{HeaderValue, header},
     middleware::{self, Next},
     response::Response,
-    routing::{get, post},
+    routing::{get, patch, post, put},
 };
 
 pub use error::ApiError;
-pub use state::{AppState, StartError};
+pub use state::{AppState, StartError, bus_and_store};
+
+/// The largest JSON body any screen sends is a few kilobytes.
+const MAX_JSON_BYTES: usize = 64 * 1024;
 
 pub fn router(state: AppState) -> Router {
     let mut routes = Router::new()
         .route("/api/health/live", get(health::live))
-        .route("/api/health/ready", get(health::ready));
+        .route("/api/health/ready", get(health::ready))
+        .route("/api/outlet", get(outlet::show))
+        .route("/api/weather", get(outlet::weather))
+        .route("/api/menu", get(menu::show))
+        .route("/api/menu/items", post(menu::add))
+        .route("/api/menu/items/{id}", put(menu::edit).delete(menu::archive))
+        .route("/api/menu/items/{id}/availability", post(menu::availability))
+        .route("/api/menu/categories", post(menu::add_category))
+        .route("/api/menu/categories/{id}", put(menu::rename_category))
+        .route("/api/menu/photos", post(menu::photo_targets))
+        .route("/api/guest/basket/quote", post(rounds::quote))
+        .route("/api/guest/rounds", get(rounds::mine).post(rounds::send))
+        .route("/api/guest/ai/messages", post(waiter::ask))
+        .route("/api/guest/ai/added", post(waiter::added))
+        .route("/api/rounds", get(rounds::board))
+        .route("/api/rounds/{id}", patch(rounds::edit))
+        .route("/api/rounds/{id}/accept", post(rounds::accept))
+        .route("/api/rounds/{id}/start", post(rounds::start))
+        .route("/api/rounds/{id}/ready", post(rounds::ready))
+        .route("/api/rounds/{id}/serve", post(rounds::serve))
+        .route("/api/rounds/{id}/cancel", post(rounds::cancel))
+        .route("/api/events", get(events::listen))
+        .route("/api/staff/sign-in", post(staff::sign_in))
+        .route("/api/admin/settings", get(outlet::settings).put(outlet::save_settings))
+        .layer(DefaultBodyLimit::max(MAX_JSON_BYTES));
+    if state.photo_folder.is_some() {
+        let photo =
+            get(photos::show).put(photos::store).layer(DefaultBodyLimit::max(photos::MAX_BYTES));
+        routes = routes.route("/api/photos/{name}", photo);
+    }
     if state.config.staging_probes {
         routes = routes
             .route("/api/staging/stream", get(staging::stream))
@@ -55,5 +95,11 @@ async fn log_request(State(state): State<AppState>, request: Request, next: Next
     if state.config.app_env != "production" {
         response.headers_mut().insert("x-sql-statements", HeaderValue::from(sql));
     }
+    // Orders and settings must never sit in a shared cache. Routes that may be
+    // cached say so themselves.
+    response
+        .headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
     response
 }

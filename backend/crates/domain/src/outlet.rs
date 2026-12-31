@@ -1,12 +1,8 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
-use uuid::Uuid;
 
-use crate::{BusinessDate, DayEndHour, DomainError, RepoError};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct OutletId(pub Uuid);
+use crate::{BusinessDate, DayEndHour, DomainError, OutletId, RepoError};
 
 /// Short stable name used in Redis keys and URLs, such as `kopi-hearth`.
 #[derive(Clone, Debug, PartialEq, Eq)]

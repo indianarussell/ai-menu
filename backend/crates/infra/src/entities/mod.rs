@@ -1,8 +1,17 @@
 //! SeaORM rows. Private to this crate; `TryFrom` turns them into domain types.
 
+pub(crate) mod ai_suggestion;
 pub(crate) mod daily_counter;
+pub(crate) mod idempotency_key;
+pub(crate) mod item_label;
+pub(crate) mod menu_category;
+pub(crate) mod menu_item;
+pub(crate) mod order_line_item;
+pub(crate) mod order_round;
 pub(crate) mod outbox;
 pub(crate) mod outlet;
+pub(crate) mod outlet_setting;
+pub(crate) mod payment;
 
 use chrono::{DateTime, Utc};
 use domain::RepoError;
@@ -20,4 +29,9 @@ pub(crate) fn from_ms(ms: i64) -> Result<DateTime<Utc>, RepoError> {
 /// edit, so say which column.
 pub(crate) fn corrupt(column: &str, value: impl std::fmt::Display) -> RepoError {
     RepoError::Other(format!("stored {column} is not valid: {value}"))
+}
+
+/// Reads a text enum or number a column should hold.
+pub(crate) fn parsed<T: std::str::FromStr>(column: &str, raw: &str) -> Result<T, RepoError> {
+    raw.parse().map_err(|_| corrupt(column, raw))
 }

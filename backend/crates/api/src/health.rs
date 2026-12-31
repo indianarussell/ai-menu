@@ -47,7 +47,7 @@ pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Ready>) {
     let database = async {
         let started = Instant::now();
         let found = async {
-            let session = state.uow.session().await?;
+            let session = state.app.uow.session().await?;
             session.outlets().find_by_code(&state.config.outlet_code).await
         }
         .await;
@@ -58,7 +58,7 @@ pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Ready>) {
     };
     let event_bus = async {
         let started = Instant::now();
-        let answer = state.bus.ping().await;
+        let answer = state.app.bus.ping().await;
         if let Err(error) = &answer {
             tracing::error!(%error, "event bus is not ready");
         }

@@ -21,7 +21,7 @@ impl From<&EventEnvelope> for WireEvent {
         Self {
             id: event.id,
             channel: event.channel.to_string(),
-            event: event.event.name().to_owned(),
+            event: event.event.as_str().to_owned(),
             entity_id: event.entity_id,
             entity_version: event.entity_version,
             occurred_at: event.occurred_at,

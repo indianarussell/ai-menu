@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::{DomainError, RepoError};
+use crate::{DomainError, RepoError, menu::text_enum};
 
 /// Who may hear about an event. The server picks a caller's channels from
 /// their cookie; a client never names one.
@@ -17,6 +17,12 @@ pub enum Channel {
     Session {
         id: Uuid,
     },
+    /// Every open menu, signed in or not.
+    Menu,
+    /// One phone, by the hash of its cookie. Sessions take over in B3.
+    Guest {
+        hash: String,
+    },
     /// The B0 staging check. Removed in B3 when real channels are in use.
     Probe,
 }
@@ -27,6 +33,8 @@ impl fmt::Display for Channel {
             Self::Counter => write!(f, "counter"),
             Self::Kitchen { station } => write!(f, "kitchen:{station}"),
             Self::Session { id } => write!(f, "session:{id}"),
+            Self::Menu => write!(f, "menu"),
+            Self::Guest { hash } => write!(f, "guest:{hash}"),
             Self::Probe => write!(f, "probe"),
         }
     }
@@ -39,7 +47,9 @@ impl FromStr for Channel {
         let invalid = DomainError::Invalid { field: "channel" };
         match raw.split_once(':') {
             None if raw == "counter" => Ok(Self::Counter),
+            None if raw == "menu" => Ok(Self::Menu),
             None if raw == "probe" => Ok(Self::Probe),
+            Some(("guest", hash)) if !hash.is_empty() => Ok(Self::Guest { hash: hash.to_owned() }),
             Some(("kitchen", station)) if !station.is_empty() => {
                 Ok(Self::Kitchen { station: station.to_owned() })
             }
@@ -51,31 +61,17 @@ impl FromStr for Channel {
     }
 }
 
-/// Something that happened. Events carry IDs and versions, never the changed
-/// data; clients refetch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DomainEvent {
-    ProbeSent,
-}
-
-impl DomainEvent {
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::ProbeSent => "probe.sent",
-        }
+text_enum!(
+    /// Something that happened. Events carry IDs and versions, never the
+    /// changed data; clients refetch.
+    DomainEvent, "event" {
+        RoundSent => "round.sent",
+        RoundChanged => "round.changed",
+        MenuChanged => "menu.changed",
+        SettingsChanged => "settings.changed",
+        ProbeSent => "probe.sent",
     }
-}
-
-impl FromStr for DomainEvent {
-    type Err = DomainError;
-
-    fn from_str(raw: &str) -> Result<Self, Self::Err> {
-        match raw {
-            "probe.sent" => Ok(Self::ProbeSent),
-            _ => Err(DomainError::Invalid { field: "event" }),
-        }
-    }
-}
+);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EventEnvelope {
@@ -109,6 +105,8 @@ mod tests {
         for channel in [
             Channel::Counter,
             Channel::Probe,
+            Channel::Menu,
+            Channel::Guest { hash: "ab12".into() },
             Channel::Kitchen { station: "bar".into() },
             Channel::Session { id: Uuid::from_u128(7) },
         ] {

@@ -9,6 +9,299 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/admin/settings": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Applies from today's business date. Earlier days keep their own rates.",
+        "operationId": "save_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Live updates. The server picks what a caller may hear from their cookies:\neveryone gets menu changes, a phone gets its own orders, and the counter\ngets every order.",
+        "operationId": "listen",
+        "responses": {
+          "200": {
+            "description": "Server-sent events: hello, update, resync, bye",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamEvent"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/ai/added": {
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "The diner tapped + Add on a suggestion card. For the results report only.",
+        "operationId": "added",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionAdded"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/guest/ai/messages": {
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "operationId": "ask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/basket/quote": {
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "The real price of a basket.",
+        "operationId": "quote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/rounds": {
+      "get": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Everything this phone ordered today. The first call also gives a new phone\nits cookie, so make it before sending an order.",
+        "operationId": "mine",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoundBody"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Sends a basket to the counter. Repeat it with the same `Idempotency-Key`\nafter a lost reply: the first order comes back, and no second one is made.",
+        "operationId": "send",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A new random ID for each basket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/live": {
       "get": {
         "tags": [
@@ -51,6 +344,747 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The live menu. Send the `ETag` back as `If-None-Match` to get an empty 304\nwhen nothing has changed.",
+        "operationId": "show",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuBody"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not changed"
+          }
+        }
+      }
+    },
+    "/api/menu/categories": {
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "add_category",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/categories/{id}": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "rename_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/items": {
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DishInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/items/{id}": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DishInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Hides the dish. Past orders keep its name and price.",
+        "operationId": "archive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/items/{id}/availability": {
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The sold-out switch. Changes nothing else about the dish.",
+        "operationId": "availability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Availability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/photos": {
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Links for uploading one photo in each size. The widest one's `publicUrl`\ngoes into the dish.",
+        "operationId": "photo_targets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoTarget"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/outlet": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "show",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds": {
+      "get": {
+        "tags": [
+          "counter"
+        ],
+        "summary": "The counter's board: today's rounds, and older ones still open.",
+        "operationId": "board",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}": {
+      "patch": {
+        "tags": [
+          "counter"
+        ],
+        "operationId": "edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}/accept": {
+      "post": {
+        "tags": [
+          "counter"
+        ],
+        "summary": "Without a kitchen screen this also starts the cooking.",
+        "operationId": "accept",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}/cancel": {
+      "post": {
+        "tags": [
+          "counter"
+        ],
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}/ready": {
+      "post": {
+        "tags": [
+          "counter"
+        ],
+        "operationId": "ready",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}/serve": {
+      "post": {
+        "tags": [
+          "counter"
+        ],
+        "operationId": "serve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}/start": {
+      "post": {
+        "tags": [
+          "counter"
+        ],
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/sign-in": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Swaps the counter key for a cookie. Staff accounts replace it in B2.",
+        "operationId": "sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -116,10 +1150,176 @@
           }
         }
       }
+    },
+    "/api/weather": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Weather at the restaurant. The diner's phone is never asked where it is.",
+        "operationId": "weather",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AddedItem": {
+        "type": "object",
+        "required": [
+          "dishId",
+          "name",
+          "unitPriceSen",
+          "quantity",
+          "note"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unitPriceSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Availability": {
+        "type": "object",
+        "required": [
+          "isAvailable"
+        ],
+        "properties": {
+          "isAvailable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BasketLineInput": {
+        "type": "object",
+        "required": [
+          "lineId",
+          "dishId",
+          "quantity"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineId": {
+            "type": "string",
+            "description": "The phone's own ID for the line. Comes back in `removedItems`."
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "BoardBody": {
+        "type": "object",
+        "required": [
+          "businessDate",
+          "figures",
+          "rounds"
+        ],
+        "properties": {
+          "businessDate": {
+            "type": "string",
+            "example": "2026-12-31"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/FiguresBody"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoundBody"
+            }
+          }
+        }
+      },
+      "CancelInput": {
+        "type": "object",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CategoryBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Created": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Dependency": {
         "type": "object",
         "required": [
@@ -142,6 +1342,321 @@
           }
         }
       },
+      "DishBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "categoryId",
+          "name",
+          "description",
+          "priceSen",
+          "prepMinutes",
+          "tags",
+          "aliases",
+          "noteChips",
+          "remarks",
+          "halalStatus",
+          "taxClass",
+          "weatherMoods",
+          "icon",
+          "tint",
+          "isBestSeller",
+          "isTodaySpecial",
+          "isAvailable",
+          "version"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allergens": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`null` means nobody has recorded them, not that there are none."
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "halalStatus": {
+            "$ref": "#/components/schemas/Halal"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "isBestSeller": {
+            "type": "boolean"
+          },
+          "isTodaySpecial": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "noteChips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Free preferences the diner can tap."
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prepMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priceSen": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1890
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "taxClass": {
+            "$ref": "#/components/schemas/Tax"
+          },
+          "tint": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Two colours behind the photo or icon."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weatherMoods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoodName"
+            }
+          }
+        }
+      },
+      "DishInput": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "name",
+          "description",
+          "priceSen",
+          "prepMinutes",
+          "tags",
+          "aliases",
+          "noteChips",
+          "remarks",
+          "halalStatus",
+          "taxClass",
+          "weatherMoods",
+          "icon",
+          "tint",
+          "isBestSeller",
+          "isTodaySpecial"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allergens": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "halalStatus": {
+            "$ref": "#/components/schemas/Halal"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "isAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Leave out unless the editor changed it, so an edit can't put a dish\nback on sale that sold out in the meantime."
+          },
+          "isBestSeller": {
+            "type": "boolean"
+          },
+          "isTodaySpecial": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "noteChips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prepMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priceSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "taxClass": {
+            "$ref": "#/components/schemas/Tax"
+          },
+          "tint": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version the editor was opened with. Not used for a new dish."
+          },
+          "weatherMoods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoodName"
+            }
+          }
+        }
+      },
+      "EditBody": {
+        "type": "object",
+        "required": [
+          "at",
+          "summary"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "EditInput": {
+        "type": "object",
+        "required": [
+          "version",
+          "lines"
+        ],
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "description": "Accept the order in the same step."
+          },
+          "counterNote": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditLineInput"
+            },
+            "description": "Every line the order should have. A line left out is removed."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version on screen. An older one gets 409."
+          }
+        }
+      },
+      "EditLineInput": {
+        "type": "object",
+        "required": [
+          "dishId",
+          "quantity"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A different dish than before swaps it, at today's price."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The line's ID, or `null` for a dish the counter is adding."
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "The body of every error reply. `code` is stable and safe to test against;\n`message` is for people.",
@@ -154,8 +1669,131 @@
             "type": "string",
             "example": "version_conflict"
           },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only with `rule_violation`: which value to look at."
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/UnavailableDish"
+            },
+            "description": "Only with `lines_unavailable`."
+          },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "FiguresBody": {
+        "type": "object",
+        "required": [
+          "active",
+          "waiting",
+          "served",
+          "orderValueSen"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "orderValueSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ordered today and not cancelled, before tax and service charge. Not\nsales: nobody has recorded a payment."
+          },
+          "served": {
+            "type": "integer",
+            "description": "Served or completed.",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Halal": {
+        "type": "string",
+        "enum": [
+          "certified",
+          "muslim_friendly",
+          "non_halal",
+          "unspecified"
+        ]
+      },
+      "LineBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "dishId",
+          "name",
+          "quantity",
+          "unitPriceSen",
+          "lineTotalSen",
+          "note"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineTotalSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "swappedFrom": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unitPriceSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LineInput": {
+        "type": "object",
+        "required": [
+          "dishId",
+          "quantity"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -168,6 +1806,180 @@
           "instanceId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "MenuBody": {
+        "type": "object",
+        "required": [
+          "menuVersion",
+          "categories",
+          "dishes"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryBody"
+            }
+          },
+          "dishes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DishBody"
+            }
+          },
+          "menuVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MessageInput": {
+        "type": "object",
+        "description": "Only a message and the basket. The server writes the instructions.",
+        "required": [
+          "message",
+          "tableLabel"
+        ],
+        "properties": {
+          "basket": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketLineInput"
+            }
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "mood": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoodName",
+                "description": "The weather picked in the menu, if the diner changed it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tableLabel": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "live",
+          "basic"
+        ]
+      },
+      "MoodName": {
+        "type": "string",
+        "enum": [
+          "hot",
+          "rainy",
+          "evening"
+        ]
+      },
+      "OrderInput": {
+        "type": "object",
+        "required": [
+          "tableLabel",
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineInput"
+            }
+          },
+          "tableLabel": {
+            "type": "string",
+            "description": "As printed on the QR link. Table sessions replace it in B3."
+          }
+        }
+      },
+      "OutletBody": {
+        "type": "object",
+        "description": "What every screen needs to know about the restaurant.",
+        "required": [
+          "name",
+          "address",
+          "openingHours",
+          "serviceChargeBp",
+          "taxes",
+          "kitchenUsesScreen"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "kitchenUsesScreen": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openingHours": {
+            "type": "string"
+          },
+          "serviceChargeBp": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "taxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxRate"
+            },
+            "description": "Empty when there is no SST number. Show no tax line then."
+          }
+        }
+      },
+      "PhotoInput": {
+        "type": "object",
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/PhotoKind"
+          }
+        }
+      },
+      "PhotoKind": {
+        "type": "string",
+        "enum": [
+          "webp",
+          "jpeg"
+        ]
+      },
+      "PhotoTarget": {
+        "type": "object",
+        "required": [
+          "width",
+          "uploadUrl",
+          "publicUrl"
+        ],
+        "properties": {
+          "publicUrl": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string",
+            "description": "Send the file here with PUT and the matching `Content-Type`."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Resize the photo to this width in pixels.",
+            "minimum": 0
           }
         }
       },
@@ -186,6 +1998,39 @@
             "type": "string",
             "format": "uuid",
             "description": "The instance that sent it. Compare with the one in the stream's hello."
+          }
+        }
+      },
+      "QuoteBody": {
+        "type": "object",
+        "required": [
+          "totals",
+          "unavailable"
+        ],
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/TotalsBody"
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnavailableDish"
+            },
+            "description": "Dishes that can't be ordered now. They are left out of the totals."
+          }
+        }
+      },
+      "QuoteInput": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineInput"
+            }
           }
         }
       },
@@ -217,6 +2062,259 @@
             "type": "boolean"
           }
         }
+      },
+      "RemovedItem": {
+        "type": "object",
+        "required": [
+          "lineId",
+          "name",
+          "unitPriceSen",
+          "quantity"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unitPriceSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReplyBody": {
+        "type": "object",
+        "required": [
+          "text",
+          "addedItems",
+          "removedItems",
+          "suggestedItemIds",
+          "mode"
+        ],
+        "properties": {
+          "addedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddedItem"
+            }
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "removedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedItem"
+            }
+          },
+          "suggestedItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RoundBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderNumber",
+          "tableLabel",
+          "status",
+          "source",
+          "lines",
+          "totals",
+          "counterNote",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "properties": {
+          "counterNote": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastEdit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditBody",
+                "description": "The latest change made at the counter, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineBody"
+            }
+          },
+          "orderNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "tableLabel": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsBody"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "voidReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Seen": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version on screen. An older one gets 409."
+          }
+        }
+      },
+      "SettingsBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "openingHours",
+          "receiptNote",
+          "locationLabel",
+          "latitude",
+          "longitude",
+          "sstNumber",
+          "foodTaxBp",
+          "alcoholTaxBp",
+          "serviceChargeBp",
+          "kitchenUsesScreen",
+          "version"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "alcoholTaxBp": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "foodTaxBp": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "kitchenUsesScreen": {
+            "type": "boolean"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "locationLabel": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openingHours": {
+            "type": "string"
+          },
+          "receiptNote": {
+            "type": "string"
+          },
+          "serviceChargeBp": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sstNumber": {
+            "type": "string",
+            "description": "No tax is charged or shown while this is empty."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version these settings were read at."
+          }
+        }
+      },
+      "SignIn": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "qr",
+          "ai_waiter",
+          "imported"
+        ]
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "new",
+          "confirmed",
+          "preparing",
+          "ready",
+          "served",
+          "completed",
+          "cancelled"
+        ]
       },
       "StreamEvent": {
         "type": "object",
@@ -261,6 +2359,153 @@
           "instanceId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SuggestionAdded": {
+        "type": "object",
+        "required": [
+          "dishId"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "Tax": {
+        "type": "string",
+        "enum": [
+          "fnb",
+          "alcohol_tobacco",
+          "none"
+        ]
+      },
+      "TaxBody": {
+        "type": "object",
+        "required": [
+          "class",
+          "rateBp",
+          "amountSen"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "class": {
+            "$ref": "#/components/schemas/Tax"
+          },
+          "rateBp": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hundredths of a percent: 600 is 6%.",
+            "minimum": 0
+          }
+        }
+      },
+      "TaxRate": {
+        "type": "object",
+        "required": [
+          "class",
+          "rateBp"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/Tax"
+          },
+          "rateBp": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TotalsBody": {
+        "type": "object",
+        "required": [
+          "netSen",
+          "serviceChargeSen",
+          "taxes",
+          "totalSen"
+        ],
+        "properties": {
+          "netSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serviceChargeSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxBody"
+            },
+            "description": "Empty when the outlet has no SST number. Show no tax line then."
+          },
+          "totalSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UnavailableDish": {
+        "type": "object",
+        "required": [
+          "index",
+          "dishId",
+          "name"
+        ],
+        "properties": {
+          "dishId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "index": {
+            "type": "integer",
+            "description": "Position in the list that was sent, starting at 0.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Empty when the dish has left the menu."
+          }
+        }
+      },
+      "WeatherBody": {
+        "type": "object",
+        "required": [
+          "condition",
+          "mood",
+          "tempC",
+          "humidity",
+          "locationLabel",
+          "isLive"
+        ],
+        "properties": {
+          "condition": {
+            "type": "string"
+          },
+          "humidity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isLive": {
+            "type": "boolean",
+            "description": "False when the weather service didn't answer and this is a guess."
+          },
+          "locationLabel": {
+            "type": "string"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/MoodName"
+          },
+          "tempC": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       }

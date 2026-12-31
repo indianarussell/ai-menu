@@ -4,6 +4,118 @@
  */
 
 export interface paths {
+    "/api/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["settings"];
+        /** Applies from today's business date. Earlier days keep their own rates. */
+        put: operations["save_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live updates. The server picks what a caller may hear from their cookies:
+         *     everyone gets menu changes, a phone gets its own orders, and the counter
+         *     gets every order.
+         */
+        get: operations["listen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guest/ai/added": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The diner tapped + Add on a suggestion card. For the results report only. */
+        post: operations["added"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guest/ai/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guest/basket/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The real price of a basket. */
+        post: operations["quote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guest/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything this phone ordered today. The first call also gives a new phone
+         *     its cookie, so make it before sending an order.
+         */
+        get: operations["mine"];
+        put?: never;
+        /**
+         * Sends a basket to the counter. Repeat it with the same `Idempotency-Key`
+         *     after a lost reply: the first order comes back, and no second one is made.
+         */
+        post: operations["send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health/live": {
         parameters: {
             query?: never;
@@ -32,6 +144,275 @@ export interface paths {
         get: operations["ready"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The live menu. Send the `ETag` back as `If-None-Match` to get an empty 304
+         *     when nothing has changed.
+         */
+        get: operations["show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["rename_category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["edit"];
+        post?: never;
+        /** Hides the dish. Past orders keep its name and price. */
+        delete: operations["archive"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/items/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The sold-out switch. Changes nothing else about the dish. */
+        post: operations["availability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Links for uploading one photo in each size. The widest one's `publicUrl`
+         *     goes into the dish.
+         */
+        post: operations["photo_targets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outlet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The counter's board: today's rounds, and older ones still open. */
+        get: operations["board"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["edit"];
+        trace?: never;
+    };
+    "/api/rounds/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Without a kitchen screen this also starts the cooking. */
+        post: operations["accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{id}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ready"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{id}/serve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["serve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Swaps the counter key for a cookie. Staff accounts replace it in B2. */
+        post: operations["sign_in"];
         delete?: never;
         options?: never;
         head?: never;
@@ -72,16 +453,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/weather": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Weather at the restaurant. The diner's phone is never asked where it is. */
+        get: operations["weather"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddedItem: {
+            /** Format: uuid */
+            dishId: string;
+            name: string;
+            note: string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int64 */
+            unitPriceSen: number;
+        };
+        Availability: {
+            isAvailable: boolean;
+        };
+        BasketLineInput: {
+            /** Format: uuid */
+            dishId: string;
+            /** @description The phone's own ID for the line. Comes back in `removedItems`. */
+            lineId: string;
+            note?: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        BoardBody: {
+            /** @example 2026-12-31 */
+            businessDate: string;
+            figures: components["schemas"]["FiguresBody"];
+            rounds: components["schemas"]["RoundBody"][];
+        };
+        CancelInput: {
+            reason: string;
+            /** Format: int32 */
+            version: number;
+        };
+        CategoryBody: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CategoryInput: {
+            name: string;
+        };
+        Created: {
+            /** Format: uuid */
+            id: string;
+        };
         Dependency: {
             connected: boolean;
             /** @example postgresql */
             kind: string;
             /** Format: int64 */
             latencyMs: number;
+        };
+        DishBody: {
+            aliases: string[];
+            /** @description `null` means nobody has recorded them, not that there are none. */
+            allergens?: string[] | null;
+            /** Format: uuid */
+            categoryId: string;
+            description: string;
+            halalStatus: components["schemas"]["Halal"];
+            icon: string;
+            /** Format: uuid */
+            id: string;
+            isAvailable: boolean;
+            isBestSeller: boolean;
+            isTodaySpecial: boolean;
+            name: string;
+            /** @description Free preferences the diner can tap. */
+            noteChips: string[];
+            photoUrl?: string | null;
+            /** Format: int32 */
+            prepMinutes: number;
+            /**
+             * Format: int64
+             * @example 1890
+             */
+            priceSen: number;
+            remarks: string;
+            tags: string[];
+            taxClass: components["schemas"]["Tax"];
+            /** @description Two colours behind the photo or icon. */
+            tint: string[];
+            /** Format: int32 */
+            version: number;
+            weatherMoods: components["schemas"]["MoodName"][];
+        };
+        DishInput: {
+            aliases: string[];
+            allergens?: string[] | null;
+            /** Format: uuid */
+            categoryId: string;
+            description: string;
+            halalStatus: components["schemas"]["Halal"];
+            icon: string;
+            /**
+             * @description Leave out unless the editor changed it, so an edit can't put a dish
+             *     back on sale that sold out in the meantime.
+             */
+            isAvailable?: boolean | null;
+            isBestSeller: boolean;
+            isTodaySpecial: boolean;
+            name: string;
+            noteChips: string[];
+            photoUrl?: string | null;
+            /** Format: int32 */
+            prepMinutes: number;
+            /** Format: int64 */
+            priceSen: number;
+            remarks: string;
+            tags: string[];
+            taxClass: components["schemas"]["Tax"];
+            tint: string[];
+            /**
+             * Format: int32
+             * @description The version the editor was opened with. Not used for a new dish.
+             */
+            version?: number | null;
+            weatherMoods: components["schemas"]["MoodName"][];
+        };
+        EditBody: {
+            /** Format: date-time */
+            at: string;
+            summary: string;
+        };
+        EditInput: {
+            /** @description Accept the order in the same step. */
+            accept?: boolean;
+            counterNote?: string;
+            /** @description Every line the order should have. A line left out is removed. */
+            lines: components["schemas"]["EditLineInput"][];
+            /**
+             * Format: int32
+             * @description The version on screen. An older one gets 409.
+             */
+            version: number;
+        };
+        EditLineInput: {
+            /**
+             * Format: uuid
+             * @description A different dish than before swaps it, at today's price.
+             */
+            dishId: string;
+            /**
+             * Format: uuid
+             * @description The line's ID, or `null` for a dish the counter is adding.
+             */
+            id?: string | null;
+            note?: string;
+            /** Format: int32 */
+            quantity: number;
         };
         /**
          * @description The body of every error reply. `code` is stable and safe to test against;
@@ -90,11 +632,99 @@ export interface components {
         ErrorBody: {
             /** @example version_conflict */
             code: string;
+            /** @description Only with `rule_violation`: which value to look at. */
+            field?: string | null;
+            /** @description Only with `lines_unavailable`. */
+            lines?: components["schemas"]["UnavailableDish"][] | null;
             message: string;
+        };
+        FiguresBody: {
+            active: number;
+            /**
+             * Format: int64
+             * @description Ordered today and not cancelled, before tax and service charge. Not
+             *     sales: nobody has recorded a payment.
+             */
+            orderValueSen: number;
+            /** @description Served or completed. */
+            served: number;
+            waiting: number;
+        };
+        /** @enum {string} */
+        Halal: "certified" | "muslim_friendly" | "non_halal" | "unspecified";
+        LineBody: {
+            /** Format: uuid */
+            dishId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            lineTotalSen: number;
+            name: string;
+            note: string;
+            /** Format: int32 */
+            quantity: number;
+            swappedFrom?: string | null;
+            /** Format: int64 */
+            unitPriceSen: number;
+        };
+        LineInput: {
+            /** Format: uuid */
+            dishId: string;
+            note?: string;
+            /** Format: int32 */
+            quantity: number;
         };
         Live: {
             /** Format: uuid */
             instanceId: string;
+        };
+        MenuBody: {
+            categories: components["schemas"]["CategoryBody"][];
+            dishes: components["schemas"]["DishBody"][];
+            /** Format: int64 */
+            menuVersion: number;
+        };
+        /** @description Only a message and the basket. The server writes the instructions. */
+        MessageInput: {
+            basket?: components["schemas"]["BasketLineInput"][];
+            message: string;
+            mood?: components["schemas"]["MoodName"] | null;
+            tableLabel: string;
+        };
+        /** @enum {string} */
+        Mode: "live" | "basic";
+        /** @enum {string} */
+        MoodName: "hot" | "rainy" | "evening";
+        OrderInput: {
+            lines: components["schemas"]["LineInput"][];
+            /** @description As printed on the QR link. Table sessions replace it in B3. */
+            tableLabel: string;
+        };
+        /** @description What every screen needs to know about the restaurant. */
+        OutletBody: {
+            address: string;
+            kitchenUsesScreen: boolean;
+            name: string;
+            openingHours: string;
+            /** Format: int32 */
+            serviceChargeBp: number;
+            /** @description Empty when there is no SST number. Show no tax line then. */
+            taxes: components["schemas"]["TaxRate"][];
+        };
+        PhotoInput: {
+            format: components["schemas"]["PhotoKind"];
+        };
+        /** @enum {string} */
+        PhotoKind: "webp" | "jpeg";
+        PhotoTarget: {
+            publicUrl: string;
+            /** @description Send the file here with PUT and the matching `Content-Type`. */
+            uploadUrl: string;
+            /**
+             * Format: int32
+             * @description Resize the photo to this width in pixels.
+             */
+            width: number;
         };
         Ping: {
             /** Format: uuid */
@@ -105,6 +735,14 @@ export interface components {
              */
             instanceId: string;
         };
+        QuoteBody: {
+            totals: components["schemas"]["TotalsBody"];
+            /** @description Dishes that can't be ordered now. They are left out of the totals. */
+            unavailable: components["schemas"]["UnavailableDish"][];
+        };
+        QuoteInput: {
+            lines: components["schemas"]["LineInput"][];
+        };
         Ready: {
             database: components["schemas"]["Dependency"];
             eventBus: components["schemas"]["Dependency"];
@@ -114,6 +752,80 @@ export interface components {
             outletConfigured: boolean;
             ready: boolean;
         };
+        RemovedItem: {
+            lineId: string;
+            name: string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int64 */
+            unitPriceSen: number;
+        };
+        ReplyBody: {
+            addedItems: components["schemas"]["AddedItem"][];
+            mode: components["schemas"]["Mode"];
+            removedItems: components["schemas"]["RemovedItem"][];
+            suggestedItemIds: string[];
+            text: string;
+        };
+        RoundBody: {
+            counterNote: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            lastEdit?: components["schemas"]["EditBody"] | null;
+            lines: components["schemas"]["LineBody"][];
+            /** Format: int64 */
+            orderNumber: number;
+            source: components["schemas"]["Source"];
+            status: components["schemas"]["Status"];
+            tableLabel: string;
+            totals: components["schemas"]["TotalsBody"];
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int32 */
+            version: number;
+            voidReason?: string | null;
+        };
+        Seen: {
+            /**
+             * Format: int32
+             * @description The version on screen. An older one gets 409.
+             */
+            version: number;
+        };
+        SettingsBody: {
+            address: string;
+            /** Format: int32 */
+            alcoholTaxBp: number;
+            /** Format: int32 */
+            foodTaxBp: number;
+            kitchenUsesScreen: boolean;
+            /** Format: double */
+            latitude: number;
+            locationLabel: string;
+            /** Format: double */
+            longitude: number;
+            name: string;
+            openingHours: string;
+            receiptNote: string;
+            /** Format: int32 */
+            serviceChargeBp: number;
+            /** @description No tax is charged or shown while this is empty. */
+            sstNumber: string;
+            /**
+             * Format: int32
+             * @description The version these settings were read at.
+             */
+            version: number;
+        };
+        SignIn: {
+            key: string;
+        };
+        /** @enum {string} */
+        Source: "qr" | "ai_waiter" | "imported";
+        /** @enum {string} */
+        Status: "new" | "confirmed" | "preparing" | "ready" | "served" | "completed" | "cancelled";
         /** @description Says what changed, not what it changed to. The client refetches. */
         StreamEvent: {
             /** Format: uuid */
@@ -132,6 +844,56 @@ export interface components {
             /** Format: uuid */
             instanceId: string;
         };
+        SuggestionAdded: {
+            /** Format: uuid */
+            dishId: string;
+        };
+        /** @enum {string} */
+        Tax: "fnb" | "alcohol_tobacco" | "none";
+        TaxBody: {
+            /** Format: int64 */
+            amountSen: number;
+            class: components["schemas"]["Tax"];
+            /**
+             * Format: int32
+             * @description Hundredths of a percent: 600 is 6%.
+             */
+            rateBp: number;
+        };
+        TaxRate: {
+            class: components["schemas"]["Tax"];
+            /** Format: int32 */
+            rateBp: number;
+        };
+        TotalsBody: {
+            /** Format: int64 */
+            netSen: number;
+            /** Format: int64 */
+            serviceChargeSen: number;
+            /** @description Empty when the outlet has no SST number. Show no tax line then. */
+            taxes: components["schemas"]["TaxBody"][];
+            /** Format: int64 */
+            totalSen: number;
+        };
+        UnavailableDish: {
+            /** Format: uuid */
+            dishId: string;
+            /** @description Position in the list that was sent, starting at 0. */
+            index: number;
+            /** @description Empty when the dish has left the menu. */
+            name: string;
+        };
+        WeatherBody: {
+            condition: string;
+            /** Format: int32 */
+            humidity: number;
+            /** @description False when the weather service didn't answer and this is a guess. */
+            isLive: boolean;
+            locationLabel: string;
+            mood: components["schemas"]["MoodName"];
+            /** Format: int32 */
+            tempC: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -141,6 +903,258 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events: hello, update, resync, bye */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["StreamEvent"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    added: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionAdded"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    quote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"][];
+                };
+            };
+        };
+    };
+    send: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A new random ID for each basket */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     live: {
         parameters: {
             query?: never;
@@ -183,6 +1197,582 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ready"];
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuBody"];
+                };
+            };
+            /** @description Not changed */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+        };
+    };
+    rename_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DishInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DishInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    availability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Availability"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    photo_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoTarget"][];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seen"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seen"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    serve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seen"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seen"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -238,6 +1828,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    weather: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeatherBody"];
                 };
             };
         };

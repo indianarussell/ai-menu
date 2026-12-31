@@ -44,7 +44,7 @@ impl From<&EventEnvelope> for StreamEvent {
     fn from(event: &EventEnvelope) -> Self {
         Self {
             id: event.id,
-            event: event.event.name(),
+            event: event.event.as_str(),
             entity_id: event.entity_id,
             entity_version: event.entity_version,
             occurred_at: event.occurred_at,

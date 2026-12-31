@@ -1,94 +1,143 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, type Page } from '@playwright/test';
-import { MENU_ITEMS } from '../../src/data/menuItems.js';
+import { expect, type Page, type Route } from '@playwright/test';
+import type { AiReply, Board, Menu, Outlet, Round, RoundStatus, Settings, Weather } from '../../src/api/client';
+import menuFile from './menu.json' with { type: 'json' };
 
 /** Screens show times and "x minutes ago", so the clock has to stand still. */
 export const NOW = new Date('2026-12-30T12:30:00+08:00');
 
-export type OrderStatus = 'new' | 'preparing' | 'ready' | 'completed' | 'cancelled';
-type Json = Record<string, unknown>;
+/** What the server answers after `posctl seed-demo`. */
+export const MENU = menuFile as Menu;
 
-type OrderInput = {
-  number: number;
-  table: number;
-  status: OrderStatus;
-  minutesAgo: number;
-  lines: { id: string; quantity: number; note?: string; swappedFrom?: string }[];
-  source?: string;
-  extra?: Json;
+export const OUTLET: Outlet = {
+  name: 'Kopi & Hearth',
+  address: '',
+  openingHours: '',
+  serviceChargeBp: 0,
+  taxes: [{ class: 'fnb', rateBp: 600 }],
+  kitchenUsesScreen: false,
 };
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const SETTINGS: Settings = {
+  name: 'Kopi & Hearth',
+  address: '12 Jalan Contoh, 94300 Kota Samarahan',
+  openingHours: '8 am to 10 pm',
+  receiptNote: 'Terima kasih!',
+  locationLabel: 'Kota Samarahan',
+  latitude: 1.4596,
+  longitude: 110.4272,
+  sstNumber: 'W10-1808-32000001',
+  foodTaxBp: 600,
+  alcoholTaxBp: 800,
+  serviceChargeBp: 0,
+  kitchenUsesScreen: false,
+  version: 1,
+};
 
-/** The same shape `legacy-backend/server/app.js` returns. */
-export function order(input: OrderInput): Json {
-  const orderId = `KH-${input.number}`;
-  const items = input.lines.map((line, i) => {
-    const dish = MENU_ITEMS.find((m) => m.id === line.id);
-    if (!dish) throw new Error(`No dish called ${line.id} in the seed menu`);
+const WEATHER: Weather = {
+  condition: 'Hot & Sunny',
+  mood: 'hot',
+  tempC: 31,
+  humidity: 74,
+  locationLabel: 'Kota Samarahan',
+  isLive: true,
+};
+
+type RoundInput = {
+  number: number;
+  table: number;
+  status: RoundStatus;
+  minutesAgo: number;
+  lines: { dish: string; quantity: number; note?: string; swappedFrom?: string }[];
+  extra?: Partial<Round>;
+};
+
+export function round(input: RoundInput): Round {
+  const id = `round-${input.number}`;
+  const lines = input.lines.map((line, i) => {
+    const dish = MENU.dishes.find((other) => other.name === line.dish);
+    if (!dish) throw new Error(`No dish called ${line.dish} in menu.json`);
     return {
-      lineId: `${orderId}-L${i}`,
-      menuItemId: dish.id,
+      id: `${id}-${i}`,
+      dishId: dish.id,
       name: dish.name,
-      unitPrice: dish.price,
+      unitPriceSen: dish.priceSen,
       quantity: line.quantity,
       note: line.note ?? '',
-      lineTotal: round2(dish.price * line.quantity),
+      lineTotalSen: dish.priceSen * line.quantity,
       swappedFrom: line.swappedFrom ?? null,
     };
   });
-  const subtotal = round2(items.reduce((sum, item) => sum + item.lineTotal, 0));
-  const tax = round2(subtotal * 0.06);
+  const netSen = lines.reduce((sum, line) => sum + line.lineTotalSen, 0);
+  const amountSen = Math.round(netSen * 0.06);
   const at = new Date(NOW.getTime() - input.minutesAgo * 60_000).toISOString();
   return {
-    orderId,
+    id,
     orderNumber: input.number,
-    tableNumber: input.table,
-    items,
-    subtotal,
-    tax,
-    serviceCharge: 0,
-    total: round2(subtotal + tax),
-    currency: 'MYR',
+    tableLabel: String(input.table),
     status: input.status,
-    source: input.source ?? 'QR Self-Order',
+    source: 'qr',
+    lines,
+    totals: {
+      netSen,
+      serviceChargeSen: 0,
+      taxes: [{ class: 'fnb', rateBp: 600, amountSen }],
+      totalSen: netSen + amountSen,
+    },
+    counterNote: '',
     createdAt: at,
     updatedAt: at,
-    posSynced: false,
+    version: 1,
     ...input.extra,
   };
 }
 
-export const COUNTER_EDIT: Json = {
-  modifiedByCounter: true,
+export const COUNTER_EDIT: Partial<Round> = {
   counterNote: 'Out of tiger prawns today',
-  overrideHistory: [
-    { at: NOW.toISOString(), previousTotal: 0, newTotal: 0, summary: 'Swapped 1 dish', note: '' },
-  ],
+  lastEdit: { at: NOW.toISOString(), summary: 'Swapped 1 dish' },
 };
 
-export const BOARD: Json[] = [
-  order({ number: 108, table: 4, status: 'new', minutesAgo: 0, lines: [
-    { id: 'nasi-lemak-aym', quantity: 2, note: 'Less spicy' },
-    { id: 'sarawak-laksa', quantity: 1 },
+const ROUNDS: Round[] = [
+  round({ number: 108, table: 4, status: 'new', minutesAgo: 0, lines: [
+    { dish: 'Nasi Lemak Ayam Berempah', quantity: 2, note: 'Less spicy' },
+    { dish: 'Heritage Sarawak Laksa', quantity: 1 },
   ] }),
-  order({ number: 107, table: 7, status: 'new', minutesAgo: 8, source: 'AI Waiter Assisted', lines: [
-    { id: 'smoked-duck-aglio', quantity: 1 },
+  round({ number: 107, table: 7, status: 'new', minutesAgo: 8, extra: { source: 'ai_waiter' }, lines: [
+    { dish: 'Smoked Duck Aglio Olio', quantity: 1 },
   ] }),
-  order({ number: 106, table: 2, status: 'preparing', minutesAgo: 12, extra: COUNTER_EDIT, lines: [
-    { id: 'buttermilk-chicken-bowl', quantity: 1, swappedFrom: 'Heritage Sarawak Laksa' },
+  round({ number: 106, table: 2, status: 'preparing', minutesAgo: 12, extra: COUNTER_EDIT, lines: [
+    { dish: 'Salted Egg Buttermilk Chicken', quantity: 1, swappedFrom: 'Heritage Sarawak Laksa' },
   ] }),
-  order({ number: 105, table: 1, status: 'ready', minutesAgo: 20, lines: [
-    { id: 'sourdough-chicken-melt', quantity: 2 },
+  round({ number: 105, table: 1, status: 'ready', minutesAgo: 20, lines: [
+    { dish: 'Roasted Chicken & Pesto Melt', quantity: 2 },
   ] }),
-  order({ number: 104, table: 5, status: 'completed', minutesAgo: 75, lines: [
-    { id: 'nasi-lemak-aym', quantity: 1 },
+  round({ number: 104, table: 5, status: 'served', minutesAgo: 75, lines: [
+    { dish: 'Nasi Lemak Ayam Berempah', quantity: 1 },
   ] }),
-  order({ number: 103, table: 3, status: 'cancelled', minutesAgo: 90, lines: [
-    { id: 'sarawak-laksa', quantity: 1 },
+  round({ number: 103, table: 3, status: 'cancelled', minutesAgo: 90, extra: { voidReason: 'Wrong table' }, lines: [
+    { dish: 'Heritage Sarawak Laksa', quantity: 1 },
   ] }),
 ];
+
+/** Figures as the server counts them: before tax, without cancelled orders. */
+export function boardOf(rounds: Round[]): Board {
+  const count = (...states: RoundStatus[]) =>
+    rounds.filter((other) => states.includes(other.status)).length;
+  return {
+    businessDate: '2026-12-30',
+    figures: {
+      active: count('new', 'confirmed', 'preparing', 'ready'),
+      waiting: count('new'),
+      served: count('served', 'completed'),
+      orderValueSen: rounds
+        .filter((other) => other.status !== 'cancelled')
+        .reduce((sum, other) => sum + other.totals.netSen, 0),
+    },
+    rounds,
+  };
+}
+export const BOARD = boardOf(ROUNDS);
 
 const font = (path: string) =>
   readFileSync(fileURLToPath(new URL(`../../node_modules/@fontsource-variable/${path}`, import.meta.url)));
@@ -100,17 +149,22 @@ const FONT_CSS = `
 `;
 
 type MockOptions = {
-  menu?: Json[];
-  board?: Json[];
+  menu?: Menu;
+  outlet?: Outlet;
+  board?: Board;
   /** What the server answers when the diner sends their basket. */
-  placedOrder?: Json;
+  placed?: Round;
+  /** Orders this phone already has. */
+  mine?: Round[];
+  aiReply?: AiReply;
+  /** Answers first. Return false to use the usual answer. */
+  override?: (route: Route, path: string, method: string) => Promise<boolean> | boolean;
 };
 
 /** Answers every request the page makes, so no test touches a network. */
 export async function mockApi(page: Page, options: MockOptions = {}) {
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(() => {
-    sessionStorage.setItem('counterKey', 'test');
     // Smooth scrolling would still be moving when the picture is taken.
     document.addEventListener('DOMContentLoaded', () => {
       document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
@@ -125,27 +179,55 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
       headers: { 'access-control-allow-origin': '*' },
       body: route.request().url().includes('fraunces') ? FRAUNCES : JAKARTA,
     }));
-  await page.route('https://api.open-meteo.com/**', (route) =>
-    route.fulfill({
-      json: { current: { temperature_2m: 31, relative_humidity_2m: 74, weather_code: 1 } },
-      headers: { 'access-control-allow-origin': '*' },
-    }));
 
+  let mine = options.mine ?? [];
   await page.route('**/api/**', async (route) => {
     const request = route.request();
-    const path = new URL(request.url()).pathname;
-    if (path === '/api/menu') return route.fulfill({ json: options.menu ?? MENU_ITEMS });
-    if (path === '/api/orders' && request.method() === 'POST') {
-      return route.fulfill({ status: 201, json: { ...options.placedOrder, token: 'token-1' } });
+    const path = new URL(request.url()).pathname.replace('/api', '');
+    const method = request.method();
+    if (await options.override?.(route, path, method)) return;
+    switch (`${method} ${path}`) {
+      case 'GET /menu':
+        return route.fulfill({ json: options.menu ?? MENU });
+      case 'GET /outlet':
+        return route.fulfill({ json: options.outlet ?? OUTLET });
+      case 'GET /weather':
+        return route.fulfill({ json: WEATHER });
+      case 'GET /events':
+        return route.fulfill({ contentType: 'text/event-stream', body: 'event: hello\ndata: {}\n\n' });
+      case 'GET /guest/rounds':
+        return route.fulfill({ json: mine });
+      case 'POST /guest/rounds':
+        mine = options.placed ? [options.placed] : [];
+        return route.fulfill({ status: 201, json: options.placed });
+      case 'POST /guest/basket/quote':
+        return route.fulfill({ json: quote(request.postDataJSON().lines, options.outlet ?? OUTLET) });
+      case 'POST /guest/ai/messages':
+        return route.fulfill({ json: options.aiReply });
+      case 'POST /guest/ai/added':
+        return route.fulfill({ status: 204 });
+      case 'GET /rounds':
+        return route.fulfill({ json: options.board ?? BOARD });
+      case 'GET /admin/settings':
+        return route.fulfill({ json: SETTINGS });
+      default:
+        throw new Error(`The page called ${method} ${path}, which has no mock`);
     }
-    if (path === '/api/orders') return route.fulfill({ json: options.board ?? BOARD });
-    if (path === '/api/my-orders') {
-      return route.fulfill({ json: options.placedOrder ? [options.placedOrder] : [] });
-    }
-    // The AI answers from its built-in rules when the model can't be reached.
-    if (path === '/api/gemini') return route.fulfill({ status: 503, json: {} });
-    throw new Error(`The page called ${request.method()} ${path}, which has no mock`);
   });
+}
+
+function quote(lines: { dishId: string; quantity: number }[], outlet: Outlet) {
+  const netSen = lines.reduce(
+    (sum, line) =>
+      sum + line.quantity * (MENU.dishes.find((dish) => dish.id === line.dishId)?.priceSen ?? 0),
+    0,
+  );
+  const serviceChargeSen = Math.round((netSen * outlet.serviceChargeBp) / 10_000);
+  const taxes = outlet.taxes
+    .filter((tax) => tax.class === 'fnb')
+    .map((tax) => ({ ...tax, amountSen: Math.round((netSen * tax.rateBp) / 10_000) }));
+  const totalSen = netSen + serviceChargeSen + taxes.reduce((sum, tax) => sum + tax.amountSen, 0);
+  return { totals: { netSen, serviceChargeSen, taxes, totalSen }, unavailable: [] };
 }
 
 /** Waits for fonts and pictures, so a screenshot never catches them half loaded. */
@@ -168,5 +250,10 @@ export async function settled(page: Page) {
 export async function shoot(page: Page, name: string, fullPage = false) {
   await settled(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage });
+  // Chinese letters come from the computer's own fonts, so they are covered.
+  await expect(page).toHaveScreenshot(`${name}.png`, {
+    fullPage,
+    mask: [page.locator('button[lang=zh]')],
+    maskColor: '#ffffff',
+  });
 }

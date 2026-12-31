@@ -2,7 +2,7 @@
 
 For developers. Requirements are in [01-FRS.md](01-FRS.md) and are referred to here by ID. Setup steps are in [03-DEVELOPER-SETUP-GUIDE.md](03-DEVELOPER-SETUP-GUIDE.md).
 
-Status: R1 in full detail, R2 and R3 as extension points only. Draft for approval, 30 December 2026. Step B0 is built, and section 10 holds its measurements.
+Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 and B1 are built (31 December 2026); section 10 holds their measurements.
 
 ## 1. Glossary
 
@@ -137,7 +137,7 @@ A table's status is worked out, not stored twice: Occupied or BillRequested come
 
 ### 3.3 Rust signatures
 
-`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). The rest are the planned shapes for B1 to B5. They were compiled together as signatures.
+`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). B1 built its part under these names: `OrderRound` (accept, advance, cancel, edit) in `order.rs`, `PricingPolicy::total` in `pricing.rs`, `RoundRepository` and `MenuRepository`. The rest are planned shapes, compiled together as signatures.
 
 ```rust
 use domain::{BusinessDate, DomainError, MoneySen, OutletId, RepoError};
@@ -348,7 +348,7 @@ flowchart LR
   C --> D["domain: rules"]
   C -- UnitOfWork --> DB[("PostgreSQL, MySQL or SQLite")]
   C -- EventBus --> E["memory or Redis"]
-  C -- RateLimiter --> E
+  C -- SharedStore --> E
   C -- FileStorage --> F["local folder or S3-compatible"]
   C -- AiModel --> G["Gemini, then built-in rules"]
   C -- WeatherSource --> W["Open-Meteo"]
@@ -358,10 +358,10 @@ flowchart LR
 |---|---|---|---|
 | `UnitOfWork` | SeaORM | SeaORM | B0, built |
 | `EventBus` | `MemoryBus` | `RedisBus` | B0, built |
-| `AiModel` | Built-in rules | Gemini, falling back to the rules after 8 s | B1 |
-| `WeatherSource` | Open-Meteo, cached 15 min | The same, cached in Redis | B1 |
-| `FileStorage` | Folder | S3-compatible, uploaded straight from the browser | B1 |
-| `RateLimiter` | Memory | Redis | B1 for AI, B2 for the rest |
+| `AiModel` | Built-in rules | Gemini, falling back to the rules after 8 s | B1, built |
+| `WeatherSource` | Open-Meteo, cached 15 min | The same, cached in Redis | B1, built |
+| `FileStorage` | Folder | S3-compatible, uploaded straight from the browser | B1, built |
+| `SharedStore`: counts for limits, and short-lived copies | Memory | Redis | B1, built for AI, sign-in and weather. B2 for the rest |
 | `PaymentGateway`, `EInvoice`, `DeliveryChannel` | – | One adapter per provider | R2, R3 |
 
 ### 4.1 One write request
@@ -390,7 +390,7 @@ sequenceDiagram
 
 The reply waits for the publish, because on Vercel nothing may run after it. If Redis is down the order is still saved, and the outbox sends the event later.
 
-**Idempotency.** The key is unique per session. A repeat returns the stored reply. A repeat with a different body is 422.
+**Idempotency.** The key is unique per phone (per session from B3). The row stores the ID of the order it made, so a repeat returns that order as it is now. A repeat with a different body is 422. In B1 one order takes 16 SQL statements, and a test fails above 19.
 
 **A diner sends while the cashier merges.** Both change the session's `version`, so one of them loses. The order command then looks its guest up again. If the session was merged, the guest now belongs to the other one, and the command runs once more there. The diner notices nothing.
 
@@ -425,6 +425,8 @@ sequenceDiagram
 | `bye` | Nothing. The browser reconnects by itself |
 | comment every 20 s | Nothing. It keeps proxies from closing the line |
 
+**The channels are chosen when a stream opens**, from the cookies sent with it. A new phone has no cookie yet, so the menu opens its stream only after the first answer from `/guest/rounds` has brought one. A tab that opens or signs in later asks the tab holding the stream to reconnect.
+
 If the Redis subscription drops, the instance ends its streams instead of leaving them silently deaf. A reconnect that gets 503 makes `EventSource` stop for good, so the client wrapper creates a new one with a growing wait, and starts polling after 10 s without a stream. One tab holds the stream and shares it through `BroadcastChannel`. Diners' streams close when the tab is hidden.
 
 ### 4.3 Printing
@@ -446,9 +448,18 @@ stateDiagram-v2
 
 The agent isn't a browser, so it sends its credential in an `Authorization` header instead of a cookie, and can reach only `/api/agent/*`. The agent owns the physical connection; the server owns routing. Failure behaviour is in FR-INT-03.
 
-### 4.4 Security
+### 4.4 AI Waiter
+
+1. Questions about allergies, health or halal never reach the model. `ai_waiter/safety.rs` answers them from the recorded facts.
+2. Otherwise the server writes the instructions, with the menu, weather and basket, and asks Gemini once. There is no second turn: the reply text for a basket change is written by our own code.
+3. Each tool call becomes a proposed edit. The domain checks the dish, stock and quantity, and takes the price from the menu.
+4. After 8 s, on any fault, or above a limit, the built-in rules answer, and the reply says `"mode": "basic"`.
+5. The phone puts the changes in its basket. Nothing here can send an order.
+
+### 4.5 Security
 
 - **Cookies** are `HttpOnly`, `Secure`, `SameSite=Lax`. Every request that changes something must carry our `Origin`.
+- **B1 stand-ins.** A phone has a random 256-bit cookie, `kopi_guest`. Staff type one shared key, which becomes the cookie `kopi_staff`; ten tries in five minutes per address. B3 and B2 replace them.
 - **PINs** use `argon2id`. Session, device and agent tokens are 256 random bits, stored as SHA-256 hashes.
 - **Approval grants** are used with one guarded update: `used_at` changes from NULL where action, target, amount and expiry all match. Zero rows means refused.
 - **Logs** hold the path but never the query string, and configuration hides connection strings.
@@ -495,16 +506,13 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | B0 | `outlets` v | code(40), name(80), timezone(64), day_end_hour, menu_version, created_at | unique code |
 | B0 | `daily_counters` | **outlet_id, business_date**, last_value | primary key |
 | B0 | `outbox` | channel(80), event(64), entity_id, entity_version, occurred_at, published_at | (published_at, occurred_at) |
-| B1 | `outlet_settings` v | outlet_id, key(64), value text, effective_from | unique (outlet_id, key, effective_from) |
-| B1 | `menu_categories` v | outlet_id, name(60), position | (outlet_id, position) |
-| B1 | `menu_items` v | category_id, legacy_id(120), name(120), description text, price_sen, prep_minutes, halal_status(24), allergens_recorded, tax_class(24), station(40), weather_affinity(64), photo_url(500), is_available, archived_at | unique (outlet_id, legacy_id), (category_id) |
-| B1 | `item_labels` | **item_id, kind(16), value(80)**: tags, aliases, note chips, allergens | primary key |
-| B1 | `idempotency_keys` | **scope(80), key(64)**, body_hash(64), reply text, created_at | primary key, (created_at) |
-| B1 | `order_rounds` v | table_session_id null, order_number, status(24), source(24), is_rush, void_reason(200), business_date, created_at, settled_at | (table_session_id), (outlet_id, business_date, status), (created_at) |
-| B1 | `order_line_items` v | round_id, menu_item_id, guest_id, name(120), variant_name(60), unit_price_sen, quantity, note(200), tax_class(24), voided_at, void_reason(200) | (round_id) |
-| B1 | `order_line_modifiers` | line_id, modifier_id, name(80), price_sen | (line_id) |
-| B1 | `payments` | bill_id null, shift_id null, method(24), amount_sen, tendered_sen, rounding_sen, reference(80), business_date, created_at, voided_at | (bill_id), (shift_id), (business_date) |
-| B1 | `ai_suggestions` | guest_ref(64), menu_item_id, stage(16), business_date, created_at | (outlet_id, business_date) |
+| B1 | `outlet_settings` | **outlet_id, setting_key(64), effective_from**, value text | primary key |
+| B1 | `menu_categories` | outlet_id, name(60), position | – |
+| B1 | `menu_items` v | outlet_id, category_id, legacy_id(120), name(120), description text, price_sen, prep_minutes, remarks(200), halal_status(24), allergens_recorded, tax_class(24), photo_url(500), icon(24), tint_from(7), tint_to(7), is_best_seller, is_today_special, is_available, position, archived_at | unique (outlet_id, legacy_id) |
+| B1 | `item_labels` | **item_id, kind(16), position**, value(80): tags, aliases, note chips, allergens, weather | primary key |
+| B1 | `order_rounds` v | outlet_id, order_number, business_date, table_label(20), guest_hash(64), source(24), status(24), counter_note(200), void_reason(200), last_edit_summary(500), last_edit_at, created_at, updated_at. B3 adds table_session_id; B4 adds is_rush; B5 adds settled_at | (outlet_id, business_date, status), (outlet_id, status), (guest_hash, business_date) |
+| B1 | `order_line_items` | round_id, position, menu_item_id, name(120), unit_price_sen, quantity, note(200), tax_class(24), swapped_from(120). B3 adds guest_id; B4 adds variant_name, voided_at, void_reason and the table `order_line_modifiers` | (round_id) |
+| B1 | `payments`, `idempotency_keys`, `ai_suggestions` | See the [migration](../backend/crates/migration/src/m20261231_000002_menu_and_orders.rs). Only the import writes payments, with the method `legacy_unknown` | in the migration |
 | B2 | `staff` v | name(80), role(24), is_approver, pin_hash(200), language(8), archived_at | (outlet_id) |
 | B2 | `devices` | name(80), token_hash(64), registered_by, revoked_at | unique token_hash |
 | B2 | `pin_attempts` v | **device_id, staff_id**, failures, locked_until | primary key |
@@ -529,7 +537,7 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 
 ### 5.2 First migration
 
-[`m20261230_000001_foundation.rs`](../backend/crates/migration/src/m20261230_000001_foundation.rs) creates the three B0 tables with SeaORM's builder. Each step adds its own migration, so a table never exists before the code that uses it.
+[`m20261230_000001_foundation.rs`](../backend/crates/migration/src/m20261230_000001_foundation.rs) creates the three B0 tables with SeaORM's builder. [`m20261231_000002_menu_and_orders.rs`](../backend/crates/migration/src/m20261231_000002_menu_and_orders.rs) adds B1's. Each step adds its own migration, so a table never exists before the code that uses it.
 
 ### 5.3 How each portability rule is met
 
@@ -538,7 +546,7 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | Builder migrations only | `crates/migration`. The one place with SQL text is the test helper that creates scratch databases |
 | UUIDv7 made in Rust | `Uuid::now_v7()`, `auto_increment = false`, `exec_without_returning` |
 | Money is `BIGINT` sen | `MoneySen(i64)`, checked arithmetic. Contract test beyond 53 bits |
-| Enums as text | `DeriveActiveEnum` on `VARCHAR(24)` |
+| Enums as text | The domain's `text_enum!` gives each enum its words, stored in `VARCHAR(24)`. An unknown word in a row is an error, not a panic |
 | Explicit string lengths | `string_len` in migrations **and** a check in the domain, because SQLite ignores column lengths |
 | UTC time | `BIGINT` milliseconds. The builder's date columns on MySQL keep whole seconds only, so a saved time would come back different |
 | `BusinessDate` | Worked out in Rust, stored as `DATE` |
@@ -588,25 +596,30 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 | Who | Endpoints | Step |
 |---|---|---|
 | Anyone | `GET /health/live`, `GET /health/ready` | B0, built |
-| Anyone | `GET /menu` (ETag from `menu_version`), `GET /outlet`, `GET /weather` | B1 |
-| Guest | `POST /guest/ai/messages` | B1 |
+| Anyone | `GET /menu` (ETag from `menu_version`, read from the database), `GET /outlet`, `GET /weather` | B1, built |
+| Guest | `POST /guest/ai/messages`, `POST /guest/ai/added` | B1, built |
 | Guest | `POST /guest/session` (QR key), `GET /guest/session` | B3 |
-| Guest | `GET /guest/basket`, `POST, PATCH, DELETE /guest/basket/lines`, `POST /guest/basket/quote` | B1 quote, B3 rest |
-| Guest | `POST /guest/rounds`, `GET /guest/rounds`, `POST /guest/rounds/{id}/copy` | B1, copy in B4 |
+| Guest | `GET /guest/basket`, `POST, PATCH, DELETE /guest/basket/lines`, `POST /guest/basket/quote` | B1 quote, built. B3 rest |
+| Guest | `POST /guest/rounds`, `GET /guest/rounds`, `POST /guest/rounds/{id}/copy` | B1, built. Copy in B4 |
 | Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, B5 |
+| Staff | `POST /staff/sign-in` with the shared key | B1, built, until B2 |
 | Staff | `POST /staff/devices`, `POST /staff/sign-in`, `POST /staff/switch`, `POST /staff/approvals` | B2 |
-| Staff | `GET /rounds`, `PATCH /rounds/{id}`, `POST /rounds/{id}/accept`, `/start`, `/ready`, `/serve`, `/cancel`, `/void`, `/rush` | B1 on |
+| Staff | `GET /rounds`, `PATCH /rounds/{id}`, `POST /rounds/{id}/accept`, `/start`, `/ready`, `/serve`, `/cancel` | B1, built |
+| Staff | `POST /rounds/{id}/void`, `/rush` | B4 |
 | Staff | `GET /tables`, `POST /sessions`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/close` (until B5) | B3 |
 | Kitchen | `GET /kitchen/tickets`, `POST /kitchen/tickets/{id}/start`, `/ready` | B4 |
-| Menu | `PUT, DELETE /menu/items/{id}`, `POST /menu/items/{id}/availability`, `/portions`, `POST /menu/photos` | B1, B4 |
+| Menu | `POST /menu/items`, `PUT, DELETE /menu/items/{id}`, `POST /menu/items/{id}/availability`, `POST /menu/categories`, `PUT /menu/categories/{id}`, `POST /menu/photos` | B1, built. `/portions` in B4 |
 | Billing | `POST /sessions/{id}/bill`, `POST /bills/{id}/reopen`, `/splits`, `/discounts`, `/payments`, `POST /payments/{id}/void`, `/refunds` | B5 |
 | Shifts | `POST /shifts`, `/shifts/{id}/cash`, `/count`, `/close`, `GET /shifts/{id}/z-report` | B5 |
-| Admin | `/admin/settings`, `/admin/staff`, `/admin/audit`, `/admin/reports/*`, `/admin/printing/*` | B1 to B6 |
+| Admin | `GET, PUT /admin/settings` | B1, built |
+| Admin | `/admin/staff`, `/admin/audit`, `/admin/reports/*`, `/admin/printing/*` | B2 to B6 |
 | Agent | `POST /agent/connect`, `GET /agent/events`, `GET /agent/jobs`, `POST /agent/jobs/{id}/claim`, `/result` | B4 |
-| Live | `GET /events` | B1 |
+| Live | `GET /events` | B1, built |
 | Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0, removed in B3 |
 
-Sending the basket (`Idempotency-Key: 01a2c603-…`):
+**Photos.** `POST /menu/photos {"format":"webp"}` returns one link for 320 pixels and one for 640. The browser resizes the photo and sends each size there. Safari can't make WebP, so it asks for `jpeg`. The 640 address goes into the dish; the small one is the same name ending in `-320`.
+
+Sending the basket from B3 (`Idempotency-Key: 01a2c603-…`). In B1 the body is `tableLabel` and `lines`:
 
 ```json
 { "basketVersion": 7, "scope": "everyone" }
@@ -649,16 +662,16 @@ Quote (`POST /guest/basket/quote`):
 | Needs a manager | 403 | `approval_needed`, with `action` and `amountSen` |
 | Not found | 404 | `not_found` |
 | Someone else changed it | 409 | `version_conflict`, `basket_already_sent`, `already_paid`, `duplicate` |
-| A rule says no (`DomainError`) | 422 | `rule_violation`, `invalid_transition`, `lines_unavailable`, `ordering_paused` |
+| A rule says no (`DomainError`) | 422 | `rule_violation` with `field`, `invalid_transition`, `lines_unavailable`, `ordering_paused` |
 | Too many requests | 429 | `slow_down`, with `Retry-After` |
-| Database busy, or live updates down | 503 | `busy`, `live_updates_down` |
+| Database busy, live updates down, or no photo storage | 503 | `busy`, `live_updates_down`, `photos_off` |
 | Anything unexpected | 500 | `internal`. Details go to the log only |
 
 ## 7. Frontend
 
 ### 7.1 Where each component goes
 
-| Today | B1 onwards (`frontend/src/`) |
+| Original | Now (`frontend/src/`) |
 |---|---|
 | `pages/MenuPage.jsx` | `features/guest-menu/MenuPage.tsx` |
 | `components/MenuCard.jsx`, `SpotlightStrip.jsx` | `features/guest-menu/` |
@@ -668,15 +681,17 @@ Quote (`POST /guest/basket/quote`):
 | `pages/CounterPage.jsx` | `features/order-board/CounterPage.tsx` |
 | `OrderTicket` inside `CounterPage.jsx` | `features/order-board/OrderTicket.tsx` |
 | `components/OrderOverrideModal.jsx` | `features/order-board/` |
-| `components/MenuManagerPanel.jsx` | `features/menu-manager/` |
+| `components/MenuManagerPanel.jsx` | `features/menu-manager/MenuManagerPanel.tsx`, `DishEditorModal.tsx` |
 | `components/TableQrModal.jsx` | `features/tables/` |
-| `services/*.js` | Typed hooks in each feature, over `api/client.ts` |
+| `services/*.js` | Typed hooks in `api/queries.ts` (diners) and `api/staff.ts`, over `api/client.ts` |
 | `utils/audioChime.js` | `shared/audioChime.ts` |
-| `data/menuItems.js` | Removed. `formatRM` becomes `shared/formatSen.ts` |
+| `data/menuItems.js` | Removed. `formatRM` becomes `formatSen` in `shared/money.ts` |
 
-New: `features/kitchen`, `features/billing`, `features/shifts`, `features/staff`, `features/admin`. What each keeps and gains is in section 3 of the brief.
+New in B1: `features/admin/SettingsPage.tsx`. Later: `features/kitchen`, `features/billing`, `features/shifts`, `features/staff`. What each keeps and gains is in section 3 of the brief.
 
-**Rules.** Same markup, classes and wording. New components use the `@theme` colour tokens. A guest route never imports from a staff feature; a lint rule and the bundle budget both check it.
+**Rules.** Same markup, classes and wording. New components use the `@theme` colour tokens. A guest route never imports from a staff feature, and the bundle budget checks it.
+
+**Languages.** `i18n/guest.ts` and `i18n/staff.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English.
 
 ### 7.2 Server state
 
@@ -693,14 +708,14 @@ New: `features/kitchen`, `features/billing`, `features/shifts`, `features/staff`
 | Action | Shown before the server replies? | If it fails |
 |---|---|---|
 | Basket add, change, remove | Yes | Put back the previous basket, show a toast |
-| Sold-out toggle, kitchen start and ready | Yes | Put back the previous state, show a toast |
+| Sold-out toggle, kitchen start and ready | From B4. B1 waits for the reply | Put back the previous state, show a toast |
 | Send order, payment, void, discount, close shift | **Never** | Button stays disabled with a spinner. Order retries reuse the same key |
 
 Zustand holds only the unsent basket copy (saved on the phone), open drawers, language and sound. Server data never goes there.
 
 ## 8. Folder structure and tests
 
-The structure is section 11 of the brief. During B0 the old Hono server sits in `legacy-backend/`, because both can't own `backend/api/index`. B1 deletes it.
+The structure is section 11 of the brief.
 
 | Layer | Tool | Covers | Runs |
 |---|---|---|---|
@@ -709,19 +724,20 @@ The structure is section 11 of the brief. During B0 the old Hono server sits in 
 | Event bus | `infra/tests/redis_bus.rs` | Delivery between instances, dropped subscriptions | Every pull request |
 | API | `api/tests` | Permissions, codes, retries, races | Every pull request |
 | Types | `npm run api:generate`, then `git diff` | Rust and TypeScript agree | Every pull request |
-| Screens | Playwright | 78 baseline pictures, then full flows | Every pull request |
+| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 94 baseline pictures, behaviour | Every pull request |
+| Whole app | Playwright, `npm run test:live` | Two or three browsers on the real server with SQLite | Every pull request |
 | Print agent | Simulated printer, picture comparison | FR-INT-03, both paper widths, three languages | From P1 |
 | Deployment | `scripts/staging-check.mjs` | Health, streams past 300 s, two instances | After each staging deploy |
 
 | Race | Test | Step |
 |---|---|---|
 | Diner sends while the cashier merges | `api: send_during_merge` | B3 |
-| Dish sells out in a basket | `api: sold_out_at_submit` | B1 |
+| Dish sells out in a basket | `api: sold_out_at_submit_names_the_dish_and_orders_nothing` | B1 |
 | Two phones send the shared basket | `api: basket_sends_once` | B3 |
 | Many order the last portions | `contract: last_portions` | B4 |
 | Two cashiers settle one bill | `api: settle_once` | B5 |
 | Two agents claim one job | `contract: claim_once` | B4 |
-| Network drops after commit | `api: retry_after_lost_reply` | B1 |
+| Network drops after commit | `api: same_key_returns_same_order`, `ten_taps_at_once_make_one_order`; `playwright: sending again after a lost connection` | B1 |
 
 ## 9. Hosting
 
@@ -732,7 +748,9 @@ The structure is section 11 of the brief. During B0 the old Hono server sits in 
 - Migrations run before a new version goes live, and are additive within one release, so the old version keeps working during a deploy.
 - **Leaving Vercel** means running `crates/server` in a container. The router and adapters are the same.
 
-## 10. B0 measurements
+## 10. Measurements
+
+### 10.1 B0
 
 Taken on one Linux machine with everything local, so they prove behaviour, not speed on Vercel.
 
@@ -744,6 +762,20 @@ Taken on one Linux machine with everything local, so they prove behaviour, not s
 | The same with `DB_POOLED=on` | 0 failed, three runs |
 | Two instances (one plain server, one Vercel binary run locally) sharing Redis, 6 streams for 330 s | 642 deliveries, 0 missed, 321 between instances, 95% within 10 ms. All 6 streams closed cleanly at 240 s and reconnected |
 | SQL statements for the smallest write that also publishes an event | 5: `BEGIN`, insert, `COMMIT`, look for unsent events, mark as sent |
-| Guest JavaScript | 128.4 kB gzip, unchanged. B1 must bring it down |
+| Guest JavaScript | 128.4 kB gzip, unchanged |
 
 **Not measured yet, because it needs the real accounts:** anything on Vercel itself, Prisma Postgres and its pooled address, and Upstash's command and memory use. Section 5 of the developer guide has the steps.
+
+### 10.2 B1
+
+| Check | Result |
+|---|---|
+| Rust tests | 108 passed. The 21 contract tests also passed on PostgreSQL 16 and MySQL 8.0 |
+| 20 orders at once | 20 different numbers, none lost |
+| Ten taps at once with one key | One order |
+| SQL statements for one order | 16 |
+| Guest JavaScript | 125.3 kB gzip, no staff code |
+| Six sample photos | 4.9 MB before; each card photo is now under 80 kB |
+| Import of a made-up old database (16 dishes, 6 orders, RM 152.32) | Totals agree to the sen on all three databases. A second import is refused |
+
+**Not tested in B1:** a real Gemini key, a real S3 store, live weather, Safari, and the import of your real data. The machine used for building can't reach those.

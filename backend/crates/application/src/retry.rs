@@ -16,15 +16,19 @@ where
     for round in 0..RETRIES {
         match attempt().await {
             Err(RepoError::Busy) => {
-                let ceiling = 20_u64 << round;
-                let wait = rand::rng().random_range(ceiling / 2..=ceiling);
-                tracing::debug!(round, wait_ms = wait, "database busy, trying again");
-                tokio::time::sleep(Duration::from_millis(wait)).await;
+                tracing::debug!(round, "database busy, trying again");
+                tokio::time::sleep(wait(round + 1)).await;
             }
             done => return done,
         }
     }
     attempt().await
+}
+
+/// A random pause that doubles with each attempt, starting at 1.
+pub(crate) fn wait(attempt: u32) -> Duration {
+    let ceiling = 10_u64 << attempt.min(6);
+    Duration::from_millis(rand::rng().random_range(ceiling / 2..=ceiling))
 }
 
 #[cfg(test)]

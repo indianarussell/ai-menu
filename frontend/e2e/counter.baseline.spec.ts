@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockApi, shoot } from './support/mock-api';
+import { boardOf, mockApi, shoot } from './support/mock-api';
 
 async function openCounter(page: Page, options: Parameters<typeof mockApi>[1] = {}) {
   await mockApi(page, options);
@@ -17,7 +17,7 @@ test('order board', async ({ page }) => {
 });
 
 test('empty order board', async ({ page }) => {
-  await openCounter(page, { board: [] });
+  await openCounter(page, { board: boardOf([]) });
   await shoot(page, 'board-empty', true);
 });
 

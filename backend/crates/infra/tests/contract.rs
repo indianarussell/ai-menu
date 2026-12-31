@@ -3,11 +3,13 @@
 //!
 //! Each test gets its own empty database, so tests can run in parallel.
 
-use application::UnitOfWork;
+use application::{RetryRecord, SuggestionStage, UnitOfWork};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use domain::{
-    BusinessDate, Channel, DayEndHour, DomainEvent, EventEnvelope, Outlet, OutletCode, OutletId,
-    OutletName, RepoError,
+    BasisPoints, BusinessDate, Category, CategoryId, Channel, DayEndHour, Dish, DishDraft, DishId,
+    DomainEvent, EventEnvelope, HalalStatus, LineEdit, MoneySen, Mood, NewRound, OrderLine,
+    OrderRound, OrderSource, Outlet, OutletCode, OutletId, OutletName, OutletSettings, Payment,
+    PaymentId, RepoError, RoundStatus, TaxClass,
 };
 use infra::{Database, dialect::Dialect, self_check};
 use sea_orm::{ConnectionTrait, Statement};
@@ -112,13 +114,14 @@ async fn load(db: &Database, code: &str) -> Option<Outlet> {
 #[tokio::test]
 async fn migrations_go_up_down_and_up_again() {
     let test = TestDb::empty().await;
-    assert_eq!(test.db.pending_migrations().await.unwrap().len(), 1);
+    let steps = u32::try_from(test.db.pending_migrations().await.unwrap().len()).unwrap();
+    assert!(steps >= 2);
     test.db.migrate_up().await.unwrap();
     test.db.migrate_up().await.unwrap();
     assert!(test.db.pending_migrations().await.unwrap().is_empty());
     save(&test.db, &outlet("one")).await;
 
-    test.db.migrate_down(1).await.unwrap();
+    test.db.migrate_down(steps).await.unwrap();
     test.db.migrate_up().await.unwrap();
     assert!(load(&test.db, "one").await.is_none(), "the table should be new and empty");
     test.drop().await;
@@ -288,6 +291,245 @@ async fn unsent_events_come_back_oldest_first_until_marked() {
 
     session.outbox().mark_published(&[older.id], moment(6_000)).await.unwrap();
     assert_eq!(session.outbox().unpublished_before(cutoff, 10).await.unwrap(), vec![newer]);
+    drop(session);
+    test.drop().await;
+}
+
+fn day(d: u32) -> BusinessDate {
+    BusinessDate::from_date(NaiveDate::from_ymd_opt(2026, 12, d).unwrap())
+}
+
+/// An outlet with one category and one dish that uses every column.
+async fn cafe(db: &Database) -> (OutletId, Dish) {
+    let cafe = outlet("cafe");
+    save(db, &cafe).await;
+    let category = Category { id: CategoryId::generate(), name: "Mains".into(), position: 0 };
+    let draft = DishDraft {
+        category: category.id,
+        name: "Nasi Lemak 椰浆饭".into(),
+        description: "x".repeat(1_000),
+        price: MoneySen::new(1890),
+        prep_minutes: 12,
+        tags: vec!["Spicy".into(), "Chef's Special".into()],
+        aliases: vec!["nasi".into()],
+        note_chips: vec!["Less spicy".into(), "Extra sambal".into()],
+        remarks: "Contains peanuts".into(),
+        allergens: Some(vec!["Peanut".into(), "Egg".into()]),
+        halal: HalalStatus::MuslimFriendly,
+        tax_class: TaxClass::Fnb,
+        moods: vec![Mood::Rainy, Mood::Evening],
+        photo_url: Some("/images/a.webp".into()),
+        icon: "fries".into(),
+        tint: ("#F6E1C8".into(), "#E9B996".into()),
+        is_best_seller: true,
+        is_today_special: false,
+        is_available: true,
+    };
+    let dish = Dish::create(DishId::generate(), Some("nasi-lemak".into()), 5, draft).unwrap();
+    let tx = db.begin().await.unwrap();
+    tx.menu().insert_category(cafe.id, &category).await.unwrap();
+    tx.menu().insert_dish(cafe.id, &dish).await.unwrap();
+    tx.commit().await.unwrap();
+    (cafe.id, dish)
+}
+
+fn new_round(dish: &Dish, number: i64, on: BusinessDate) -> OrderRound {
+    let line = OrderLine::from_dish(dish, 2, "No egg 不要蛋").unwrap();
+    let new = NewRound {
+        number,
+        business_date: on,
+        table_label: "4".into(),
+        guest_hash: Some("a".repeat(64)),
+        source: OrderSource::Qr,
+        lines: vec![line],
+    };
+    OrderRound::open(new, moment(number)).unwrap()
+}
+
+#[tokio::test]
+async fn a_dish_reads_back_identical() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let session = test.db.session().await.unwrap();
+    assert_eq!(session.menu().dishes(cafe).await.unwrap(), std::slice::from_ref(&dish));
+    assert_eq!(session.menu().find_dish(cafe, dish.id).await.unwrap(), Some(dish.clone()));
+    let elsewhere = OutletId::generate();
+    assert_eq!(session.menu().find_dish(elsewhere, dish.id).await.unwrap(), None);
+
+    let mut copy = dish.clone();
+    copy.id = DishId::generate();
+    let again = session.menu().insert_dish(cafe, &copy).await;
+    assert!(matches!(again, Err(RepoError::Duplicate)), "same old ID: {again:?}");
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn sold_out_and_a_price_edit_are_both_kept() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let session = test.db.session().await.unwrap();
+    let menu = session.menu();
+    // The owner opened the editor. Meanwhile the kitchen marks the dish sold out, twice.
+    menu.set_available(cafe, dish.id, false).await.unwrap();
+    menu.set_available(cafe, dish.id, false).await.unwrap();
+
+    let mut draft = dish.details.clone();
+    draft.price = MoneySen::new(1990);
+    draft.tags = vec!["Spicy".into()];
+    draft.is_available = menu.find_dish(cafe, dish.id).await.unwrap().unwrap().details.is_available;
+    let saved = menu.save_dish(&dish.with(draft).unwrap()).await.unwrap();
+    let now = menu.find_dish(cafe, dish.id).await.unwrap().unwrap();
+    assert_eq!(now, saved);
+    assert_eq!((now.details.price.sen(), now.details.is_available), (1990, false));
+
+    let late = menu.save_dish(&dish).await;
+    assert!(matches!(late, Err(RepoError::VersionConflict)), "{late:?}");
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn an_archived_dish_leaves_the_menu_but_not_past_orders() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let round = new_round(&dish, 1, day(30));
+    let session = test.db.session().await.unwrap();
+    session.rounds().insert(cafe, &round).await.unwrap();
+    session.menu().archive_dish(cafe, dish.id).await.unwrap();
+    assert!(session.menu().dishes(cafe).await.unwrap().is_empty());
+    assert_eq!(session.rounds().find(cafe, round.id).await.unwrap(), Some(round));
+    let twice = session.menu().archive_dish(cafe, dish.id).await;
+    assert!(matches!(twice, Err(RepoError::NotFound)));
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn an_edited_round_reads_back_identical_and_only_once() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let round = new_round(&dish, 1, day(30));
+    let session = test.db.session().await.unwrap();
+    session.rounds().insert(cafe, &round).await.unwrap();
+
+    let mut edited = round.clone();
+    let line = round.lines[0].id;
+    edited
+        .edit(
+            vec![
+                LineEdit::Swap { line, dish: &dish, quantity: 1, note: String::new() },
+                LineEdit::Add { dish: &dish, quantity: 3, note: "Added by counter".into() },
+            ],
+            "Out of prawns",
+            moment(50),
+        )
+        .unwrap();
+    edited.cancel("Guest left", moment(60)).unwrap();
+    let saved = session.rounds().save(&edited).await.unwrap();
+    assert_eq!(saved.version, 2);
+    assert_eq!(session.rounds().find(cafe, round.id).await.unwrap(), Some(saved));
+
+    let late = session.rounds().save(&round).await;
+    assert!(matches!(late, Err(RepoError::VersionConflict)), "{late:?}");
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn the_board_shows_today_and_anything_still_open() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let old_open = new_round(&dish, 1, day(29));
+    let mut old_done = new_round(&dish, 2, day(29));
+    old_done.status = RoundStatus::Completed;
+    let mut today_done = new_round(&dish, 3, day(30));
+    today_done.status = RoundStatus::Served;
+    let today = new_round(&dish, 4, day(30));
+    let session = test.db.session().await.unwrap();
+    for round in [&old_open, &old_done, &today_done, &today] {
+        session.rounds().insert(cafe, round).await.unwrap();
+    }
+    let numbers = |rounds: Vec<OrderRound>| rounds.iter().map(|r| r.number).collect::<Vec<_>>();
+    assert_eq!(numbers(session.rounds().board(cafe, day(30)).await.unwrap()), [4, 3, 1]);
+
+    let mine = session.rounds().by_guest(cafe, &"a".repeat(64), day(30)).await.unwrap();
+    assert_eq!(numbers(mine), [4, 3]);
+    assert!(session.rounds().by_guest(cafe, "someone else", day(30)).await.unwrap().is_empty());
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn settings_can_be_saved_twice_on_one_day() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let mut settings = OutletSettings { address: "1 Jalan Satok".into(), ..Default::default() };
+    for rate in [500, 1000] {
+        settings.service_charge = BasisPoints::new(rate).unwrap();
+        let tx = test.db.begin().await.unwrap();
+        tx.settings().put(cafe, &settings.to_rows(day(30))).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let session = test.db.session().await.unwrap();
+    let rows = session.settings().all(cafe).await.unwrap();
+    assert_eq!(OutletSettings::from_rows(&rows, day(30)).unwrap(), settings);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_retry_key_works_once_per_phone() {
+    let test = TestDb::migrated().await;
+    let record = RetryRecord { body_hash: "b".repeat(64), result_id: Uuid::now_v7() };
+    let session = test.db.session().await.unwrap();
+    let keys = session.retry_keys();
+    keys.claim("phone-1", "k", &record, moment(0)).await.unwrap();
+    let again = keys.claim("phone-1", "k", &record, moment(1)).await;
+    assert!(matches!(again, Err(RepoError::Duplicate)), "{again:?}");
+    keys.claim("phone-2", "k", &record, moment(0)).await.unwrap();
+    assert_eq!(keys.find("phone-1", "k").await.unwrap(), Some(record));
+    assert_eq!(keys.find("phone-1", "other").await.unwrap(), None);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn suggestions_come_back_newest_first_without_repeats() {
+    let test = TestDb::migrated().await;
+    let cafe = OutletId::generate();
+    let (a, b) = (DishId::generate(), DishId::generate());
+    let session = test.db.session().await.unwrap();
+    let log = session.suggestions();
+    for (dishes, at) in [(vec![a, b], 0), (vec![b], 100)] {
+        log.record(cafe, "me", &dishes, SuggestionStage::Shown, day(30), moment(at)).await.unwrap();
+    }
+    log.record(cafe, "you", &[a], SuggestionStage::Shown, day(30), moment(200)).await.unwrap();
+    let since = |at| log.dishes_since("me", SuggestionStage::Shown, day(30), moment(at));
+    assert_eq!(since(0).await.unwrap(), [b, a]);
+    assert_eq!(since(50).await.unwrap(), [b]);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn payment_totals_are_exact() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let session = test.db.session().await.unwrap();
+    for sen in [self_check::LARGEST_TESTED_AMOUNT.sen(), 1] {
+        let payment = Payment {
+            id: PaymentId::generate(),
+            round: None,
+            method: "legacy_unknown".into(),
+            amount: MoneySen::new(sen),
+            business_date: day(30),
+            created_at: moment(0),
+        };
+        session.payments().insert(cafe, &payment).await.unwrap();
+    }
+    let total = session.payments().total_for_method(cafe, "legacy_unknown").await.unwrap();
+    assert_eq!(total.sen(), self_check::LARGEST_TESTED_AMOUNT.sen() + 1);
     drop(session);
     test.drop().await;
 }
