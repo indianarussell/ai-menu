@@ -146,3 +146,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:live
+      # The same tests with the Docker image serving the pages instead of Vite.
+      - run: docker build -t kopi-web .
+      - run: npm run test:live
+        env:
+          LIVE_WEB_COMMAND: docker run --rm --network host -e PORT -e BACKEND_URL kopi-web

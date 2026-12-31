@@ -742,7 +742,7 @@ The structure is section 11 of the brief.
 ## 9. Hosting
 
 - One customer, one deployment: own Vercel projects, database, Redis and file storage, from the same code.
-- Both projects run in Singapore (`sin1`). `frontend/` rewrites `/api/*` to `backend/`, so the browser sees one origin.
+- Both projects run in Singapore (`sin1`). On any host, whatever serves the pages passes `/api/*` to `BACKEND_URL`, so the browser sees one origin. That is why cookies can stay `SameSite=Lax` and the API sends no CORS headers. The setting is checked in `config/backendUrl.ts` (Vite, Vercel) and `nginx/10-backend-url.envsh` (Docker).
 - The server refuses to start on Vercel with SQLite or with `EVENT_BUS=memory`.
 - The pool is lazy: a server that starts while the database is down still answers `/health/live`.
 - Migrations run before a new version goes live, and are additive within one release, so the old version keeps working during a deploy.

@@ -1,0 +1,18 @@
+# nginx's own start script runs this before it fills in the template. It stops
+# the container with a clear message when BACKEND_URL is missing or wrong.
+case "${BACKEND_URL%/}" in
+    "")
+        echo "BACKEND_URL is not set. Example: https://api.example.com" >&2
+        exit 1
+        ;;
+    http://*/* | https://*/*)
+        echo "BACKEND_URL must stop after the domain, without /api. Example: https://api.example.com" >&2
+        exit 1
+        ;;
+    http://?* | https://?*) ;;
+    *)
+        echo "BACKEND_URL must start with http:// or https://, not \"$BACKEND_URL\"" >&2
+        exit 1
+        ;;
+esac
+export BACKEND_URL="${BACKEND_URL%/}"

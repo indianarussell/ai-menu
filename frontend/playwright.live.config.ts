@@ -45,9 +45,12 @@ export default defineConfig({
       },
     },
     {
-      command: `npm run dev -- --port ${WEB_PORT} --strictPort --host 127.0.0.1`,
+      // CI also runs these tests through the Docker image.
+      command:
+        process.env.LIVE_WEB_COMMAND ??
+        `npm run dev -- --port ${WEB_PORT} --strictPort --host 127.0.0.1`,
       url: `http://127.0.0.1:${WEB_PORT}`,
-      env: { API_TARGET: `http://127.0.0.1:${API_PORT}` },
+      env: { BACKEND_URL: `http://127.0.0.1:${API_PORT}`, PORT: String(WEB_PORT) },
     },
   ],
 });

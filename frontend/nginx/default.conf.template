@@ -1,0 +1,47 @@
+# Serves the built pages and passes /api to the backend. Docker's nginx image
+# fills in ${...} when it starts, so one image works for every customer.
+
+server {
+    listen ${PORT};
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json;
+
+    location /api/ {
+        # A variable makes nginx look the name up again when the backend moves,
+        # and start even while the backend is down.
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+        set $backend ${BACKEND_URL};
+        proxy_pass $backend;
+
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+        # Replaces whatever the visitor sent, so nobody can pretend to be another address.
+        proxy_set_header X-Forwarded-For $remote_addr;
+
+        # Live updates: send each one at once, and let a stream run its 240 seconds.
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+
+    # These names change with every build, so a browser may keep them for good.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+
+    location /images/ {
+        add_header Cache-Control "public, max-age=86400";
+    }
+}

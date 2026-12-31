@@ -44,6 +44,8 @@ npm run dev
 
 `curl http://localhost:3001/api/health/ready` should show `"ready":true` with `sqlite` and `memory`.
 
+If the backend isn't on port 3001, copy `frontend/.env.example` to `frontend/.env`, change `BACKEND_URL`, and restart `npm run dev`.
+
 SST is off until you enter an SST number in the settings. The AI Waiter uses its built-in rules until you set `GEMINI_API_KEY`.
 
 ### 2.1 Bring the old menu and orders over
@@ -98,7 +100,7 @@ Then repeat `migrate` and `outlet-init` from section 2. The new database starts 
 | `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | The S3-compatible store | `https://s3.ap-southeast-1.amazonaws.com` | The storage provider | With `s3` |
 | `STORAGE_PUBLIC_URL` | Where diners load photos from | `https://img.example.com` | The storage provider | With `s3` |
 | `COOKIE_SECRET`, `APP_ORIGIN` | Sign-in cookies | – | 32 random bytes; the site's address | From B2 |
-| `API_TARGET` | Where the frontend's dev server sends `/api` | `http://localhost:3001` | – | Local frontend |
+| `BACKEND_URL` | **Frontend only.** Where the backend runs, without `/api` at the end | `https://api.example.com` | The backend's address | Everywhere. Locally it defaults to `http://localhost:3001` |
 
 Staging, production and each customer use separate values for all of them.
 
@@ -136,8 +138,9 @@ Staging, production and each customer use separate values for all of them.
 
 **Frontend.**
 
-1. Edit `frontend/vercel.json` on the `staging` branch: replace `YOUR-BACKEND.vercel.app` with the backend's address. Commit and push.
-2. Add a second Vercel project with **Root Directory** `frontend` and **Production Branch** `staging`.
+1. Add a second Vercel project with **Root Directory** `frontend` and **Production Branch** `staging`.
+2. Add the variable `BACKEND_URL` with the backend's address, such as `https://kopi-api-staging.vercel.app`. Tick **Preview** too if you use preview deployments.
+3. Deploy. `frontend/vercel.ts` reads the variable during the build, and the build stops with a clear message if it is missing or wrong. After changing it, **redeploy**.
 
 The browser must see one address for both, because the cookies only travel there. The menu starts empty: add dishes in the Menu Manager, or import the old ones (2.1).
 
@@ -182,6 +185,33 @@ B0 is finished when this table is filled in.
 | Upstash | 500,000 commands | Measure in 5.6 |
 
 A live restaurant needs Vercel Pro and its own paid Redis.
+
+### 5.8 Other hosts and servers
+
+`BACKEND_URL` works the same way everywhere. The browser sees one address, and whatever serves the pages passes `/api` on. The backend can run anywhere, and **no CORS settings are needed**.
+
+| The pages are on | What reads `BACKEND_URL` | A change needs |
+|---|---|---|
+| Your computer | `vite.config.ts`, from `frontend/.env` | Restart `npm run dev` |
+| Vercel | `vercel.ts` | Redeploy |
+| Any server with Docker | `nginx/default.conf.template` | Restart the container |
+
+**Docker with nginx.** The image doesn't contain the address, so one image works for every customer.
+
+```bash
+cd frontend
+docker build -t kopi-web .
+docker run -d --name kopi-web -p 8080:80 -e BACKEND_URL=https://api.example.com kopi-web
+curl http://localhost:8080/api/health/ready
+```
+
+- Use a domain name or an IP address. Inside the container, `localhost` means the container itself.
+- Set `PORT` if your host tells the container which port to use.
+- **Put HTTPS in front**, with your host's own setting, Caddy or Traefik. Outside `APP_ENV=development` the cookies are only sent over HTTPS, so on plain HTTP orders and sign-in fail.
+
+**The backend on your own server.** Run `cargo build --release -p server` in `backend/`, then start `target/release/server` with the variables in section 4 and `APP_ENV=production`. It listens to that computer only; set `HOST=0.0.0.0` when the pages are served from another machine or a container.
+
+**Another host**, such as Netlify, must be able to pass `/api/*` to another address, keep a stream open for 4 minutes and send it on without collecting it first. Set that up, then run `scripts/staging-check.mjs` against it before relying on it.
 
 ## 6 to 8. Later steps
 
@@ -241,7 +271,7 @@ npm run test:e2e
 npm run test:live
 ```
 
-`test:e2e` compares pictures and checks behaviour with a pretend server. `test:live` builds the real server, gives it a new SQLite file, and drives a counter and several phones against it.
+`test:e2e` compares pictures and checks behaviour with a pretend server. `test:live` builds the real server, gives it a new SQLite file, and drives a counter and several phones against it. CI runs it twice, the second time through the Docker image.
 
 **Screenshots** must be compared on the system that made them, or text differs slightly. If they fail on your computer, use the same container as CI:
 
@@ -268,6 +298,10 @@ Written in B6. Until then: run `migrate` from **Actions → Staging database** b
 | `EVENT_BUS=memory can't be used on Vercel` | `EVENT_BUS` missing | Add `EVENT_BUS=redis`, redeploy |
 | `prepared statement ... already exists` | A pooled address in normal mode | Use the direct address, or `DB_POOLED=on` |
 | `unsupported startup parameter: extra_float_digits` | Your own PgBouncer refuses a setting the driver sends | Add `ignore_startup_parameters = extra_float_digits` to PgBouncer |
+| The browser shows a CORS error | The page is calling the backend directly, usually an older build that used `VITE_API_URL` | Set `BACKEND_URL` on the frontend and rebuild. Remove `VITE_API_URL`. The backend needs no CORS setting |
+| `BACKEND_URL is not set` during a build or start | The variable is missing on the frontend | Section 5.4 or 5.8 |
+| `/api` answers 502 or 508 | The backend is down, or `BACKEND_URL` is the frontend's own address | It must be the **backend's** address |
+| Orders or sign-in fail only on your own server | The site is on plain HTTP | Add HTTPS (5.8) |
 | Staff can't sign in with the right key | `COUNTER_KEY` is not set on the server, or ten tries in five minutes | Set it and restart, or wait five minutes |
 | The menu works on this computer but a phone can't open it | Vite listens to this computer only | `npm run dev -- --host`, then open the address it prints |
 | "Photo storage is not set up" | `STORAGE_KIND` is off, which is the default on Vercel | Section 5.4 |

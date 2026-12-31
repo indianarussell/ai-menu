@@ -16,5 +16,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "e2e", "scripts", "playwright.config.ts", "playwright.live.config.ts", "vite.config.ts"]
+  "include": ["config", "vercel.ts", "src", "e2e", "scripts", "playwright.config.ts", "playwright.live.config.ts", "vite.config.ts"]
 }

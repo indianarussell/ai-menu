@@ -165,9 +165,12 @@ type MockOptions = {
 export async function mockApi(page: Page, options: MockOptions = {}) {
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(() => {
-    // Smooth scrolling would still be moving when the picture is taken.
+    // Anything still moving when the picture is taken would shift it by a pixel.
     document.addEventListener('DOMContentLoaded', () => {
-      document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+      const style = document.createElement('style');
+      style.textContent =
+        '*, *::before, *::after { animation: none !important; scroll-behavior: auto !important; }';
+      document.head.append(style);
     });
   });
 
