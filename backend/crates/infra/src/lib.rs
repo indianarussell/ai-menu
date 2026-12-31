@@ -8,6 +8,7 @@ pub mod event_bus;
 pub mod gemini;
 pub mod http;
 pub mod legacy;
+pub mod pins;
 pub mod redis_link;
 mod repositories;
 pub mod self_check;

@@ -1,7 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, type Route } from '@playwright/test';
-import type { AiReply, Board, Menu, Outlet, Round, RoundStatus, Settings, Weather } from '../../src/api/client';
+import type {
+  AiReply,
+  AuditPage,
+  Board,
+  Device,
+  Door,
+  Menu,
+  Outlet,
+  Person,
+  Role,
+  Round,
+  RoundStatus,
+  Settings,
+  Weather,
+} from '../../src/api/client';
 import menuFile from './menu.json' with { type: 'json' };
 
 /** Screens show times and "x minutes ago", so the clock has to stand still. */
@@ -99,25 +113,56 @@ export const COUNTER_EDIT: Partial<Round> = {
 };
 
 const ROUNDS: Round[] = [
-  round({ number: 108, table: 4, status: 'new', minutesAgo: 0, lines: [
-    { dish: 'Nasi Lemak Ayam Berempah', quantity: 2, note: 'Less spicy' },
-    { dish: 'Heritage Sarawak Laksa', quantity: 1 },
-  ] }),
-  round({ number: 107, table: 7, status: 'new', minutesAgo: 8, extra: { source: 'ai_waiter' }, lines: [
-    { dish: 'Smoked Duck Aglio Olio', quantity: 1 },
-  ] }),
-  round({ number: 106, table: 2, status: 'preparing', minutesAgo: 12, extra: COUNTER_EDIT, lines: [
-    { dish: 'Salted Egg Buttermilk Chicken', quantity: 1, swappedFrom: 'Heritage Sarawak Laksa' },
-  ] }),
-  round({ number: 105, table: 1, status: 'ready', minutesAgo: 20, lines: [
-    { dish: 'Roasted Chicken & Pesto Melt', quantity: 2 },
-  ] }),
-  round({ number: 104, table: 5, status: 'served', minutesAgo: 75, lines: [
-    { dish: 'Nasi Lemak Ayam Berempah', quantity: 1 },
-  ] }),
-  round({ number: 103, table: 3, status: 'cancelled', minutesAgo: 90, extra: { voidReason: 'Wrong table' }, lines: [
-    { dish: 'Heritage Sarawak Laksa', quantity: 1 },
-  ] }),
+  round({
+    number: 108,
+    table: 4,
+    status: 'new',
+    minutesAgo: 0,
+    lines: [
+      { dish: 'Nasi Lemak Ayam Berempah', quantity: 2, note: 'Less spicy' },
+      { dish: 'Heritage Sarawak Laksa', quantity: 1 },
+    ],
+  }),
+  round({
+    number: 107,
+    table: 7,
+    status: 'new',
+    minutesAgo: 8,
+    extra: { source: 'ai_waiter' },
+    lines: [{ dish: 'Smoked Duck Aglio Olio', quantity: 1 }],
+  }),
+  round({
+    number: 106,
+    table: 2,
+    status: 'preparing',
+    minutesAgo: 12,
+    extra: COUNTER_EDIT,
+    lines: [
+      { dish: 'Salted Egg Buttermilk Chicken', quantity: 1, swappedFrom: 'Heritage Sarawak Laksa' },
+    ],
+  }),
+  round({
+    number: 105,
+    table: 1,
+    status: 'ready',
+    minutesAgo: 20,
+    lines: [{ dish: 'Roasted Chicken & Pesto Melt', quantity: 2 }],
+  }),
+  round({
+    number: 104,
+    table: 5,
+    status: 'served',
+    minutesAgo: 75,
+    lines: [{ dish: 'Nasi Lemak Ayam Berempah', quantity: 1 }],
+  }),
+  round({
+    number: 103,
+    table: 3,
+    status: 'cancelled',
+    minutesAgo: 90,
+    extra: { voidReason: 'Wrong table' },
+    lines: [{ dish: 'Heritage Sarawak Laksa', quantity: 1 }],
+  }),
 ];
 
 /** Figures as the server counts them: before tax, without cancelled orders. */
@@ -140,7 +185,9 @@ export function boardOf(rounds: Round[]): Board {
 export const BOARD = boardOf(ROUNDS);
 
 const font = (path: string) =>
-  readFileSync(fileURLToPath(new URL(`../../node_modules/@fontsource-variable/${path}`, import.meta.url)));
+  readFileSync(
+    fileURLToPath(new URL(`../../node_modules/@fontsource-variable/${path}`, import.meta.url)),
+  );
 const FRAUNCES = font('fraunces/files/fraunces-latin-opsz-normal.woff2');
 const JAKARTA = font('plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2');
 const FONT_CSS = `
@@ -148,7 +195,123 @@ const FONT_CSS = `
 @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; src: url(https://fonts.gstatic.com/jakarta.woff2) format('woff2'); }
 `;
 
+/** What each role may do, as the server lists it. The server has the real test. */
+const MAY: Record<Role, string[]> = {
+  owner: [
+    'accept_round',
+    'advance_round',
+    'serve_round',
+    'cancel_new_round',
+    'void_confirmed',
+    'edit_round',
+    'set_availability',
+    'edit_menu',
+    'manage_outlet',
+    'register_device',
+  ],
+  cashier: [
+    'accept_round',
+    'advance_round',
+    'serve_round',
+    'cancel_new_round',
+    'edit_round',
+    'set_availability',
+  ],
+  waiter: ['accept_round', 'serve_round', 'cancel_new_round', 'edit_round'],
+  kitchen: ['advance_round', 'set_availability'],
+};
+
+const PEOPLE: Person[] = [
+  { id: 'aina', name: 'Aina', role: 'owner', isApprover: false, isArchived: false, version: 1 },
+  { id: 'ben', name: 'Ben', role: 'cashier', isApprover: false, isArchived: false, version: 1 },
+  { id: 'siti', name: 'Siti', role: 'waiter', isApprover: true, isArchived: false, version: 1 },
+  { id: 'raj', name: 'Raj', role: 'kitchen', isApprover: false, isArchived: false, version: 1 },
+];
+
+/** The staff entrance, with one of the four people signed in, or nobody. */
+export function doorFor(role: Role | null): Door {
+  const person = PEOPLE.find((other) => other.role === role);
+  const isManager = (other: Person) => other.role === 'owner' || other.isApprover;
+  return {
+    deviceName: 'Counter tablet',
+    needsOwner: false,
+    people: PEOPLE.map((other) => ({
+      id: other.id,
+      name: other.name,
+      isManager: isManager(other),
+    })),
+    signedIn: person
+      ? {
+          id: person.id,
+          name: person.name,
+          role: person.role,
+          isManager: isManager(person),
+          may: MAY[person.role],
+          mayWithApproval: person.role === 'cashier' ? ['void_confirmed'] : [],
+        }
+      : null,
+  };
+}
+
+const DEVICES: Device[] = [
+  {
+    id: 'd1',
+    name: 'Counter tablet',
+    signedInStaffId: 'aina',
+    isThisOne: true,
+    lastUsedAt: '2026-12-30T04:20:00Z',
+    createdAt: '2026-12-01T01:00:00Z',
+  },
+  {
+    id: 'd2',
+    name: 'Kitchen screen',
+    signedInStaffId: null,
+    isThisOne: false,
+    lastUsedAt: '2026-12-29T13:05:00Z',
+    createdAt: '2026-12-01T01:10:00Z',
+  },
+];
+
+const entry = (id: number, minutes: number, action: string, target: string, more: object = {}) => ({
+  id: `log-${id}`,
+  at: new Date(NOW.getTime() - minutes * 60_000).toISOString(),
+  staffId: 'ben',
+  approverId: null,
+  deviceId: 'd1',
+  action,
+  target,
+  before: {},
+  after: {},
+  ...more,
+});
+const LOG: AuditPage = {
+  date: '2026-12-30',
+  hasMore: false,
+  entries: [
+    entry(5, 4, 'round.voided', '#103 · 3', {
+      approverId: 'aina',
+      after: { reason: 'Wrong table', voided_sen: '1650' },
+    }),
+    entry(4, 5, 'pin.failed', 'Siti', { staffId: null }),
+    entry(3, 20, 'round.edited', '#106 · 2', {
+      before: { net_sen: '1650' },
+      after: {
+        net_sen: '1990',
+        changes: 'Swapped Heritage Sarawak Laksa → Salted Egg Buttermilk Chicken',
+      },
+    }),
+    entry(2, 65, 'dish.edited', 'Nasi Lemak Ayam Berempah', {
+      staffId: 'aina',
+      before: { price_sen: '1790', halal_status: 'unspecified' },
+      after: { price_sen: '1890', halal_status: 'certified' },
+    }),
+    entry(1, 70, 'staff.signed_in', 'Counter tablet', { staffId: 'aina' }),
+  ],
+};
+
 type MockOptions = {
+  /** Who is signed in on the staff screens. The owner when left out. */
+  door?: Door;
   menu?: Menu;
   outlet?: Outlet;
   board?: Board;
@@ -169,19 +332,21 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
     document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
       style.textContent =
-        '*, *::before, *::after { animation: none !important; scroll-behavior: auto !important; }';
+        '*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; scroll-behavior: auto !important; }';
       document.head.append(style);
     });
   });
 
   await page.route('https://fonts.googleapis.com/**', (route) =>
-    route.fulfill({ contentType: 'text/css', body: FONT_CSS }));
+    route.fulfill({ contentType: 'text/css', body: FONT_CSS }),
+  );
   await page.route('https://fonts.gstatic.com/**', (route) =>
     route.fulfill({
       contentType: 'font/woff2',
       headers: { 'access-control-allow-origin': '*' },
       body: route.request().url().includes('fraunces') ? FRAUNCES : JAKARTA,
-    }));
+    }),
+  );
 
   let mine = options.mine ?? [];
   await page.route('**/api/**', async (route) => {
@@ -197,20 +362,33 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
       case 'GET /weather':
         return route.fulfill({ json: WEATHER });
       case 'GET /events':
-        return route.fulfill({ contentType: 'text/event-stream', body: 'event: hello\ndata: {}\n\n' });
+        return route.fulfill({
+          contentType: 'text/event-stream',
+          body: 'event: hello\ndata: {}\n\n',
+        });
       case 'GET /guest/rounds':
         return route.fulfill({ json: mine });
       case 'POST /guest/rounds':
         mine = options.placed ? [options.placed] : [];
         return route.fulfill({ status: 201, json: options.placed });
       case 'POST /guest/basket/quote':
-        return route.fulfill({ json: quote(request.postDataJSON().lines, options.outlet ?? OUTLET) });
+        return route.fulfill({
+          json: quote(request.postDataJSON().lines, options.outlet ?? OUTLET),
+        });
       case 'POST /guest/ai/messages':
         return route.fulfill({ json: options.aiReply });
       case 'POST /guest/ai/added':
         return route.fulfill({ status: 204 });
       case 'GET /rounds':
         return route.fulfill({ json: options.board ?? BOARD });
+      case 'GET /staff/door':
+        return route.fulfill({ json: options.door ?? doorFor('owner') });
+      case 'GET /admin/staff':
+        return route.fulfill({ json: PEOPLE });
+      case 'GET /admin/devices':
+        return route.fulfill({ json: DEVICES });
+      case 'GET /admin/audit':
+        return route.fulfill({ json: LOG });
       case 'GET /admin/settings':
         return route.fulfill({ json: SETTINGS });
       default:

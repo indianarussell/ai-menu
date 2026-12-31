@@ -1,7 +1,11 @@
 //! SeaORM rows. Private to this crate; `TryFrom` turns them into domain types.
 
 pub(crate) mod ai_suggestion;
+pub(crate) mod approval_grant;
+pub(crate) mod audit_entry;
 pub(crate) mod daily_counter;
+pub(crate) mod device;
+pub(crate) mod device_code;
 pub(crate) mod idempotency_key;
 pub(crate) mod item_label;
 pub(crate) mod menu_category;
@@ -12,6 +16,8 @@ pub(crate) mod outbox;
 pub(crate) mod outlet;
 pub(crate) mod outlet_setting;
 pub(crate) mod payment;
+pub(crate) mod pin_attempt;
+pub(crate) mod staff;
 
 use chrono::{DateTime, Utc};
 use domain::RepoError;

@@ -11,7 +11,7 @@ on:
         description: What to do
         type: choice
         default: status
-        options: [status, migrate, outlet-init, check-db]
+        options: [status, migrate, outlet-init, setup-code, check-db]
       outlet_name:
         description: Outlet name, for outlet-init only
         type: string

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ApiProblem } from '../api/client';
 
@@ -7,8 +7,20 @@ import { ApiProblem } from '../api/client';
 const MenuPage = lazy(() => import('../features/guest-menu/MenuPage'));
 const CounterPage = lazy(() => import('../features/order-board/CounterPage'));
 const SettingsPage = lazy(() => import('../features/admin/SettingsPage'));
+const StaffPage = lazy(() => import('../features/admin/StaffPage'));
+const AuditPage = lazy(() => import('../features/admin/AuditPage'));
+const StaffGate = lazy(() => import('../features/staff/StaffGate'));
+
+/** Someone switched person or the device was cancelled: show the way in again. */
+function onError(error: Error) {
+  if (error instanceof ApiProblem && error.code === 'not_signed_in') {
+    void client.invalidateQueries({ queryKey: ['door'] });
+  }
+}
 
 const client = new QueryClient({
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     queries: {
       // Live updates say when something changed, so there is no need to ask
@@ -26,8 +38,13 @@ export default function App() {
       <Suspense fallback={<div aria-busy="true" className="min-h-screen bg-cream" />}>
         <Routes>
           <Route path="/menu" element={<MenuPage />} />
-          <Route path="/counter" element={<CounterPage />} />
-          <Route path="/admin/settings" element={<SettingsPage />} />
+          <Route element={<StaffGate />}>
+            <Route path="/staff" element={<Navigate to="/counter" replace />} />
+            <Route path="/counter" element={<CounterPage />} />
+            <Route path="/admin/settings" element={<SettingsPage />} />
+            <Route path="/admin/staff" element={<StaffPage />} />
+            <Route path="/admin/audit" element={<AuditPage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/menu" replace />} />
         </Routes>
       </Suspense>

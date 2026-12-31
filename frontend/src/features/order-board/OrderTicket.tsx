@@ -1,10 +1,20 @@
 import { memo } from 'react';
-import { ArrowRight, BellRing, CheckCircle2, Clock, Pencil, QrCode, Sparkles, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  BellRing,
+  CheckCircle2,
+  Clock,
+  Pencil,
+  QrCode,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
 import type { Round } from '../../api/client';
 import type { RoundStep } from '../../api/staff';
 import { useTexts, type Translate } from '../../i18n';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { formatRate, formatSen } from '../../shared/money';
+import { useMe } from '../staff/me';
 
 const URGENT_AFTER_MINUTES = 5;
 
@@ -22,12 +32,39 @@ const formatTime = (time: string) =>
 
 /** The one button that moves an order on, for each state that has one. */
 const NEXT = {
-  new: { step: 'accept', label: 'accept', icon: ArrowRight, color: 'bg-[#C2532B] hover:bg-[#A4421F]' },
-  confirmed: { step: 'start', label: 'start', icon: ArrowRight, color: 'bg-[#C2532B] hover:bg-[#A4421F]' },
-  preparing: { step: 'ready', label: 'markReady', icon: BellRing, color: 'bg-[#2F6449] hover:bg-[#234E38]' },
-  ready: { step: 'serve', label: 'markServed', icon: CheckCircle2, color: 'bg-[#1F1916] hover:bg-[#352B26]' },
+  new: {
+    step: 'accept',
+    needs: 'accept_round',
+    label: 'accept',
+    icon: ArrowRight,
+    color: 'bg-[#C2532B] hover:bg-[#A4421F]',
+  },
+  confirmed: {
+    step: 'start',
+    needs: 'advance_round',
+    label: 'start',
+    icon: ArrowRight,
+    color: 'bg-[#C2532B] hover:bg-[#A4421F]',
+  },
+  preparing: {
+    step: 'ready',
+    needs: 'advance_round',
+    label: 'markReady',
+    icon: BellRing,
+    color: 'bg-[#2F6449] hover:bg-[#234E38]',
+  },
+  ready: {
+    step: 'serve',
+    needs: 'serve_round',
+    label: 'markServed',
+    icon: CheckCircle2,
+    color: 'bg-[#1F1916] hover:bg-[#352B26]',
+  },
 } as const satisfies Partial<
-  Record<Round['status'], { step: RoundStep; label: StaffText; icon: typeof Clock; color: string }>
+  Record<
+    Round['status'],
+    { step: RoundStep; needs: string; label: StaffText; icon: typeof Clock; color: string }
+  >
 >;
 
 type Props = {
@@ -39,14 +76,22 @@ type Props = {
 };
 
 /** Memoised: a new order must not redraw every other ticket. */
-export default memo(function OrderTicket({ order, nowMs, onAdvance, onCancel, onEditOrder }: Props) {
+export default memo(function OrderTicket({
+  order,
+  nowMs,
+  onAdvance,
+  onCancel,
+  onEditOrder,
+}: Props) {
   const t = useTexts(staffTexts);
   const { status } = order;
   const isAi = order.source === 'ai_waiter';
   const isDone = status === 'served' || status === 'completed';
   const elapsed = minutesSince(order.createdAt, nowMs);
   const isUrgent = status === 'new' && elapsed >= URGENT_AFTER_MINUTES;
+  const { can } = useMe();
   const next = status in NEXT ? NEXT[status as keyof typeof NEXT] : null;
+  const canCancel = can(status === 'new' ? 'cancel_new_round' : 'void_confirmed');
 
   return (
     <article
@@ -156,7 +201,9 @@ export default memo(function OrderTicket({ order, nowMs, onAdvance, onCancel, on
           {order.totals.taxes.length > 0 && (
             <span className="text-[11px] text-[#9A8E83]">
               {' '}
-              {t('inclSst', { rate: order.totals.taxes.map((tax) => formatRate(tax.rateBp)).join(', ') })}
+              {t('inclSst', {
+                rate: order.totals.taxes.map((tax) => formatRate(tax.rateBp)).join(', '),
+              })}
             </span>
           )}
         </span>
@@ -169,28 +216,32 @@ export default memo(function OrderTicket({ order, nowMs, onAdvance, onCancel, on
       {next && (
         <div className="mt-3 space-y-2">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onAdvance(order, next.step)}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[12px] font-semibold text-white transition active:scale-[0.98] ${next.color}`}
-            >
-              {next.step === 'serve' && <next.icon className="h-3.5 w-3.5" />}
-              {t(next.label)}
-              {next.step !== 'serve' && <next.icon className="h-3.5 w-3.5" />}
-            </button>
+            {can(next.needs) && (
+              <button
+                type="button"
+                onClick={() => onAdvance(order, next.step)}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[12px] font-semibold text-white transition active:scale-[0.98] ${next.color}`}
+              >
+                {next.step === 'serve' && <next.icon className="h-3.5 w-3.5" />}
+                {t(next.label)}
+                {next.step !== 'serve' && <next.icon className="h-3.5 w-3.5" />}
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => onCancel(order)}
-              title={t('cancelOrder')}
-              aria-label={t('cancelOrder')}
-              className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-[#F0CFCB] bg-[#FDF5F4] text-[#B42323] transition hover:bg-[#FBE4E2]"
-            >
-              <XCircle className="h-4 w-4" />
-            </button>
+            {canCancel && (
+              <button
+                type="button"
+                onClick={() => onCancel(order)}
+                title={t('cancelOrder')}
+                aria-label={t('cancelOrder')}
+                className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-[#F0CFCB] bg-[#FDF5F4] text-[#B42323] transition hover:bg-[#FBE4E2]"
+              >
+                <XCircle className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
-          {status !== 'ready' && (
+          {status !== 'ready' && can('edit_round') && (
             <button
               type="button"
               onClick={() => onEditOrder(order)}

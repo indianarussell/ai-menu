@@ -1,9 +1,11 @@
 //! HTTP layer: routes, request and response types, live streams and error
 //! mapping. No business rules.
 
+mod audit;
 mod cookies;
 mod error;
 mod events;
+mod guard;
 mod health;
 mod menu;
 pub mod openapi;
@@ -23,7 +25,7 @@ use axum::{
     http::{HeaderValue, header},
     middleware::{self, Next},
     response::Response,
-    routing::{get, patch, post, put},
+    routing::{delete, get, patch, post, put},
 };
 
 pub use error::ApiError;
@@ -57,7 +59,19 @@ pub fn router(state: AppState) -> Router {
         .route("/api/rounds/{id}/serve", post(rounds::serve))
         .route("/api/rounds/{id}/cancel", post(rounds::cancel))
         .route("/api/events", get(events::listen))
+        .route("/api/staff/door", get(staff::door))
+        .route("/api/staff/devices", post(staff::register))
         .route("/api/staff/sign-in", post(staff::sign_in))
+        .route("/api/staff/sign-out", post(staff::sign_out))
+        .route("/api/staff/pin", put(staff::change_pin))
+        .route("/api/staff/approvals", post(staff::approve))
+        .route("/api/admin/staff", get(staff::people).post(staff::add_person))
+        .route("/api/admin/staff/{id}", put(staff::edit_person).delete(staff::remove_person))
+        .route("/api/admin/staff/{id}/pin", put(staff::reset_pin))
+        .route("/api/admin/devices", get(staff::devices))
+        .route("/api/admin/devices/code", post(staff::device_code))
+        .route("/api/admin/devices/{id}", delete(staff::cancel_device))
+        .route("/api/admin/audit", get(audit::page))
         .route("/api/admin/settings", get(outlet::settings).put(outlet::save_settings))
         .layer(DefaultBodyLimit::max(MAX_JSON_BYTES));
     if state.photo_folder.is_some() {
@@ -72,6 +86,8 @@ pub fn router(state: AppState) -> Router {
     }
     routes
         .fallback(|| async { ApiError::NotFound })
+        .layer(middleware::from_fn_with_state(state.clone(), guard::limit_guests))
+        .layer(middleware::from_fn(guard::same_site_only))
         .layer(middleware::from_fn_with_state(state.clone(), log_request))
         .with_state(state)
 }

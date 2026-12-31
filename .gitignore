@@ -21,3 +21,6 @@ playwright-report
 
 # Photos uploaded during development
 backend/photos
+
+# Backups made on the server
+deploy/backups

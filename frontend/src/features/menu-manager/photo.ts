@@ -1,5 +1,10 @@
-import { apiUrl, NetworkProblem, request, type PhotoFormat, type PhotoTarget } from '../../api/client';
-import { asStaff } from '../../api/staff';
+import {
+  apiUrl,
+  NetworkProblem,
+  request,
+  type PhotoFormat,
+  type PhotoTarget,
+} from '../../api/client';
 
 /** The chosen file isn't a picture this browser can read. */
 export class PhotoProblem extends Error {}
@@ -31,9 +36,10 @@ export async function uploadPhoto(file: File): Promise<string> {
     throw new PhotoProblem();
   });
   const format = await bestFormat();
-  const targets = await asStaff(() =>
-    request<PhotoTarget[]>('/menu/photos', { method: 'POST', body: { format } }),
-  );
+  const targets = await request<PhotoTarget[]>('/menu/photos', {
+    method: 'POST',
+    body: { format },
+  });
   await Promise.all(
     targets.map(async ({ width, uploadUrl }) => {
       const type = `image/${format}`;

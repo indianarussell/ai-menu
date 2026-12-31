@@ -4,6 +4,73 @@
  */
 
 export interface paths {
+    "/api/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who did what, one trading day at a time, newest first. Nobody can change it. */
+        get: operations["page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/devices/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A code to type on the new device. It works once, for ten minutes. */
+        post: operations["device_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Its next request is refused, whoever is signed in there. */
+        delete: operations["cancel_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings": {
         parameters: {
             query?: never;
@@ -14,6 +81,55 @@ export interface paths {
         get: operations["settings"];
         /** Applies from today's business date. Earlier days keep their own rates. */
         put: operations["save_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["people"];
+        put?: never;
+        post: operations["add_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/staff/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["edit_person"];
+        post?: never;
+        delete: operations["remove_person"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/staff/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** For someone who forgot theirs. */
+        put: operations["reset_pin"];
         post?: never;
         delete?: never;
         options?: never;
@@ -402,6 +518,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A manager's permission for one action, on one thing, for one amount. It
+         *     works once, within 60 seconds. Send its ID as `approvalId`.
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets this device open the staff screens from now on. */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/door": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where a staff screen starts: register, choose a person, or go in. */
+        get: operations["door"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["change_pin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/sign-in": {
         parameters: {
             query?: never;
@@ -411,8 +597,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Swaps the counter key for a cookie. Staff accounts replace it in B2. */
+        /** Opens the screens for one person. It replaces whoever was signed in. */
         post: operations["sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Locks the screen. The device stays registered. */
+        post: operations["sign_out"];
         delete?: never;
         options?: never;
         head?: never;
@@ -484,6 +687,60 @@ export interface components {
             /** Format: int64 */
             unitPriceSen: number;
         };
+        /** @enum {string} */
+        ApprovalActionName: "void_round";
+        ApprovalInput: {
+            action: components["schemas"]["ApprovalActionName"];
+            /**
+             * Format: int64
+             * @description The `amountSen` from the `approval_needed` error.
+             */
+            amountSen: number;
+            pin: string;
+            /**
+             * Format: uuid
+             * @description The manager, and their PIN.
+             */
+            staffId: string;
+            /**
+             * Format: uuid
+             * @description What it is for, such as the order's ID.
+             */
+            targetId: string;
+        };
+        AuditBody: {
+            /** @example round.voided */
+            action: string;
+            after: {
+                [key: string]: string;
+            };
+            /**
+             * Format: uuid
+             * @description The manager who approved it, if one had to.
+             */
+            approverId?: string | null;
+            /** Format: date-time */
+            at: string;
+            /** @description Only the values that changed. */
+            before: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            deviceId?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description `null` for something done with `posctl`.
+             */
+            staffId?: string | null;
+            target: string;
+        };
+        AuditPage: {
+            date: string;
+            entries: components["schemas"]["AuditBody"][];
+            hasMore: boolean;
+        };
         Availability: {
             isAvailable: boolean;
         };
@@ -503,6 +760,11 @@ export interface components {
             rounds: components["schemas"]["RoundBody"][];
         };
         CancelInput: {
+            /**
+             * Format: uuid
+             * @description Needed once the order was accepted, unless a manager cancels it.
+             */
+            approvalId?: string | null;
             reason: string;
             /** Format: int32 */
             version: number;
@@ -515,6 +777,16 @@ export interface components {
         CategoryInput: {
             name: string;
         };
+        ChangePin: {
+            newPin: string;
+            oldPin: string;
+        };
+        CodeBody: {
+            /** @example ABCD-2345 */
+            code: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         Created: {
             /** Format: uuid */
             id: string;
@@ -525,6 +797,19 @@ export interface components {
             kind: string;
             /** Format: int64 */
             latencyMs: number;
+        };
+        DeviceBody: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The device this request came from. */
+            isThisOne: boolean;
+            /** Format: date-time */
+            lastUsedAt: string;
+            name: string;
+            /** Format: uuid */
+            signedInStaffId?: string | null;
         };
         DishBody: {
             aliases: string[];
@@ -593,6 +878,15 @@ export interface components {
             version?: number | null;
             weatherMoods: components["schemas"]["MoodName"][];
         };
+        DoorBody: {
+            /** @description `null` on a device nobody registered. */
+            deviceName?: string | null;
+            /** @description True until the restaurant's first device and owner are set up. */
+            needsOwner: boolean;
+            /** @description Who can sign in on this device. */
+            people: components["schemas"]["PersonName"][];
+            signedIn?: components["schemas"]["SignedInBody"] | null;
+        };
         EditBody: {
             /** Format: date-time */
             at: string;
@@ -601,6 +895,12 @@ export interface components {
         EditInput: {
             /** @description Accept the order in the same step. */
             accept?: boolean;
+            /**
+             * Format: uuid
+             * @description From `POST /api/staff/approvals`. Needed when this takes food off an
+             *     order that was already accepted, unless a manager does it.
+             */
+            approvalId?: string | null;
             counterNote?: string;
             /** @description Every line the order should have. A line left out is removed. */
             lines: components["schemas"]["EditLineInput"][];
@@ -625,11 +925,23 @@ export interface components {
             /** Format: int32 */
             quantity: number;
         };
+        EditPerson: {
+            isApprover: boolean;
+            name: string;
+            role: components["schemas"]["RoleName"];
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description The body of every error reply. `code` is stable and safe to test against;
          *     `message` is for people.
          */
         ErrorBody: {
+            /**
+             * Format: int64
+             * @description Only with `approval_needed`: how much comes off the order.
+             */
+            amountSen?: number | null;
             /** @example version_conflict */
             code: string;
             /** @description Only with `rule_violation`: which value to look at. */
@@ -637,6 +949,11 @@ export interface components {
             /** @description Only with `lines_unavailable`. */
             lines?: components["schemas"]["UnavailableDish"][] | null;
             message: string;
+            /**
+             * Format: int32
+             * @description Only with `wrong_pin`: how many more before a five-minute wait.
+             */
+            triesLeft?: number | null;
         };
         FiguresBody: {
             active: number;
@@ -695,6 +1012,15 @@ export interface components {
         Mode: "live" | "basic";
         /** @enum {string} */
         MoodName: "hot" | "rainy" | "evening";
+        NewPerson: {
+            isApprover?: boolean;
+            name: string;
+            pin: string;
+            role: components["schemas"]["RoleName"];
+        };
+        NewPin: {
+            pin: string;
+        };
         OrderInput: {
             lines: components["schemas"]["LineInput"][];
             /** @description As printed on the QR link. Table sessions replace it in B3. */
@@ -710,6 +1036,28 @@ export interface components {
             serviceChargeBp: number;
             /** @description Empty when there is no SST number. Show no tax line then. */
             taxes: components["schemas"]["TaxRate"][];
+        };
+        OwnerInput: {
+            name: string;
+            pin: string;
+        };
+        PersonBody: {
+            /** Format: uuid */
+            id: string;
+            isApprover: boolean;
+            /** @description They left. Listed so the log can show their name. */
+            isArchived: boolean;
+            name: string;
+            role: components["schemas"]["RoleName"];
+            /** Format: int32 */
+            version: number;
+        };
+        PersonName: {
+            /** Format: uuid */
+            id: string;
+            /** @description Can approve what others may not do alone. */
+            isManager: boolean;
+            name: string;
         };
         PhotoInput: {
             format: components["schemas"]["PhotoKind"];
@@ -752,6 +1100,12 @@ export interface components {
             outletConfigured: boolean;
             ready: boolean;
         };
+        RegisterInput: {
+            /** @description Eight characters from the owner's screen, or from `posctl setup-code`. */
+            code: string;
+            deviceName: string;
+            owner?: components["schemas"]["OwnerInput"] | null;
+        };
         RemovedItem: {
             lineId: string;
             name: string;
@@ -767,6 +1121,8 @@ export interface components {
             suggestedItemIds: string[];
             text: string;
         };
+        /** @enum {string} */
+        RoleName: "owner" | "cashier" | "waiter" | "kitchen";
         RoundBody: {
             counterNote: string;
             /** Format: date-time */
@@ -820,7 +1176,20 @@ export interface components {
             version: number;
         };
         SignIn: {
-            key: string;
+            pin: string;
+            /** Format: uuid */
+            staffId: string;
+        };
+        SignedInBody: {
+            /** Format: uuid */
+            id: string;
+            isManager: boolean;
+            /** @description What the screens should offer. The server checks each action again. */
+            may: string[];
+            /** @description What needs a manager's approval first. */
+            mayWithApproval: string[];
+            name: string;
+            role: components["schemas"]["RoleName"];
         };
         /** @enum {string} */
         Source: "qr" | "ai_waiter" | "imported";
@@ -903,6 +1272,119 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    page: {
+        parameters: {
+            query?: {
+                /** @description A trading day, such as `2026-12-31`. Today when left out. */
+                date?: string;
+                /** @description The last entry of the page before. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceBody"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    device_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     settings: {
         parameters: {
             query?: never;
@@ -950,6 +1432,177 @@ export interface operations {
                 content?: never;
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBody"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPerson"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditPerson"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reset_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPin"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1599,6 +2252,14 @@ export interface operations {
                     "application/json": components["schemas"]["RoundBody"];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1740,6 +2401,154 @@ export interface operations {
             };
         };
     };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    door: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorBody"];
+                };
+            };
+        };
+    };
+    change_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePin"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     sign_in: {
         parameters: {
             query?: never;
@@ -1774,6 +2583,23 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    sign_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

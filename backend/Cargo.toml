@@ -15,6 +15,7 @@ infra = { path = "crates/infra" }
 migration = { path = "crates/migration" }
 api = { path = "crates/api" }
 
+argon2 = "0.6"
 async-trait = "0.1"
 base64 = "0.22"
 axum = "0.8"
@@ -75,3 +76,10 @@ opt-level = 3
 # Keeps test and dev builds small; three database drivers produce a lot of debug info.
 [profile.dev]
 debug = "line-tables-only"
+
+# PIN hashing is slow on purpose. Without this it takes seconds in a dev build.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

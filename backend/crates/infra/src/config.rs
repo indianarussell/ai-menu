@@ -73,8 +73,6 @@ pub struct Config {
     /// AI answers per trading day for the whole outlet.
     pub ai_daily_limit: u64,
     pub storage: StorageSettings,
-    /// The shared counter password. Staff accounts replace it in B2.
-    pub counter_key: Option<String>,
     pub on_vercel: bool,
 }
 
@@ -137,7 +135,6 @@ impl Config {
             storage: storage(&get, on_vercel)?,
             gemini,
             ai_daily_limit: parse("AI_DAILY_LIMIT", get("AI_DAILY_LIMIT"), 500)?,
-            counter_key: get("COUNTER_KEY"),
             database_url,
             dialect,
             db_max_connections: parse("DB_MAX_CONNECTIONS", get("DB_MAX_CONNECTIONS"), 3)?,

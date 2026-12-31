@@ -1,26 +1,20 @@
 //! Who is calling. Both cookies are `HttpOnly`, so scripts can't read them.
 
+use application::{Actor, Here, fingerprint};
 use axum::{
     extract::{FromRequestParts, OptionalFromRequestParts},
     http::{HeaderMap, HeaderValue, header, request::Parts},
 };
+use chrono::Utc;
 use rand::Rng;
-use sha2::{Digest, Sha256};
 
 use crate::{ApiError, AppState};
 
 const GUEST: &str = "kopi_guest";
-const STAFF: &str = "kopi_staff";
+const DEVICE: &str = "kopi_device";
 const GUEST_SECONDS: u32 = 2 * 86_400;
-const STAFF_SECONDS: u32 = 16 * 3_600;
-
-pub fn sha256_hex(data: &str) -> String {
-    use std::fmt::Write;
-    Sha256::digest(data.as_bytes()).iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
-}
+/// The longest a browser keeps any cookie. The owner can cancel it sooner.
+const DEVICE_SECONDS: u32 = 400 * 86_400;
 
 fn read(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
@@ -64,45 +58,67 @@ impl OptionalFromRequestParts<AppState> for Guest {
     }
 }
 
-fn guest(headers: &HeaderMap) -> Option<Guest> {
-    read(headers, GUEST)
+/// The fingerprint of a cookie that holds 256 random bits as hex.
+fn token_hash(headers: &HeaderMap, name: &str) -> Option<String> {
+    read(headers, name)
         .filter(|token| token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()))
-        .map(|token| Guest { hash: sha256_hex(&token) })
+        .map(|token| fingerprint(&token))
+}
+
+pub fn guest(headers: &HeaderMap) -> Option<Guest> {
+    token_hash(headers, GUEST).map(|hash| Guest { hash })
+}
+
+pub fn device_hash(headers: &HeaderMap) -> Option<String> {
+    token_hash(headers, DEVICE)
+}
+
+fn random_token() -> String {
+    let bytes: [u8; 32] = rand::rng().random();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A cookie for a phone we haven't seen before.
 pub fn new_guest(state: &AppState) -> Option<HeaderValue> {
-    let bytes: [u8; 32] = rand::rng().random();
-    let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    write(state, GUEST, &token, GUEST_SECONDS)
+    write(state, GUEST, &random_token(), GUEST_SECONDS)
 }
 
-/// Someone who knows the counter key. Staff accounts replace it in B2.
-#[derive(Clone, Copy, Debug)]
-pub struct Staff;
+/// A cookie for a new staff device, and the fingerprint to store.
+pub fn new_device(state: &AppState) -> Option<(HeaderValue, String)> {
+    let token = random_token();
+    Some((write(state, DEVICE, &token, DEVICE_SECONDS)?, fingerprint(&token)))
+}
+
+/// Someone signed in with their PIN on a registered device. What they may do
+/// is checked by the use case they call.
+#[derive(Clone, Debug)]
+pub struct Staff {
+    pub here: Here,
+    pub actor: Actor,
+}
 
 impl FromRequestParts<AppState> for Staff {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        if is_staff(&parts.headers, state) { Ok(Self) } else { Err(ApiError::NotSignedIn) }
+        staff(&parts.headers, state).await?.ok_or(ApiError::NotSignedIn)
     }
 }
 
-pub fn is_staff(headers: &HeaderMap, state: &AppState) -> bool {
-    match (read(headers, STAFF), &state.config.counter_key) {
-        // Comparing hashes of both sides gives nothing away through timing.
-        (Some(token), Some(key)) => sha256_hex(&token) == sha256_hex(&staff_token(key)),
-        _ => false,
+impl OptionalFromRequestParts<AppState> for Staff {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, ApiError> {
+        staff(&parts.headers, state).await
     }
 }
 
-pub fn staff_cookie(state: &AppState, typed_key: &str) -> Option<HeaderValue> {
-    let key = state.config.counter_key.as_ref()?;
-    let matches = sha256_hex(typed_key) == sha256_hex(key);
-    if matches { write(state, STAFF, &staff_token(key), STAFF_SECONDS) } else { None }
-}
-
-fn staff_token(key: &str) -> String {
-    sha256_hex(&format!("kopi-staff-v1:{key}"))
+async fn staff(headers: &HeaderMap, state: &AppState) -> Result<Option<Staff>, ApiError> {
+    let Some(hash) = device_hash(headers) else { return Ok(None) };
+    let here = state.app.here(Utc::now()).await?;
+    let actor = state.app.actor(&here, &hash).await?;
+    Ok(actor.map(|actor| Staff { here, actor }))
 }

@@ -6,6 +6,7 @@ import { useTexts } from '../../i18n';
 import { staffTexts } from '../../i18n/staff';
 import { photoSources, tintStyle } from '../../shared/dish';
 import { formatSen } from '../../shared/money';
+import { useMe } from '../staff/me';
 import DishEditorModal from './DishEditorModal';
 
 const ALL = 'all';
@@ -19,6 +20,8 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
   /** `null` is a new dish. */
   const [editing, setEditing] = useState<Dish | null | undefined>(undefined);
 
+  const { can } = useMe();
+  const canEdit = can('edit_menu');
   const dishes = menu?.dishes ?? [];
   const categories = menu?.categories ?? [];
   const categoryName = (dish: Dish) =>
@@ -75,14 +78,16 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setEditing(null)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#C2532B] px-4 py-2 text-[12px] font-semibold text-white shadow-sm hover:bg-[#A4421F]"
-          >
-            <Plus className="h-4 w-4" />
-            {t('addFood')}
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#C2532B] px-4 py-2 text-[12px] font-semibold text-white shadow-sm hover:bg-[#A4421F]"
+            >
+              <Plus className="h-4 w-4" />
+              {t('addFood')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -200,22 +205,26 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
                   >
                     {t(soldOut ? 'markInStock' : 'markSoldOut')}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditing(item)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DDD1C0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3B312A] hover:bg-[#F2ECE1]"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    {t('edit')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(item)}
-                    aria-label={t('deleteDish', { name: item.name })}
-                    className="ml-auto rounded-lg p-1.5 text-[#9A8E83] hover:bg-[#FDECEC] hover:text-[#B42323]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setEditing(item)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#DDD1C0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3B312A] hover:bg-[#F2ECE1]"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        {t('edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        aria-label={t('deleteDish', { name: item.name })}
+                        className="ml-auto rounded-lg p-1.5 text-[#9A8E83] hover:bg-[#FDECEC] hover:text-[#B42323]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </article>

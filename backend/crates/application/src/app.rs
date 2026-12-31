@@ -9,7 +9,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
-    AiModel, EventBus, FileStorage, SharedStore, StorageError, Transaction, UnitOfWork,
+    AiModel, EventBus, FileStorage, PinHasher, SharedStore, StorageError, Transaction, UnitOfWork,
     WeatherSource, outbox,
 };
 
@@ -26,6 +26,17 @@ pub enum AppError {
     RetryMismatch,
     #[error("too many requests")]
     SlowDown,
+    #[error("this role may not do that")]
+    NotAllowed,
+    /// A manager has to approve taking this much off an order.
+    #[error("needs a manager's approval")]
+    ApprovalNeeded { amount: domain::MoneySen },
+    #[error("wrong PIN")]
+    WrongPin { tries_left: i32 },
+    #[error("too many wrong PINs")]
+    PinLocked,
+    #[error("wrong, used or expired code")]
+    WrongCode,
     #[error("no outlet has been set up")]
     NoOutlet,
     #[error(transparent)]
@@ -90,6 +101,7 @@ pub struct App {
     /// `None` without an API key; the built-in rules answer instead.
     pub ai: Option<Arc<dyn AiModel>>,
     pub storage: Option<Arc<dyn FileStorage>>,
+    pub pins: Arc<dyn PinHasher>,
     pub outlet_code: OutletCode,
     pub ai_daily_limit: u64,
     menu_copy: Versioned<i64, Menu>,
@@ -104,11 +116,12 @@ pub struct Adapters {
     pub weather: Arc<dyn WeatherSource>,
     pub ai: Option<Arc<dyn AiModel>>,
     pub storage: Option<Arc<dyn FileStorage>>,
+    pub pins: Arc<dyn PinHasher>,
 }
 
 impl App {
     pub fn new(adapters: Adapters, outlet_code: OutletCode, ai_daily_limit: u64) -> Self {
-        let Adapters { uow, bus, store, weather, ai, storage } = adapters;
+        let Adapters { uow, bus, store, weather, ai, storage, pins } = adapters;
         Self {
             uow,
             bus,
@@ -116,6 +129,7 @@ impl App {
             weather,
             ai,
             storage,
+            pins,
             outlet_code,
             ai_daily_limit,
             menu_copy: Versioned::new(),

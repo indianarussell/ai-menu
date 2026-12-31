@@ -1,6 +1,6 @@
 use utoipa::OpenApi;
 
-use crate::{error, events, health, menu, outlet, rounds, sse, staff, staging, waiter};
+use crate::{audit, error, events, health, menu, outlet, rounds, sse, staff, staging, waiter};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -36,7 +36,21 @@ use crate::{error, events, health, menu, outlet, rounds, sse, staff, staging, wa
         waiter::ask,
         waiter::added,
         events::listen,
+        staff::door,
+        staff::register,
         staff::sign_in,
+        staff::sign_out,
+        staff::change_pin,
+        staff::approve,
+        staff::people,
+        staff::add_person,
+        staff::edit_person,
+        staff::remove_person,
+        staff::reset_pin,
+        staff::devices,
+        staff::device_code,
+        staff::cancel_device,
+        audit::page,
         staging::stream,
         staging::ping,
     ),

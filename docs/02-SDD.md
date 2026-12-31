@@ -2,7 +2,7 @@
 
 For developers. Requirements are in [01-FRS.md](01-FRS.md) and are referred to here by ID. Setup steps are in [03-DEVELOPER-SETUP-GUIDE.md](03-DEVELOPER-SETUP-GUIDE.md).
 
-Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 and B1 are built (31 December 2026); section 10 holds their measurements.
+Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 to B2 are built (31 December 2026); section 10 holds their measurements.
 
 ## 1. Glossary
 
@@ -327,14 +327,17 @@ pub trait ShiftRepository: Send + Sync {
 
 pub struct AuditEntry {
     pub id: Uuid, pub actor: Option<StaffId>, pub approver: Option<StaffId>,
-    pub action: String, pub at: DateTime<Utc>,
+    pub device: Option<DeviceId>, pub action: AuditAction, pub target: String,
+    pub before: Option<String>, pub after: Option<String>,
+    pub business_date: BusinessDate, pub at: DateTime<Utc>,
 }
 
 /// Append and read only. There is no update or delete to call.
 #[async_trait]
 pub trait AuditLog: Send + Sync {
-    async fn append(&self, entry: &AuditEntry) -> Result<(), RepoError>;
-    async fn list(&self, outlet: OutletId, on: BusinessDate) -> Result<Vec<AuditEntry>, RepoError>;
+    async fn append(&self, outlet: OutletId, entry: &AuditEntry) -> Result<(), RepoError>;
+    async fn page(&self, outlet: OutletId, on: BusinessDate, before: Option<Uuid>, limit: u64)
+        -> Result<Vec<AuditEntry>, RepoError>;
 }
 ```
 
@@ -361,7 +364,7 @@ flowchart LR
 | `AiModel` | Built-in rules | Gemini, falling back to the rules after 8 s | B1, built |
 | `WeatherSource` | Open-Meteo, cached 15 min | The same, cached in Redis | B1, built |
 | `FileStorage` | Folder | S3-compatible, uploaded straight from the browser | B1, built |
-| `SharedStore`: counts for limits, and short-lived copies | Memory | Redis | B1, built for AI, sign-in and weather. B2 for the rest |
+| `SharedStore`: counts for limits, and short-lived copies | Memory | Redis | B1, built. B2 adds the limits on guest changes |
 | `PaymentGateway`, `EInvoice`, `DeliveryChannel` | – | One adapter per provider | R2, R3 |
 
 ### 4.1 One write request
@@ -458,9 +461,13 @@ The agent isn't a browser, so it sends its credential in an `Authorization` head
 
 ### 4.5 Security
 
-- **Cookies** are `HttpOnly`, `Secure`, `SameSite=Lax`. Every request that changes something must carry our `Origin`.
-- **B1 stand-ins.** A phone has a random 256-bit cookie, `kopi_guest`. Staff type one shared key, which becomes the cookie `kopi_staff`; ten tries in five minutes per address. B3 and B2 replace them.
-- **PINs** use `argon2id`. Session, device and agent tokens are 256 random bits, stored as SHA-256 hashes.
+- **Cookies** are `HttpOnly`, `Secure`, `SameSite=Lax`: `kopi_guest` for a phone until B3, and `kopi_device` for a staff device, kept 400 days, the longest a browser allows. Each holds 256 random bits, and only the SHA-256 hash is stored. Nothing is signed, so there is no secret to set or change.
+- **Other websites.** A request that changes something is refused when the browser says another site made it (`Sec-Fetch-Site`). This replaces the planned `Origin` check, which needed the site's address as a setting on every host. A page can't change this header. Browsers too old to send it still have `SameSite=Lax`.
+- **Who may do what.** `domain/src/staff.rs` has one table of roles and permissions, and every staff command asks it. A test reads the table in the requirements document and compares every cell. The server also sends each person their list, but only so the screen can hide buttons.
+- **Devices.** A one-time code registers a device: 10 minutes from the owner's screen, an hour from `posctl setup-code`. Who is signed in is stored with the device, so removing a person or a device takes effect at its next request.
+- **PINs** use `argon2id` (19 MiB, 2 rounds). A try is counted **before** the PIN is checked, so many guesses at once still get only five.
+- **Limits.** 40 guest changes in 10 seconds for each phone, and 2,000 for each address, because a whole restaurant shares one. If the counters are down, diners can still order. The address comes from `X-Forwarded-For`, which our own proxies set.
+- **The log** is written in the same transaction as the change, so there is never one without the other. There is no code that edits or deletes an entry.
 - **Approval grants** are used with one guarded update: `used_at` changes from NULL where action, target, amount and expiry all match. Zero rows means refused.
 - **Logs** hold the path but never the query string, and configuration hides connection strings.
 
@@ -513,11 +520,12 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | B1 | `order_rounds` v | outlet_id, order_number, business_date, table_label(20), guest_hash(64), source(24), status(24), counter_note(200), void_reason(200), last_edit_summary(500), last_edit_at, created_at, updated_at. B3 adds table_session_id; B4 adds is_rush; B5 adds settled_at | (outlet_id, business_date, status), (outlet_id, status), (guest_hash, business_date) |
 | B1 | `order_line_items` | round_id, position, menu_item_id, name(120), unit_price_sen, quantity, note(200), tax_class(24), swapped_from(120). B3 adds guest_id; B4 adds variant_name, voided_at, void_reason and the table `order_line_modifiers` | (round_id) |
 | B1 | `payments`, `idempotency_keys`, `ai_suggestions` | See the [migration](../backend/crates/migration/src/m20261231_000002_menu_and_orders.rs). Only the import writes payments, with the method `legacy_unknown` | in the migration |
-| B2 | `staff` v | name(80), role(24), is_approver, pin_hash(200), language(8), archived_at | (outlet_id) |
-| B2 | `devices` | name(80), token_hash(64), registered_by, revoked_at | unique token_hash |
+| B2 | `staff` v | outlet_id, name(80), role(24), is_approver, pin_hash(200), archived_at | in the [migration](../backend/crates/migration/src/m20270101_000003_staff_and_audit.rs) |
+| B2 | `devices` | outlet_id, name(80), token_hash(64), registered_by, staff_id, signed_in_until, last_used_at, revoked_at, created_at | token_hash |
+| B2 | `device_codes` | **code_hash(64)**, outlet_id, created_by, expires_at, used_at | primary key |
 | B2 | `pin_attempts` v | **device_id, staff_id**, failures, locked_until | primary key |
-| B2 | `approval_grants` | action(40), target_id, amount_sen, requested_by, approved_by, expires_at, used_at | (expires_at) |
-| B2 | `audit_entries` | actor_id, approver_id, action(60), target(80), before text, after text, business_date, created_at | (outlet_id, business_date) |
+| B2 | `approval_grants` | outlet_id, action(40), target_id, amount_sen, requested_by, approved_by, expires_at, used_at | – |
+| B2 | `audit_entries` | outlet_id, actor_id, approver_id, device_id, action(60), target(160), before_values text, after_values text, business_date, created_at | (outlet_id, business_date, id) |
 | B3 | `zones` v, `dining_tables` v | name(60), position; zone_id, label(20), qr_key(64), base_status(16) | unique qr_key |
 | B3 | `table_sessions` v | status(24), basket_version, merged_into_id, business_date, opened_at, closed_at | (outlet_id, status), (business_date) |
 | B3 | `session_tables` | session_id, table_id, open_table_key null, joined_at, left_at | **unique open_table_key**, (session_id) |
@@ -602,8 +610,8 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 | Guest | `GET /guest/basket`, `POST, PATCH, DELETE /guest/basket/lines`, `POST /guest/basket/quote` | B1 quote, built. B3 rest |
 | Guest | `POST /guest/rounds`, `GET /guest/rounds`, `POST /guest/rounds/{id}/copy` | B1, built. Copy in B4 |
 | Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, B5 |
-| Staff | `POST /staff/sign-in` with the shared key | B1, built, until B2 |
-| Staff | `POST /staff/devices`, `POST /staff/sign-in`, `POST /staff/switch`, `POST /staff/approvals` | B2 |
+| Staff | `GET /staff/door`: what the entrance shows, and what the person may do | B2, built |
+| Staff | `POST /staff/devices`, `/staff/sign-in`, `/staff/sign-out`, `/staff/approvals`, `PUT /staff/pin` | B2, built |
 | Staff | `GET /rounds`, `PATCH /rounds/{id}`, `POST /rounds/{id}/accept`, `/start`, `/ready`, `/serve`, `/cancel` | B1, built |
 | Staff | `POST /rounds/{id}/void`, `/rush` | B4 |
 | Staff | `GET /tables`, `POST /sessions`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/close` (until B5) | B3 |
@@ -612,7 +620,9 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 | Billing | `POST /sessions/{id}/bill`, `POST /bills/{id}/reopen`, `/splits`, `/discounts`, `/payments`, `POST /payments/{id}/void`, `/refunds` | B5 |
 | Shifts | `POST /shifts`, `/shifts/{id}/cash`, `/count`, `/close`, `GET /shifts/{id}/z-report` | B5 |
 | Admin | `GET, PUT /admin/settings` | B1, built |
-| Admin | `/admin/staff`, `/admin/audit`, `/admin/reports/*`, `/admin/printing/*` | B2 to B6 |
+| Admin | `GET, POST /admin/staff`, `PUT, DELETE /admin/staff/{id}`, `PUT /admin/staff/{id}/pin` | B2, built |
+| Admin | `GET /admin/devices`, `POST /admin/devices/code`, `DELETE /admin/devices/{id}`, `GET /admin/audit?date=&before=` | B2, built |
+| Admin | `/admin/reports/*`, `/admin/printing/*` | B4 to B6 |
 | Agent | `POST /agent/connect`, `GET /agent/events`, `GET /agent/jobs`, `POST /agent/jobs/{id}/claim`, `/result` | B4 |
 | Live | `GET /events` | B1, built |
 | Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0, removed in B3 |
@@ -658,12 +668,13 @@ Quote (`POST /guest/basket/quote`):
 |---|---|---|
 | Bad shape | 400 | `bad_request` |
 | Not signed in, or session closed | 401 | `not_signed_in`, `session_closed` |
-| Role not allowed | 403 | `not_allowed` |
-| Needs a manager | 403 | `approval_needed`, with `action` and `amountSen` |
+| A wrong PIN or device code | 401 | `wrong_pin` with `triesLeft`, `wrong_code` |
+| Role not allowed, or another website asked | 403 | `not_allowed`, `other_site` |
+| Needs a manager | 403 | `approval_needed`, with `amountSen`. The screen gets a grant from `POST /staff/approvals`, then sends the same request again with `approvalId` |
 | Not found | 404 | `not_found` |
 | Someone else changed it | 409 | `version_conflict`, `basket_already_sent`, `already_paid`, `duplicate` |
 | A rule says no (`DomainError`) | 422 | `rule_violation` with `field`, `invalid_transition`, `lines_unavailable`, `ordering_paused` |
-| Too many requests | 429 | `slow_down`, with `Retry-After` |
+| Too many requests, or five wrong PINs | 429 | `slow_down`, `pin_locked` |
 | Database busy, live updates down, or no photo storage | 503 | `busy`, `live_updates_down`, `photos_off` |
 | Anything unexpected | 500 | `internal`. Details go to the log only |
 
@@ -687,11 +698,11 @@ Quote (`POST /guest/basket/quote`):
 | `utils/audioChime.js` | `shared/audioChime.ts` |
 | `data/menuItems.js` | Removed. `formatRM` becomes `formatSen` in `shared/money.ts` |
 
-New in B1: `features/admin/SettingsPage.tsx`. Later: `features/kitchen`, `features/billing`, `features/shifts`, `features/staff`. What each keeps and gains is in section 3 of the brief.
+New in B1: `features/admin/SettingsPage.tsx`. New in B2: `features/staff` (the entrance, PIN pad and approval) and the pages for staff, devices and the log in `features/admin`. Every staff page sits inside `StaffGate`. Later: `features/kitchen`, `features/billing`, `features/shifts`. What each keeps and gains is in section 3 of the brief.
 
 **Rules.** Same markup, classes and wording. New components use the `@theme` colour tokens. A guest route never imports from a staff feature, and the bundle budget checks it.
 
-**Languages.** `i18n/guest.ts` and `i18n/staff.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English.
+**Languages.** `i18n/guest.ts`, `i18n/staff.ts` and `i18n/people.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English.
 
 ### 7.2 Server state
 
@@ -701,6 +712,7 @@ New in B1: `features/admin/SettingsPage.tsx`. Later: `features/kitchen`, `featur
 | `['basket']` | `BasketChanged`, `RoundSent` |
 | `['rounds', 'mine']` | `RoundSent`, `RoundChanged`, `SessionMoved`, `SessionsMerged` |
 | `['rounds', 'board', filters]`, `['tickets', station]` | `RoundSent`, `RoundChanged`, `LineVoided`, `TicketReady` |
+| `['door']`, `['people']`, `['devices']` | `StaffChanged`, or a reply that nobody is signed in |
 | `['tables']` | Any session event, `BillIssued`, `BillSettled` |
 | `['bill', sessionId]` | `RoundChanged`, `LineVoided`, `BillIssued`, `BillSettled` |
 | `['shift', drawer]` | `CashTaken`, `ShiftOpened`, `ShiftClosed` |
@@ -724,8 +736,9 @@ The structure is section 11 of the brief.
 | Event bus | `infra/tests/redis_bus.rs` | Delivery between instances, dropped subscriptions | Every pull request |
 | API | `api/tests` | Permissions, codes, retries, races | Every pull request |
 | Types | `npm run api:generate`, then `git diff` | Rust and TypeScript agree | Every pull request |
-| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 94 baseline pictures, behaviour | Every pull request |
+| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 108 baseline pictures, behaviour | Every pull request |
 | Whole app | Playwright, `npm run test:live` | Two or three browsers on the real server with SQLite | Every pull request |
+| One-server setup | `deploy/` in CI | Starts the real images, makes a setup code, backs up and restores | Every pull request |
 | Print agent | Simulated printer, picture comparison | FR-INT-03, both paper widths, three languages | From P1 |
 | Deployment | `scripts/staging-check.mjs` | Health, streams past 300 s, two instances | After each staging deploy |
 
@@ -735,18 +748,20 @@ The structure is section 11 of the brief.
 | Dish sells out in a basket | `api: sold_out_at_submit_names_the_dish_and_orders_nothing` | B1 |
 | Two phones send the shared basket | `api: basket_sends_once` | B3 |
 | Many order the last portions | `contract: last_portions` | B4 |
+| Many PIN guesses at once | `api: many_guesses_at_once_get_no_more_than_five_tries` | B2 |
 | Two cashiers settle one bill | `api: settle_once` | B5 |
 | Two agents claim one job | `contract: claim_once` | B4 |
 | Network drops after commit | `api: same_key_returns_same_order`, `ten_taps_at_once_make_one_order`; `playwright: sending again after a lost connection` | B1 |
 
 ## 9. Hosting
 
-- One customer, one deployment: own Vercel projects, database, Redis and file storage, from the same code.
-- Both projects run in Singapore (`sin1`). On any host, whatever serves the pages passes `/api/*` to `BACKEND_URL`, so the browser sees one origin. That is why cookies can stay `SameSite=Lax` and the API sends no CORS headers. The setting is checked in `config/backendUrl.ts` (Vite, Vercel) and `nginx/10-backend-url.envsh` (Docker).
+- One customer, one deployment: its own server or Vercel projects, database and file storage, from the same code.
+- **Two ways to run it.** On one server, `deploy/compose.yaml` runs Caddy (HTTPS), nginx (pages), the API and PostgreSQL. One copy of the API needs no Redis. On Vercel, instances share nothing, so Redis and S3 storage are needed.
+- On Vercel both projects run in Singapore (`sin1`). On any host, whatever serves the pages passes `/api/*` to `BACKEND_URL`, so the browser sees one origin. That is why cookies can stay `SameSite=Lax` and the API sends no CORS headers. The setting is checked in `config/backendUrl.ts` (Vite, Vercel) and `nginx/10-backend-url.envsh` (Docker).
 - The server refuses to start on Vercel with SQLite or with `EVENT_BUS=memory`.
 - The pool is lazy: a server that starts while the database is down still answers `/health/live`.
 - Migrations run before a new version goes live, and are additive within one release, so the old version keeps working during a deploy.
-- **Leaving Vercel** means running `crates/server` in a container. The router and adapters are the same.
+- **Changing host** needs no code change. The router and adapters are the same in `api/index.rs` and `crates/server`. Move the database with a backup, then point the domain at the new place.
 
 ## 10. Measurements
 
@@ -779,3 +794,19 @@ Taken on one Linux machine with everything local, so they prove behaviour, not s
 | Import of a made-up old database (16 dishes, 6 orders, RM 152.32) | Totals agree to the sen on all three databases. A second import is refused |
 
 **Not tested in B1:** a real Gemini key, a real S3 store, live weather, Safari, and the import of your real data. The machine used for building can't reach those.
+
+### 10.3 B2
+
+| Check | Result |
+|---|---|
+| Rust tests | 138 passed. The 25 contract tests also passed on PostgreSQL 16 and MySQL 8.0 |
+| Permission table | Every built row, for every role, against the table in the requirements document |
+| 200 phones on one address, browsing | None refused |
+| Browser tests | 120 passed. Every diner picture is unchanged |
+| Real server, real browsers | 7 of 7, on SQLite, and again through Caddy with HTTPS, nginx, the release build and PostgreSQL 16 |
+| Guest JavaScript | 126.3 kB gzip, no staff code |
+| Release build on 2 cores | 4 min 25 s, about 2.2 GB of memory in use |
+| API memory after the live tests | 57 MB |
+| Backup, delete, restore | Everything back. A cut-off backup file is refused and changes nothing |
+
+**Not tested in B2:** building and starting the Docker images. The machine used for building can't download base images, so the same programs were run directly and the containers are tested by the CI job `one-server`. The copy of a backup to outside storage is also untested.

@@ -151,3 +151,27 @@ jobs:
       - run: npm run test:live
         env:
           LIVE_WEB_COMMAND: docker run --rm --network host -e PORT -e BACKEND_URL kopi-web
+
+  # deploy/ as on a customer's server. Only the certificate is home-made.
+  one-server:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cp .env.example .env
+          sed -i "s/^DOMAIN=.*/DOMAIN=localhost/; s/^DB_PASSWORD=.*/DB_PASSWORD=$(openssl rand -hex 24)/" .env
+          docker compose up -d --build
+      - name: It answers over HTTPS and makes a setup code
+        run: |
+          curl -k --fail --retry 30 --retry-delay 2 --retry-all-errors https://localhost/api/health/ready
+          docker compose exec -T api posctl setup-code --quiet
+      - name: A backup can be put back
+        run: |
+          ./backup.sh
+          ./restore.sh backups/*.dump
+          curl -k --fail --retry 30 --retry-delay 2 --retry-all-errors https://localhost/api/health/ready
+      - if: failure()
+        run: docker compose logs --tail 100

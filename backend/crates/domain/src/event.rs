@@ -69,6 +69,7 @@ text_enum!(
         RoundChanged => "round.changed",
         MenuChanged => "menu.changed",
         SettingsChanged => "settings.changed",
+        StaffChanged => "staff.changed",
         ProbeSent => "probe.sent",
     }
 );

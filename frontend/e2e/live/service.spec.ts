@@ -1,4 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const LEMAK = 'Nasi Lemak Ayam Berempah';
 const LAKSA = 'Heritage Sarawak Laksa';
@@ -7,14 +9,53 @@ const card = (page: Page, dish: string) => page.locator('article').filter({ hasT
 const orderTicket = (page: Page, number: number) =>
   page.locator('article').filter({ hasText: `#${number}` });
 
-async function openCounter(browser: Browser) {
-  const page = await (await browser.newContext()).newPage();
-  page.on('dialog', (dialog) =>
-    dialog.type() === 'prompt' ? dialog.accept('live-test-key') : dialog.accept(),
-  );
-  await page.goto('/counter');
+const OWNER = { name: 'Aina', pin: '480213' };
+
+/** Types a code from `posctl` or the owner's screen on a new device. */
+async function register(page: Page, code: string, deviceName: string) {
+  await page.goto('/staff');
+  await page.getByLabel('Device code').fill(code);
+  await page.getByLabel('Name for this device').fill(deviceName);
+}
+
+async function enterPin(page: Page, name: string, pin: string) {
+  await page.getByRole('button', { name, exact: true }).click();
+  await page.keyboard.type(pin);
   await expect(page.getByText('Active Orders')).toBeVisible();
+}
+
+/** The owner's tablet. The first test sets the restaurant up with it. */
+let ownerTablet: BrowserContext;
+test.beforeAll(async ({ browser }) => {
+  ownerTablet = await browser.newContext();
+  const page = await ownerTablet.newPage();
+  const code = readFileSync(join(process.env.LIVE_TEST_FOLDER!, 'setup-code.txt'), 'utf8').trim();
+  await register(page, code, 'Counter');
+  await page.getByLabel('Your name').fill(OWNER.name);
+  await page.getByLabel('Choose a 6-digit PIN').fill(OWNER.pin);
+  await page.getByRole('button', { name: 'Set Up Device' }).click();
+  await expect(page.getByText('Active Orders')).toBeVisible();
+  await page.close();
+});
+
+/** Another tablet for the same owner, added with a code from the first one. */
+async function openCounter(browser: Browser) {
+  const owner = await ownerTablet.newPage();
+  const page = await (await browser.newContext()).newPage();
+  await addDevice(owner, page, 'Second tablet');
+  await owner.close();
+  page.on('dialog', (dialog) => dialog.accept());
+  await enterPin(page, OWNER.name, OWNER.pin);
   return page;
+}
+
+async function addDevice(owner: Page, page: Page, name: string) {
+  await owner.goto('/admin/staff');
+  await owner.getByRole('button', { name: 'Add a Device' }).click();
+  const code = await owner.getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/).textContent();
+  await register(page, code ?? '', name);
+  await page.getByRole('button', { name: 'Set Up Device' }).click();
+  await expect(page.getByText('Who Is Using This?')).toBeVisible();
 }
 
 async function openMenu(browser: Browser, table: number) {
@@ -147,4 +188,54 @@ test('the AI waiter fills the basket with its built-in rules', async ({ browser 
   await expect(diner.getByText('Simple answers for now.')).toBeVisible();
   await diner.getByRole('button', { name: /View basket & send order/ }).click();
   await expect(diner.getByRole('button', { name: /^Send Order/ })).toBeVisible();
+});
+
+test('a cashier needs the owner for a void, and the log shows both', async ({ browser }) => {
+  const [owner, tablet, diner] = [
+    await ownerTablet.newPage(),
+    await (await browser.newContext()).newPage(),
+    await openMenu(browser, 9),
+  ];
+  await owner.goto('/admin/staff');
+  await owner.getByRole('button', { name: 'Add a Person' }).click();
+  await owner.getByLabel('Name', { exact: true }).fill('Ben');
+  await owner.getByLabel('PIN (6 digits)').fill('123456');
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.getByText(/too easy to guess/)).toBeVisible();
+  await owner.getByLabel('PIN (6 digits)').fill('770155');
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.getByText('Saved Ben')).toBeVisible();
+
+  await addDevice(owner, tablet, 'Waiter phone');
+  await enterPin(tablet, 'Ben', '770155');
+  await expect(tablet.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+
+  await order(diner, LEMAK);
+  const ticket = tablet.locator('article').filter({ hasText: 'Table 9' });
+  await ticket.getByRole('button', { name: /Accept & Prepare/ }).click();
+  await ticket.getByRole('button', { name: 'Cancel order' }).click();
+  await tablet.getByRole('button', { name: 'Out of stock' }).click();
+  await tablet.getByRole('button', { name: 'Cancel Order', exact: true }).click();
+  await expect(tablet.getByRole('dialog', { name: 'Manager Approval' })).toBeVisible();
+  await tablet.keyboard.type('480214');
+  await expect(tablet.getByText('That PIN is not right. 4 tries left.')).toBeVisible();
+  await tablet.keyboard.type(OWNER.pin);
+  await expect(tablet.getByText(/^Order #\d+ cancelled$/)).toBeVisible();
+  await expect(diner.getByText(/Order Cancelled/)).toBeVisible();
+
+  await owner.goto('/admin/audit');
+  const entry = owner.locator('li').filter({ hasText: 'Voided accepted order' }).first();
+  await expect(entry).toContainText('Ben');
+  await expect(entry).toContainText('Approved by Aina');
+  await expect(entry).toContainText('Out of stock');
+
+  // The phone is lost. The owner cancels it, and it locks itself.
+  await owner.goto('/admin/staff');
+  owner.on('dialog', (dialog) => dialog.accept());
+  await owner
+    .locator('li')
+    .filter({ hasText: 'Waiter phone' })
+    .getByRole('button', { name: 'Cancel Device' })
+    .click();
+  await expect(tablet.getByRole('heading', { name: 'Set Up This Device' })).toBeVisible();
 });

@@ -28,6 +28,7 @@ export default defineConfig({
         'cargo run -q -p posctl -- migrate && ' +
         'cargo run -q -p posctl -- outlet-init --name "Kopi & Hearth" && ' +
         'cargo run -q -p posctl -- seed-demo && ' +
+        `cargo run -q -p posctl -- setup-code --quiet > ${folder}/setup-code.txt && ` +
         'cargo run -q -p server',
       cwd: '../backend',
       url: `http://127.0.0.1:${API_PORT}/api/health/ready`,
@@ -39,7 +40,6 @@ export default defineConfig({
         OUTLET_CODE: 'live-test',
         OUTLET_TIMEZONE: 'Asia/Kuala_Lumpur',
         PORT: String(API_PORT),
-        COUNTER_KEY: 'live-test-key',
         STORAGE_KIND: 'folder',
         STORAGE_FOLDER: `${folder}/photos`,
       },

@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { ApiProblem, type Dish, type Outlet, type Round } from '../../api/client';
 import { problemText, useChangeRound } from '../../api/staff';
+import ApprovalDialog from '../staff/ApprovalDialog';
+import { useMe } from '../staff/me';
 import { useTexts } from '../../i18n';
 import { staffTexts } from '../../i18n/staff';
 import { formatRate, formatSen, previewTotals } from '../../shared/money';
@@ -41,7 +43,8 @@ type Props = {
 
 export default function OrderOverrideModal({ order, dishes, outlet, onClose, onSaved, onStale }: Props) {
   const t = useTexts(staffTexts);
-  const { mutate, isPending: saving } = useChangeRound();
+  const { changeRound, isPending: saving, waiting } = useChangeRound();
+  const { can } = useMe();
   const [items, setItems] = useState<DraftLine[]>(() =>
     order.lines.map(({ id, dishId, name, unitPriceSen, quantity, note, swappedFrom }) => ({
       key: id,
@@ -116,7 +119,7 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
     }
     setError('');
     const lines = items.map(({ id, dishId, quantity, note }) => ({ id, dishId, quantity, note }));
-    mutate(
+    changeRound(
       { round: order, edit: { lines, counterNote, accept } },
       {
         onSuccess: (updated) => {
@@ -402,7 +405,7 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
             >
               {t('saveChanges')}
             </button>
-            {order.status === 'new' && (
+            {order.status === 'new' && can('accept_round') && (
               <button
                 type="button"
                 disabled={saving}
@@ -416,6 +419,7 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
           </div>
         </div>
       </section>
+      {waiting && <ApprovalDialog waiting={waiting} />}
     </div>
   );
 }

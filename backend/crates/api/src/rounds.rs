@@ -1,5 +1,5 @@
 use application::{
-    App, Here,
+    App, Here, fingerprint,
     orders::{EditRound, EditedLine, RoundAction, SendOrder, WantedLine},
 };
 use axum::{
@@ -9,14 +9,14 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
-use domain::{DishId, LineId, OrderRound, RoundId, Totals};
+use domain::{DishId, GrantId, LineId, OrderRound, RoundId, Totals};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
-    cookies::{Guest, Staff, new_guest, sha256_hex},
+    cookies::{Guest, Staff, new_guest},
     error::{Body, ErrorBody, UnavailableDish},
     menu::{Tax, api_enum},
 };
@@ -219,7 +219,7 @@ pub async fn send(
         guest_hash: guest.hash,
         table_label: input.table_label,
         retry_key,
-        body_hash: sha256_hex(&text),
+        body_hash: fingerprint(&text),
         lines: input.lines.into_iter().map(Into::into).collect(),
     };
     let round = state.app.send_order(&here, order).await?;
@@ -267,8 +267,10 @@ pub struct BoardBody {
 /// The counter's board: today's rounds, and older ones still open.
 #[utoipa::path(get, path = "/api/rounds", tag = "counter",
     responses((status = 200, body = BoardBody), (status = 401, body = ErrorBody)))]
-pub async fn board(_: Staff, State(state): State<AppState>) -> Result<Json<BoardBody>, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
+pub async fn board(
+    Staff { here, .. }: Staff,
+    State(state): State<AppState>,
+) -> Result<Json<BoardBody>, ApiError> {
     let rounds = state.app.board(&here).await?;
     let figures = App::figures(&here, &rounds)?;
     Ok(Json(BoardBody {
@@ -307,6 +309,10 @@ pub struct EditInput {
     /// Accept the order in the same step.
     #[serde(default)]
     pub accept: bool,
+    /// From `POST /api/staff/approvals`. Needed when this takes food off an
+    /// order that was already accepted, unless a manager does it.
+    #[serde(default)]
+    pub approval_id: Option<Uuid>,
 }
 
 #[utoipa::path(patch, path = "/api/rounds/{id}", tag = "counter", request_body = EditInput,
@@ -314,12 +320,11 @@ pub struct EditInput {
     responses((status = 200, body = RoundBody), (status = 409, body = ErrorBody),
               (status = 422, body = ErrorBody)))]
 pub async fn edit(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Body(input): Body<EditInput>,
 ) -> Result<Json<RoundBody>, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
     let edit = EditRound {
         seen: input.version,
         lines: input
@@ -334,8 +339,9 @@ pub async fn edit(
             .collect(),
         counter_note: input.counter_note,
         accept: input.accept,
+        approval: input.approval_id.map(GrantId),
     };
-    let round = state.app.edit_round(&here, RoundId(id), edit).await?;
+    let round = state.app.edit_round(&here, &actor, RoundId(id), edit).await?;
     Ok(Json(RoundBody::new(round, &here)?))
 }
 
@@ -346,19 +352,23 @@ pub struct Seen {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct CancelInput {
     pub version: i32,
     pub reason: String,
+    /// Needed once the order was accepted, unless a manager cancels it.
+    #[serde(default)]
+    pub approval_id: Option<Uuid>,
 }
 
 async fn act(
+    Staff { here, actor }: Staff,
     state: AppState,
     id: Uuid,
     seen: i32,
     action: RoundAction,
 ) -> Result<Json<RoundBody>, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
-    let round = state.app.act_on_round(&here, RoundId(id), seen, action).await?;
+    let round = state.app.act_on_round(&here, &actor, RoundId(id), seen, action).await?;
     Ok(Json(RoundBody::new(round, &here)?))
 }
 
@@ -370,12 +380,12 @@ macro_rules! action_route {
             responses((status = 200, body = RoundBody), (status = 409, body = ErrorBody),
                       (status = 422, body = ErrorBody)))]
         pub async fn $name(
-            _: Staff,
+            staff: Staff,
             State(state): State<AppState>,
             Path(id): Path<Uuid>,
             Body(input): Body<Seen>,
         ) -> Result<Json<RoundBody>, ApiError> {
-            act(state, id, input.version, $action).await
+            act(staff, state, id, input.version, $action).await
         }
     };
 }
@@ -392,13 +402,15 @@ action_route!(serve, "/api/rounds/{id}/serve", RoundAction::Serve);
 
 #[utoipa::path(post, path = "/api/rounds/{id}/cancel", tag = "counter", request_body = CancelInput,
     params(("id" = Uuid, Path)),
-    responses((status = 200, body = RoundBody), (status = 409, body = ErrorBody),
-              (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = RoundBody), (status = 403, body = ErrorBody),
+              (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn cancel(
-    _: Staff,
+    staff: Staff,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Body(input): Body<CancelInput>,
 ) -> Result<Json<RoundBody>, ApiError> {
-    act(state, id, input.version, RoundAction::Cancel { reason: input.reason }).await
+    let approval = input.approval_id.map(GrantId);
+    let action = RoundAction::Cancel { reason: input.reason, approval };
+    act(staff, state, id, input.version, action).await
 }

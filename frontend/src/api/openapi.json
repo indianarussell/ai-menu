@@ -9,6 +9,149 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/admin/audit": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Who did what, one trading day at a time, newest first. Nobody can change it.",
+        "operationId": "page",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "description": "A trading day, such as `2026-12-31`. Today when left out.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The last entry of the page before.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/devices": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceBody"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/devices/code": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "A code to type on the new device. It works once, for ten minutes.",
+        "operationId": "device_code",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/devices/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Its next request is refused, whoever is signed in there.",
+        "operationId": "cancel_device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/settings": {
       "get": {
         "tags": [
@@ -55,6 +198,212 @@
         "responses": {
           "204": {},
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/staff": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "people",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonBody"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "add_person",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPerson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/staff/{id}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "edit_person",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditPerson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "remove_person",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/staff/{id}/pin": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "For someone who forgot theirs.",
+        "operationId": "reset_pin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -857,6 +1206,15 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "409": {
             "content": {
               "application/json": {
@@ -1052,12 +1410,177 @@
         }
       }
     },
+    "/api/staff/approvals": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "A manager's permission for one action, on one thing, for one amount. It\nworks once, within 60 seconds. Send its ID as `approvalId`.",
+        "operationId": "approve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/devices": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Lets this device open the staff screens from now on.",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/door": {
+      "get": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Where a staff screen starts: register, choose a person, or go in.",
+        "operationId": "door",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/pin": {
+      "put": {
+        "tags": [
+          "staff"
+        ],
+        "operationId": "change_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/staff/sign-in": {
       "post": {
         "tags": [
           "staff"
         ],
-        "summary": "Swaps the counter key for a cookie. Staff accounts replace it in B2.",
+        "summary": "Opens the screens for one person. It replaces whoever was signed in.",
         "operationId": "sign_in",
         "requestBody": {
           "content": {
@@ -1089,6 +1612,18 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/staff/sign-out": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Locks the screen. The device stays registered.",
+        "operationId": "sign_out",
+        "responses": {
+          "204": {}
         }
       }
     },
@@ -1205,6 +1740,137 @@
           }
         }
       },
+      "ApprovalActionName": {
+        "type": "string",
+        "enum": [
+          "void_round"
+        ]
+      },
+      "ApprovalInput": {
+        "type": "object",
+        "required": [
+          "action",
+          "targetId",
+          "amountSen",
+          "staffId",
+          "pin"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ApprovalActionName"
+          },
+          "amountSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The `amountSen` from the `approval_needed` error."
+          },
+          "pin": {
+            "type": "string"
+          },
+          "staffId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The manager, and their PIN."
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "What it is for, such as the order's ID."
+          }
+        }
+      },
+      "AuditBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "action",
+          "target",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "example": "round.voided"
+          },
+          "after": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "approverId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The manager who approved it, if one had to."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "type": "object",
+            "description": "Only the values that changed.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "deviceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staffId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` for something done with `posctl`."
+          },
+          "target": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": [
+          "date",
+          "entries",
+          "hasMore"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditBody"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
       "Availability": {
         "type": "object",
         "required": [
@@ -1272,6 +1938,14 @@
           "reason"
         ],
         "properties": {
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Needed once the order was accepted, unless a manager cancels it."
+          },
           "reason": {
             "type": "string"
           },
@@ -1308,6 +1982,38 @@
           }
         }
       },
+      "ChangePin": {
+        "type": "object",
+        "required": [
+          "oldPin",
+          "newPin"
+        ],
+        "properties": {
+          "newPin": {
+            "type": "string"
+          },
+          "oldPin": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeBody": {
+        "type": "object",
+        "required": [
+          "code",
+          "expiresAt"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "ABCD-2345"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Created": {
         "type": "object",
         "required": [
@@ -1339,6 +2045,44 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "DeviceBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "lastUsedAt",
+          "createdAt",
+          "isThisOne"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isThisOne": {
+            "type": "boolean",
+            "description": "The device this request came from."
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "signedInStaffId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -1583,6 +2327,43 @@
           }
         }
       },
+      "DoorBody": {
+        "type": "object",
+        "required": [
+          "people",
+          "needsOwner"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` on a device nobody registered."
+          },
+          "needsOwner": {
+            "type": "boolean",
+            "description": "True until the restaurant's first device and owner are set up."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonName"
+            },
+            "description": "Who can sign in on this device."
+          },
+          "signedIn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignedInBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "EditBody": {
         "type": "object",
         "required": [
@@ -1609,6 +2390,14 @@
           "accept": {
             "type": "boolean",
             "description": "Accept the order in the same step."
+          },
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "From `POST /api/staff/approvals`. Needed when this takes food off an\norder that was already accepted, unless a manager does it."
           },
           "counterNote": {
             "type": "string"
@@ -1657,6 +2446,30 @@
           }
         }
       },
+      "EditPerson": {
+        "type": "object",
+        "required": [
+          "name",
+          "role",
+          "isApprover",
+          "version"
+        ],
+        "properties": {
+          "isApprover": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleName"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "The body of every error reply. `code` is stable and safe to test against;\n`message` is for people.",
@@ -1665,6 +2478,14 @@
           "message"
         ],
         "properties": {
+          "amountSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only with `approval_needed`: how much comes off the order."
+          },
           "code": {
             "type": "string",
             "example": "version_conflict"
@@ -1688,6 +2509,14 @@
           },
           "message": {
             "type": "string"
+          },
+          "triesLeft": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Only with `wrong_pin`: how many more before a five-minute wait."
           }
         }
       },
@@ -1885,6 +2714,39 @@
           "evening"
         ]
       },
+      "NewPerson": {
+        "type": "object",
+        "required": [
+          "name",
+          "role",
+          "pin"
+        ],
+        "properties": {
+          "isApprover": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleName"
+          }
+        }
+      },
+      "NewPin": {
+        "type": "object",
+        "required": [
+          "pin"
+        ],
+        "properties": {
+          "pin": {
+            "type": "string"
+          }
+        }
+      },
       "OrderInput": {
         "type": "object",
         "required": [
@@ -1939,6 +2801,76 @@
               "$ref": "#/components/schemas/TaxRate"
             },
             "description": "Empty when there is no SST number. Show no tax line then."
+          }
+        }
+      },
+      "OwnerInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "pin"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        }
+      },
+      "PersonBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "isApprover",
+          "isArchived",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isApprover": {
+            "type": "boolean"
+          },
+          "isArchived": {
+            "type": "boolean",
+            "description": "They left. Listed so the log can show their name."
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleName"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PersonName": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isManager"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isManager": {
+            "type": "boolean",
+            "description": "Can approve what others may not do alone."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -2063,6 +2995,33 @@
           }
         }
       },
+      "RegisterInput": {
+        "type": "object",
+        "required": [
+          "code",
+          "deviceName"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Eight characters from the owner's screen, or from `posctl setup-code`."
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OwnerInput",
+                "description": "Only for the very first device. Ignored once there is an owner."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RemovedItem": {
         "type": "object",
         "required": [
@@ -2125,6 +3084,15 @@
             "type": "string"
           }
         }
+      },
+      "RoleName": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "cashier",
+          "waiter",
+          "kitchen"
+        ]
       },
       "RoundBody": {
         "type": "object",
@@ -2288,11 +3256,56 @@
       "SignIn": {
         "type": "object",
         "required": [
-          "key"
+          "staffId",
+          "pin"
         ],
         "properties": {
-          "key": {
+          "pin": {
             "type": "string"
+          },
+          "staffId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SignedInBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "isManager",
+          "may",
+          "mayWithApproval"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isManager": {
+            "type": "boolean"
+          },
+          "may": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the screens should offer. The server checks each action again."
+          },
+          "mayWithApproval": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What needs a manager's approval first."
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleName"
           }
         }
       },

@@ -1,41 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Check, Plus } from 'lucide-react';
-import { ApiProblem, request, type Category, type Settings } from '../../api/client';
+import { Check, Plus } from 'lucide-react';
+import { request, type Category, type Settings } from '../../api/client';
 import { useMenu } from '../../api/queries';
-import { problemText, useSettings, useSignedOut, useSignIn, useStaffChange } from '../../api/staff';
-import { useLiveUpdates } from '../../app/live';
+import { problemText, useSettings, useStaffChange } from '../../api/staff';
 import { LANGUAGES, useLanguage, useTexts } from '../../i18n';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { parseSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
-
-const INPUT =
-  'w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[13px] text-espresso focus:border-terracotta focus:outline-none';
-const PRIMARY =
-  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-terracotta px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-terracotta-dark disabled:opacity-60';
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3 rounded-2xl border border-line bg-white p-5">
-      <div>
-        <h2 className="font-display text-lg font-semibold">{title}</h2>
-        {hint && <p className="mt-0.5 text-[12px] text-muted">{hint}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="block text-[12px] font-semibold">{label}</span>
-      {children}
-    </label>
-  );
-}
+import { Field, INPUT, PRIMARY } from '../staff/StaffCard';
+import AdminLayout, { Section } from './AdminLayout';
 
 /** Everything as text while it is being typed. */
 type Draft = Record<TextKey | RateKey | PlaceKey, string>;
@@ -203,92 +177,55 @@ function CategoryRow({ category, notify }: { category?: Category; notify: Notify
 export default function SettingsPage() {
   const t = useTexts(staffTexts);
   const { language, choose } = useLanguage();
-  useLiveUpdates(useQueryClient(), { closeWhenHidden: false });
   const { data: settings, error, refetch } = useSettings();
   const { data: menu } = useMenu();
-  const signedOut = useSignedOut((state) => state.signedOut);
-  const signIn = useSignIn();
   const [toast, notify] = useToast(3200);
 
-  useEffect(() => {
-    document.title = settings ? `${settings.name} · ${t('settings')}` : t('settings');
-  }, [settings, t]);
-
-  const needsKey = signedOut || (error instanceof ApiProblem && error.status === 401);
-
   return (
-    <div className="min-h-screen bg-cream text-espresso">
-      <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div>
-            <h1 className="font-display text-xl font-semibold">{t('settingsTitle')}</h1>
-            <p className="text-[12px] text-muted">{t('settingsHint')}</p>
-          </div>
-          <Link
-            to="/counter"
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-[12px] font-semibold hover:bg-sand"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {t('backToBoard')}
-          </Link>
+    <AdminLayout title={t('settingsTitle')} hint={t('settingsHint')} toast={toast}>
+      {settings ? (
+        // A newer version starts the form again, so an old one can't be saved over it.
+        <SettingsForm key={settings.version} settings={settings} notify={notify} />
+      ) : error ? (
+        <div className="rounded-3xl border border-dashed border-line bg-white px-6 py-14 text-center">
+          <p className="font-display text-lg font-medium">{problemText(error)}</p>
+          <button type="button" onClick={() => void refetch()} className={`mt-4 ${PRIMARY}`}>
+            {t('tryAgain')}
+          </button>
         </div>
-      </header>
+      ) : null}
 
-      <main className="mx-auto max-w-3xl space-y-4 px-4 py-5">
-        {settings ? (
-          // A newer version starts the form again, so an old one can't be saved over it.
-          <SettingsForm key={settings.version} settings={settings} notify={notify} />
-        ) : error ? (
-          <div className="rounded-3xl border border-dashed border-line bg-white px-6 py-14 text-center">
-            <p className="font-display text-lg font-medium">
-              {needsKey ? t('signedOut') : problemText(error)}
-            </p>
+      <Section title={t('categoriesSection')}>
+        {menu?.categories.map((category) => (
+          <CategoryRow
+            key={`${category.id} ${category.name}`}
+            category={category}
+            notify={notify}
+          />
+        ))}
+        <CategoryRow notify={notify} />
+      </Section>
+
+      <Section title={t('languageSection')}>
+        <div className="flex flex-wrap gap-2">
+          {LANGUAGES.map(({ code, label }) => (
             <button
+              key={code}
               type="button"
-              onClick={() => void (needsKey ? signIn() : refetch())}
-              className={`mt-4 ${PRIMARY}`}
+              lang={code}
+              aria-pressed={language === code}
+              onClick={() => choose(code)}
+              className={`rounded-full border px-4 py-2 text-[12px] font-semibold ${
+                language === code
+                  ? 'border-espresso bg-espresso text-white'
+                  : 'border-line bg-white hover:bg-sand'
+              }`}
             >
-              {t(needsKey ? 'signIn' : 'tryAgain')}
+              {label}
             </button>
-          </div>
-        ) : null}
-
-        <Section title={t('categoriesSection')}>
-          {menu?.categories.map((category) => (
-            <CategoryRow key={`${category.id} ${category.name}`} category={category} notify={notify} />
           ))}
-          <CategoryRow notify={notify} />
-        </Section>
-
-        <Section title={t('languageSection')}>
-          <div className="flex flex-wrap gap-2">
-            {LANGUAGES.map(({ code, label }) => (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                aria-pressed={language === code}
-                onClick={() => choose(code)}
-                className={`rounded-full border px-4 py-2 text-[12px] font-semibold ${
-                  language === code
-                    ? 'border-espresso bg-espresso text-white'
-                    : 'border-line bg-white hover:bg-sand'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Section>
-      </main>
-
-      {toast && (
-        <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2">
-          <div className="animate-slide-up rounded-full bg-espresso px-4 py-2 text-[12px] font-semibold text-white shadow-lg">
-            {toast}
-          </div>
         </div>
-      )}
-    </div>
+      </Section>
+    </AdminLayout>
   );
 }

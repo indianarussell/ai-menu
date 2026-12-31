@@ -1,142 +1,209 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { create } from 'zustand';
+import { useCallback, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { restartLive } from '../app/live';
 import { translate, useLanguage } from '../i18n';
+import { peopleTexts, type PeopleText } from '../i18n/people';
 import { staffTexts, type StaffText } from '../i18n/staff';
-import { ApiProblem, NetworkProblem, request, type Board, type Round, type RoundEdit, type Settings } from './client';
-
-const text = (key: StaffText) => translate(staffTexts, useLanguage.getState().language, key);
-
-/** True after someone closed the key question. Nothing asks again by itself. */
-export const useSignedOut = create<{ signedOut: boolean }>(() => ({ signedOut: false }));
-
-let signingIn: Promise<boolean> | null = null;
-
-/** Asks for the counter key until it is right. Staff accounts replace this in B2. */
-async function askForKey(): Promise<boolean> {
-  let question = text('signInPrompt');
-  for (;;) {
-    const key = window.prompt(question);
-    if (!key) return false;
-    try {
-      await request('/staff/sign-in', { method: 'POST', body: { key } });
-      restartLive();
-      return true;
-    } catch (error) {
-      if (!(error instanceof ApiProblem)) throw error;
-      const problem = text(error.code === 'slow_down' ? 'slowDown' : 'wrongKey');
-      question = `${problem} ${text('signInPrompt')}`;
-    }
-  }
-}
-
-async function signIn(): Promise<boolean> {
-  // Several requests can fail at once. They share one question.
-  signingIn ??= askForKey().finally(() => {
-    signingIn = null;
-  });
-  const done = await signingIn;
-  useSignedOut.setState({ signedOut: !done });
-  return done;
-}
-
-/** Runs a staff request, signing in first when the server asks for it. */
-export async function asStaff<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    const needsKey = error instanceof ApiProblem && error.code === 'not_signed_in';
-    if (!needsKey || useSignedOut.getState().signedOut || !(await signIn())) throw error;
-    return work();
-  }
-}
-
-export function useSignIn() {
-  const client = useQueryClient();
-  return async () => {
-    if (await signIn()) await client.invalidateQueries();
-  };
-}
+import {
+  ApiProblem,
+  NetworkProblem,
+  request,
+  type AuditPage,
+  type Board,
+  type Device,
+  type Door,
+  type Person,
+  type Round,
+  type RoundEdit,
+  type Settings,
+} from './client';
 
 const PROBLEMS: Record<string, StaffText> = {
   version_conflict: 'changedElsewhere',
   invalid_transition: 'changedElsewhere',
   not_found: 'changedElsewhere',
-  not_signed_in: 'signedOut',
   photos_off: 'photosOff',
   duplicate: 'duplicate',
   busy: 'busy',
   slow_down: 'busy',
 };
-
+const PEOPLE_PROBLEMS: Record<string, PeopleText> = {
+  not_signed_in: 'whoHint',
+  not_allowed: 'notAllowed',
+  pin_locked: 'pinLocked',
+  wrong_code: 'wrongCode',
+};
 /** Values the server can refuse even though the form accepted them. */
 const FIELDS: Record<string, StaffText> = {
   note_chips: 'chipPrice',
   photo_url: 'badPhotoUrl',
   price: 'badPrice',
 };
+const PEOPLE_FIELDS: Record<string, PeopleText> = {
+  pin: 'badPin',
+  pin_too_easy: 'easyPin',
+  last_owner: 'lastOwner',
+};
 
 /** What to tell staff. The server's own words are the last resort for broken rules. */
 export function problemText(error: unknown): string {
+  const { language } = useLanguage.getState();
+  const text = (key: StaffText) => translate(staffTexts, language, key);
+  const people = (key: PeopleText, count = 0) => translate(peopleTexts, language, key, { count });
   if (error instanceof NetworkProblem) return text('noConnection');
   if (!(error instanceof ApiProblem)) return text('failed');
-  const known = PROBLEMS[error.code];
+  const { code, field = '', triesLeft } = error;
+  if (code === 'wrong_pin') return people(triesLeft === 1 ? 'wrongPinOne' : 'wrongPin', triesLeft);
+  const known = PROBLEMS[code] ?? FIELDS[field];
   if (known) return text(known);
-  const field = FIELDS[error.field ?? ''];
-  if (field) return text(field);
-  return error.code === 'rule_violation' || error.code === 'lines_unavailable'
-    ? error.message
-    : text('failed');
+  const aboutPeople = PEOPLE_PROBLEMS[code] ?? PEOPLE_FIELDS[field];
+  if (aboutPeople) return people(aboutPeople);
+  return code === 'rule_violation' || code === 'lines_unavailable' ? error.message : text('failed');
 }
+
+/** Whether this device is set up, and who is using it. */
+export const useDoor = () =>
+  useQuery({ queryKey: ['door'], queryFn: () => request<Door>('/staff/door'), retry: 1 });
+
+/**
+ * Setting up a device, signing in and locking. Afterwards somebody else is
+ * looking at the screen, so nothing of the last person's may stay on it.
+ */
+export function useDoorChange<Input>(send: (input: Input) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: send,
+    onSuccess: async () => {
+      for (const key of ['settings', 'people', 'devices', 'audit']) {
+        client.removeQueries({ queryKey: [key] });
+      }
+      restartLive();
+      await client.invalidateQueries({ queryKey: ['door'] });
+      await client.invalidateQueries({ queryKey: ['rounds'] });
+    },
+  });
+}
+
+export const signIn = (input: { staffId: string; pin: string }) =>
+  request('/staff/sign-in', { method: 'POST', body: input });
+export const signOut = () => request('/staff/sign-out', { method: 'POST' });
 
 const BOARD = ['rounds', 'board'];
 export const useBoard = () =>
-  useQuery({ queryKey: BOARD, queryFn: () => asStaff(() => request<Board>('/rounds')) });
+  useQuery({ queryKey: BOARD, queryFn: () => request<Board>('/rounds') });
 
 export type RoundStep = 'accept' | 'start' | 'ready' | 'serve';
 type RoundChange =
   | { round: Round; step: RoundStep }
   | { round: Round; reason: string }
-  | { round: Round; edit: Omit<RoundEdit, 'version'> };
+  | { round: Round; edit: Omit<RoundEdit, 'version' | 'approvalId'> };
 
-function sendChange(change: RoundChange): Promise<Round> {
+function sendChange(change: RoundChange, approvalId?: string): Promise<Round> {
   const { id, version } = change.round;
   if ('edit' in change) {
-    return request(`/rounds/${id}`, { method: 'PATCH', body: { ...change.edit, version } });
+    const body = { ...change.edit, version, approvalId };
+    return request(`/rounds/${id}`, { method: 'PATCH', body });
   }
   return 'step' in change
     ? request(`/rounds/${id}/${change.step}`, { method: 'POST', body: { version } })
-    : request(`/rounds/${id}/cancel`, { method: 'POST', body: { version, reason: change.reason } });
+    : request(`/rounds/${id}/cancel`, {
+        method: 'POST',
+        body: { version, reason: change.reason, approvalId },
+      });
 }
 
-/** Moves, cancels or edits an order. Everyone else hears about it live. */
+type Handlers = { onSuccess?: (round: Round) => void; onError?: (error: Error) => void };
+
+/** A change that waits for a manager's PIN. */
+export type WaitingApproval = {
+  roundId: string;
+  amountSen: number;
+  approve: (approvalId: string) => void;
+  giveUp: () => void;
+};
+
+/**
+ * Moves, cancels or edits an order. Everyone else hears about it live. When
+ * the server wants a manager's approval, `waiting` says for what, and the same
+ * change is sent again once it is given.
+ */
 export function useChangeRound() {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: (change: RoundChange) => asStaff(() => sendChange(change)),
+  const [waiting, setWaiting] = useState<WaitingApproval | null>(null);
+  const { mutate, isPending } = useMutation({
+    mutationFn: ({ change, approvalId }: { change: RoundChange; approvalId?: string }) =>
+      sendChange(change, approvalId),
     onSuccess: (round) =>
-      client.setQueryData<Board>(BOARD, (board) =>
-        board && {
-          ...board,
-          rounds: board.rounds.map((other) => (other.id === round.id ? round : other)),
-        },
+      client.setQueryData<Board>(
+        BOARD,
+        (board) =>
+          board && {
+            ...board,
+            rounds: board.rounds.map((other) => (other.id === round.id ? round : other)),
+          },
       ),
     onSettled: () => client.invalidateQueries({ queryKey: BOARD }),
   });
+
+  const changeRound = useCallback(
+    function send(change: RoundChange, handlers: Handlers = {}, approvalId?: string) {
+      mutate(
+        { change, ...(approvalId && { approvalId }) },
+        {
+          onSuccess: (round) => {
+            setWaiting(null);
+            handlers.onSuccess?.(round);
+          },
+          onError: (error) => {
+            if (error instanceof ApiProblem && error.code === 'approval_needed') {
+              setWaiting({
+                roundId: change.round.id,
+                amountSen: error.amountSen,
+                approve: (id) => send(change, handlers, id),
+                giveUp: () => setWaiting(null),
+              });
+              return;
+            }
+            setWaiting(null);
+            handlers.onError?.(error);
+          },
+        },
+      );
+    },
+    [mutate],
+  );
+  return { changeRound, isPending, waiting };
 }
 
-/** For menu and settings changes, which need no answer beyond "done". */
+/** For menu, settings and staff changes, which need no answer beyond "done". */
 export function useStaffChange<Input>(key: string, send: (input: Input) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: Input) => asStaff(() => send(input)),
+    mutationFn: send,
     // Also after a failure: a conflict means there is something newer to show.
     onSettled: () => client.invalidateQueries({ queryKey: [key] }),
   });
 }
 
 export const useSettings = () =>
-  useQuery({
-    queryKey: ['settings'],
-    queryFn: () => asStaff(() => request<Settings>('/admin/settings')),
+  useQuery({ queryKey: ['settings'], queryFn: () => request<Settings>('/admin/settings') });
+export const usePeople = () =>
+  useQuery({ queryKey: ['people'], queryFn: () => request<Person[]>('/admin/staff') });
+export const useDevices = () =>
+  useQuery({ queryKey: ['devices'], queryFn: () => request<Device[]>('/admin/devices') });
+
+/** One trading day of the activity log. An empty day means today. */
+export const useAuditLog = (day: string) =>
+  useInfiniteQuery({
+    queryKey: ['audit', day],
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams();
+      if (day) query.set('date', day);
+      if (pageParam) query.set('before', pageParam);
+      return request<AuditPage>(`/admin/audit?${query}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: (page) => (page.hasMore ? page.entries.at(-1)?.id : undefined),
+    // Always looked up again, because nothing announces a new entry.
+    staleTime: 0,
   });

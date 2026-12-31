@@ -222,12 +222,11 @@ pub struct Created {
 #[utoipa::path(post, path = "/api/menu/items", tag = "menu", request_body = DishInput,
     responses((status = 201, body = Created), (status = 422, body = ErrorBody)))]
 pub async fn add(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Body(input): Body<DishInput>,
 ) -> Result<(StatusCode, Json<Created>), ApiError> {
-    let here = state.app.here(Utc::now()).await?;
-    let id = state.app.add_dish(&here, input.into()).await?;
+    let id = state.app.add_dish(&here, &actor, input.into()).await?;
     Ok((StatusCode::CREATED, Json(Created { id: id.0 })))
 }
 
@@ -235,14 +234,13 @@ pub async fn add(
     params(("id" = Uuid, Path)),
     responses((status = 204), (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn edit(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Body(input): Body<DishInput>,
 ) -> Result<StatusCode, ApiError> {
     let seen = input.version.ok_or(ApiError::BadRequest)?;
-    let here = state.app.here(Utc::now()).await?;
-    state.app.edit_dish(&here, DishId(id), seen, input.into()).await?;
+    state.app.edit_dish(&here, &actor, DishId(id), seen, input.into()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -250,12 +248,11 @@ pub async fn edit(
 #[utoipa::path(delete, path = "/api/menu/items/{id}", tag = "menu",
     params(("id" = Uuid, Path)), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn archive(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
-    state.app.archive_dish(&here, DishId(id)).await?;
+    state.app.archive_dish(&here, &actor, DishId(id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -270,13 +267,12 @@ pub struct Availability {
     params(("id" = Uuid, Path)), request_body = Availability,
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn availability(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Body(input): Body<Availability>,
 ) -> Result<StatusCode, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
-    state.app.set_available(&here, DishId(id), input.is_available).await?;
+    state.app.set_available(&here, &actor, DishId(id), input.is_available).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -288,12 +284,11 @@ pub struct CategoryInput {
 #[utoipa::path(post, path = "/api/menu/categories", tag = "menu", request_body = CategoryInput,
     responses((status = 201, body = Created)))]
 pub async fn add_category(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Body(input): Body<CategoryInput>,
 ) -> Result<(StatusCode, Json<Created>), ApiError> {
-    let here = state.app.here(Utc::now()).await?;
-    let id = state.app.add_category(&here, &input.name).await?;
+    let id = state.app.add_category(&here, &actor, &input.name).await?;
     Ok((StatusCode::CREATED, Json(Created { id: id.0 })))
 }
 
@@ -301,13 +296,12 @@ pub async fn add_category(
     params(("id" = Uuid, Path)), request_body = CategoryInput,
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn rename_category(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Body(input): Body<CategoryInput>,
 ) -> Result<StatusCode, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
-    state.app.rename_category(&here, CategoryId(id), &input.name).await?;
+    state.app.rename_category(&here, &actor, CategoryId(id), &input.name).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -339,7 +333,7 @@ pub struct PhotoInput {
 #[utoipa::path(post, path = "/api/menu/photos", tag = "menu", request_body = PhotoInput,
     responses((status = 200, body = Vec<PhotoTarget>), (status = 503, body = ErrorBody)))]
 pub async fn photo_targets(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Body(input): Body<PhotoInput>,
 ) -> Result<Json<Vec<PhotoTarget>>, ApiError> {
@@ -347,8 +341,7 @@ pub async fn photo_targets(
         PhotoKind::Webp => PhotoFormat::Webp,
         PhotoKind::Jpeg => PhotoFormat::Jpeg,
     };
-    let here = state.app.here(Utc::now()).await?;
-    let targets = state.app.photo_targets(&here, format)?;
+    let targets = state.app.photo_targets(&here, &actor, format)?;
     Ok(Json(
         targets
             .into_iter()

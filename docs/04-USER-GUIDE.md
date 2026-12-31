@@ -1,6 +1,6 @@
 # User guide: Kopi & Hearth
 
-> **Parts written so far:** ordering, the AI Waiter, the order board, dishes and outlet settings. The other parts are listed with the build step that brings them. Staff sign in with one shared key until step B2, so don't open to customers yet.
+> **Parts written so far:** staff sign-in, ordering, the AI Waiter, the order board, dishes, staff and outlet settings. The other parts are listed with the build step that brings them. Payments come in step B5, so don't open to customers yet.
 
 **Who it is for.** Restaurant owners and staff. No technical words. Each part makes sense by itself, so it can be printed and put on the wall. The pictures use the sample menu.
 
@@ -9,8 +9,29 @@
 | Topic | Written in |
 |---|---|
 | What the system does, and what you need: a tablet or computer at the counter, printed table QRs, Wi-Fi, a printer | B3 |
-| Setting up a device (manager) | B2 |
-| Signing in, and switching to another person with your PIN | B2 |
+
+### 1.1 Set up a device (owner)
+
+Every tablet, computer or phone that staff use is set up once.
+
+1. On a device that already works, open **Settings → Staff & Devices** and tap **Add a Device**. A code appears. It works once, for 10 minutes.
+2. On the new device, open the staff address shown under the code.
+3. Type the code and a name such as "Kitchen tablet", then tap **Set Up Device**.
+
+**The very first device** has nobody to ask. The person who installs the system gives you the code, and you also type your name and choose a PIN. You are now the owner.
+
+![Set up a device, choose your name, enter your PIN](images/sign-in.png)
+
+### 1.2 Sign in, and hand over
+
+1. Tap your name and enter your 6-digit PIN.
+2. To hand the device to someone else, tap **your name at the top**, then **Switch Person**.
+
+Do this each time. The activity log records who did what, and it goes by the name on the screen. The PIN is asked for again after 16 hours.
+
+**Keep your PIN to yourself**, also from your manager. To change it, tap your name, then **Change My PIN**. Easy ones such as 123456 are refused.
+
+**Five wrong tries** lock your name on that device for 5 minutes. Others can still use it.
 
 ## 2. For diners
 
@@ -58,7 +79,7 @@ Tap the weather button at the top right and choose English, Bahasa Melayu or 简
 
 ### 3.1 Open the order board
 
-Open the counter address on the counter's tablet or computer and type the counter key. Your manager has it. The tablet remembers it for 16 hours.
+Open the staff address on the counter's tablet or computer and sign in (1.2). You only see the buttons your role may use.
 
 ![The order board](images/board.png)
 
@@ -91,6 +112,12 @@ If you see *"Someone else just changed this"*, another person was faster. The la
 ### 3.4 Cancel an order
 
 Tap the red ✕, say why, then tap **Cancel Order**. A cancelled order can't be brought back.
+
+**After an order is accepted, a manager must agree** to cancel it, or to take anything off it. A box opens by itself:
+
+![A manager approves](images/approval.png)
+
+The manager comes over, taps their name and enters their PIN. The change then goes through. This allows that one change only. Making an order bigger needs no manager.
 
 ![Saying why an order is cancelled](images/cancel.png)
 
@@ -128,9 +155,8 @@ Tap the red ✕, say why, then tap **Cancel Order**. A cancelled order can't be 
 | Topic | Written in |
 |---|---|
 | Sizes, extras, combos and translations | B4 |
-| Staff, PINs and who can approve | B2 |
 | Tables, and printing their QR codes | B3 |
-| Reports, and the record of who did what | B5 |
+| Reports | B5 |
 
 ### 7.1 Dishes, prices and photos
 
@@ -173,6 +199,32 @@ On the order board, tap **Settings**.
 - **Menu categories.** Rename one, or add one.
 - **Language on this device** changes only the screen you are using.
 
+### 7.4 Staff and devices
+
+On the order board, tap **Settings**, then **Staff & Devices**.
+
+![Staff and devices](images/staff.png)
+
+| Role | Can do |
+|---|---|
+| Owner | Everything |
+| Cashier | Orders, sold out. Payments from step B5 |
+| Waiter | Accept, change, serve and cancel new orders |
+| Kitchen | Mark ready, sold out |
+
+- **Add a Person:** type a name, choose a role, and let them type their own PIN.
+- **Can approve cancelling accepted orders:** tick this for a supervisor you trust. Owners can always approve.
+- **Remove** someone on their last day. They are signed out everywhere at once. Their name stays in the activity log. There must always be one owner.
+- **Cancel Device** when a phone or tablet is lost. It locks itself.
+
+### 7.5 Activity log
+
+Tap **Settings**, then **Activity Log**. Choose a day and a person.
+
+![Activity log](images/activity-log.png)
+
+It shows every cancelled or changed order, price change, setting change, sign-in and wrong PIN, with the old value crossed out beside the new one. Nobody can change or delete it, not even you. Look at it once a week: many voids by one person, or on one shift, are worth a question.
+
 ## 8. Checklists, one page each
 
 | Topic | Written in |
@@ -190,7 +242,11 @@ Each answer starts with what to do first, and ends with who to call.
 | The printer isn't printing | P1 |
 | A payment might not have gone through | B5 |
 | A wrong order was sent | B4 |
-| Someone forgot their PIN | B2 |
+
+### 9.1 Someone forgot their PIN
+
+- **Staff:** the owner opens **Settings → Staff & Devices** and taps **New PIN** beside their name. Then the person changes it to one only they know (1.2).
+- **The only owner:** call the person who installed the system. They can give you a new PIN.
 
 ## 10. Questions and short glossary
 

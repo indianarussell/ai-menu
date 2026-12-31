@@ -7,6 +7,7 @@ use infra::{
     config::{BusKind, StorageSettings},
     event_bus::{MemoryBus, RedisBus},
     gemini::Gemini,
+    pins::Argon2Pins,
     redis_link::RedisLink,
     shared_store::{MemoryStore, RedisStore},
     storage::{LocalStorage, S3Storage},
@@ -62,11 +63,9 @@ impl AppState {
             bus,
             store,
             storage,
+            pins: Arc::new(Argon2Pins),
         };
         tracing::info!(?config, "starting");
-        if config.counter_key.is_none() {
-            tracing::warn!("COUNTER_KEY is not set, so nobody can open the counter");
-        }
         Ok(Self::with(config, adapters, folder))
     }
 

@@ -132,26 +132,19 @@ async fn every_staff_route_needs_a_sign_in() {
         ("PUT", "/api/photos/a-640.webp".into()),
         ("GET", "/api/admin/settings".into()),
         ("PUT", "/api/admin/settings".into()),
+        ("PUT", "/api/staff/pin".into()),
+        ("POST", "/api/staff/approvals".into()),
+        ("GET", "/api/admin/staff".into()),
+        ("POST", "/api/admin/staff".into()),
+        ("GET", "/api/admin/devices".into()),
+        ("POST", "/api/admin/devices/code".into()),
+        ("GET", "/api/admin/audit".into()),
     ];
     for (method, path) in routes {
         let reply = cafe.call(&guest, method, &path, Some(json!({}))).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");
         assert_eq!(reply.body["code"], "not_signed_in");
     }
-}
-
-#[tokio::test]
-async fn guessing_the_counter_key_is_slowed_down() {
-    let cafe = cafe().await;
-    let nobody = Person::default();
-    for _ in 0..10 {
-        let reply =
-            cafe.call(&nobody, "POST", "/api/staff/sign-in", Some(json!({ "key": "x" }))).await;
-        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
-    }
-    let right = Some(json!({ "key": "counter-secret" }));
-    let reply = cafe.call(&nobody, "POST", "/api/staff/sign-in", right).await;
-    assert_eq!(reply.status, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

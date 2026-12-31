@@ -10,6 +10,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use domain::Permission;
 use infra::storage::LocalStorage;
 
 use crate::{ApiError, AppState, cookies::Staff};
@@ -41,11 +42,12 @@ pub async fn show(
 }
 
 pub async fn store(
-    _: Staff,
+    Staff { actor, .. }: Staff,
     State(state): State<AppState>,
     Path(name): Path<String>,
     bytes: Bytes,
 ) -> Result<StatusCode, ApiError> {
+    actor.must(Permission::EditMenu)?;
     let format = if bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
         PhotoFormat::Webp
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {

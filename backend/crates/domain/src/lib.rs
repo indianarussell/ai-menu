@@ -2,6 +2,7 @@
 //! or the current time; callers pass those in.
 
 pub mod ai_waiter;
+pub mod audit;
 pub mod business_date;
 pub mod error;
 pub mod event;
@@ -13,12 +14,16 @@ pub mod outlet;
 pub mod payment;
 pub mod pricing;
 pub mod settings;
+pub mod staff;
 pub mod text;
 
+pub use audit::{AuditAction, AuditEntry, AuditLog};
 pub use business_date::{BusinessDate, DayEndHour};
 pub use error::{DomainError, RepoError};
 pub use event::{Channel, DomainEvent, EventEnvelope, OutboxRepository};
-pub use ids::{CategoryId, DishId, LineId, OutletId, PaymentId, RoundId};
+pub use ids::{
+    CategoryId, DeviceId, DishId, GrantId, LineId, OutletId, PaymentId, RoundId, StaffId,
+};
 pub use menu::{Category, Dish, DishDraft, HalalStatus, MenuRepository, Mood, TaxClass};
 pub use money::MoneySen;
 pub use order::{
@@ -28,3 +33,7 @@ pub use outlet::{DailyCounterRepository, Outlet, OutletCode, OutletName, OutletR
 pub use payment::{Payment, PaymentRepository};
 pub use pricing::{BasisPoints, PricingPolicy, TaxLine, Totals};
 pub use settings::{OutletSettings, SettingRow, SettingsRepository};
+pub use staff::{
+    Access, ApprovalAction, ApprovalGrant, ApprovalRepository, Device, DeviceRepository,
+    Permission, Pin, PinAttempts, Role, StaffMember, StaffRepository,
+};

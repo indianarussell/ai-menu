@@ -1,6 +1,6 @@
 use axum::{Json, extract::State, http::StatusCode};
 use chrono::Utc;
-use domain::{BasisPoints, OutletSettings};
+use domain::{BasisPoints, OutletSettings, Permission};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -100,11 +100,8 @@ pub struct SettingsBody {
 
 #[utoipa::path(get, path = "/api/admin/settings", tag = "admin",
     responses((status = 200, body = SettingsBody), (status = 401, body = ErrorBody)))]
-pub async fn settings(
-    _: Staff,
-    State(state): State<AppState>,
-) -> Result<Json<SettingsBody>, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
+pub async fn settings(Staff { here, actor }: Staff) -> Result<Json<SettingsBody>, ApiError> {
+    actor.must(Permission::ManageOutlet)?;
     let s = here.settings.as_ref().clone();
     Ok(Json(SettingsBody {
         name: here.outlet.name.as_str().to_owned(),
@@ -127,11 +124,10 @@ pub async fn settings(
 #[utoipa::path(put, path = "/api/admin/settings", tag = "admin", request_body = SettingsBody,
     responses((status = 204), (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn save_settings(
-    _: Staff,
+    Staff { here, actor }: Staff,
     State(state): State<AppState>,
     Body(input): Body<SettingsBody>,
 ) -> Result<StatusCode, ApiError> {
-    let here = state.app.here(Utc::now()).await?;
     let settings = OutletSettings {
         address: input.address,
         opening_hours: input.opening_hours,
@@ -145,6 +141,6 @@ pub async fn save_settings(
         service_charge: BasisPoints::new(input.service_charge_bp)?,
         kitchen_uses_screen: input.kitchen_uses_screen,
     };
-    state.app.save_settings(&here, input.version, &input.name, settings).await?;
+    state.app.save_settings(&here, &actor, input.version, &input.name, settings).await?;
     Ok(StatusCode::NO_CONTENT)
 }

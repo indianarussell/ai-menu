@@ -5,7 +5,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use domain::{DomainError, RepoError};
+use domain::{DomainError, MoneySen, RepoError};
 use serde::{Serialize, de::DeserializeOwned};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -13,6 +13,7 @@ use uuid::Uuid;
 /// The body of every error reply. `code` is stable and safe to test against;
 /// `message` is for people.
 #[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ErrorBody {
     #[schema(example = "version_conflict")]
     pub code: &'static str,
@@ -20,6 +21,12 @@ pub struct ErrorBody {
     /// Only with `rule_violation`: which value to look at.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<&'static str>,
+    /// Only with `wrong_pin`: how many more before a five-minute wait.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tries_left: Option<i32>,
+    /// Only with `approval_needed`: how much comes off the order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount_sen: Option<i64>,
     /// Only with `lines_unavailable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<UnavailableDish>>,
@@ -46,6 +53,12 @@ pub enum ApiError {
     BadRequest,
     NoGuest,
     NotSignedIn,
+    NotAllowed,
+    ApprovalNeeded(MoneySen),
+    WrongPin(i32),
+    PinLocked,
+    WrongCode,
+    OtherSite,
     NotFound,
     VersionConflict,
     Duplicate,
@@ -91,6 +104,11 @@ impl From<AppError> for ApiError {
             AppError::LinesUnavailable(lines) => Self::LinesUnavailable(lines),
             AppError::RetryMismatch => Self::RetryMismatch,
             AppError::SlowDown => Self::SlowDown,
+            AppError::NotAllowed => Self::NotAllowed,
+            AppError::ApprovalNeeded { amount } => Self::ApprovalNeeded(amount),
+            AppError::WrongPin { tries_left } => Self::WrongPin(tries_left),
+            AppError::PinLocked => Self::PinLocked,
+            AppError::WrongCode => Self::WrongCode,
             AppError::NoOutlet => Self::NoOutlet,
             AppError::Storage(error) => {
                 tracing::warn!(%error, "photo not stored");
@@ -107,6 +125,20 @@ impl IntoResponse for ApiError {
             Self::BadRequest => (S::BAD_REQUEST, "bad_request", "The request can't be read."),
             Self::NoGuest => (S::UNAUTHORIZED, "no_guest", "Please open the menu again."),
             Self::NotSignedIn => (S::UNAUTHORIZED, "not_signed_in", "Please sign in."),
+            Self::NotAllowed => (S::FORBIDDEN, "not_allowed", "Your role can't do this."),
+            Self::ApprovalNeeded(_) => {
+                (S::FORBIDDEN, "approval_needed", "A manager has to approve this.")
+            }
+            Self::WrongPin(_) => (S::UNAUTHORIZED, "wrong_pin", "That PIN is not right."),
+            Self::PinLocked => (
+                S::TOO_MANY_REQUESTS,
+                "pin_locked",
+                "Too many wrong PINs. Try again in five minutes.",
+            ),
+            Self::WrongCode => {
+                (S::UNAUTHORIZED, "wrong_code", "That code is wrong, used or too old.")
+            }
+            Self::OtherSite => (S::FORBIDDEN, "other_site", "Open the restaurant's own page."),
             Self::NotFound => (S::NOT_FOUND, "not_found", "Not found."),
             Self::VersionConflict => {
                 (S::CONFLICT, "version_conflict", "Someone else changed this first.")
@@ -158,11 +190,20 @@ impl IntoResponse for ApiError {
             Self::Rule(error) if field.is_some() => error.to_string(),
             _ => message.to_owned(),
         };
+        let tries_left = match &self {
+            Self::WrongPin(left) => Some(*left),
+            _ => None,
+        };
+        let amount_sen = match &self {
+            Self::ApprovalNeeded(amount) => Some(amount.sen()),
+            _ => None,
+        };
         let lines = match self {
             Self::LinesUnavailable(lines) => Some(lines.into_iter().map(Into::into).collect()),
             _ => None,
         };
-        (status, Json(ErrorBody { code, message, field, lines })).into_response()
+        (status, Json(ErrorBody { code, message, field, tries_left, amount_sen, lines }))
+            .into_response()
     }
 }
 

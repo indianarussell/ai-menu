@@ -2,12 +2,14 @@ use std::collections::HashMap;
 
 use chrono::Duration;
 use domain::{
-    Channel, Dish, DishId, DomainError, DomainEvent, EventEnvelope, LineEdit, LineId, MoneySen,
-    NewRound, OrderLine, OrderRound, OrderSource, RepoError, RoundId, RoundStatus, Totals,
+    Access, ApprovalAction, AuditAction, AuditEntry, Channel, Dish, DishId, DomainError,
+    DomainEvent, EventEnvelope, GrantId, LineEdit, LineId, MoneySen, NewRound, OrderLine,
+    OrderRound, OrderSource, Permission, RepoError, RoundId, RoundStatus, StaffId, Totals,
 };
 
 use crate::{
-    App, AppError, Here, RetryRecord, SuggestionStage, UnavailableLine, app::event, retry,
+    Actor, App, AppError, Here, RetryRecord, SuggestionStage, Transaction, UnavailableLine,
+    app::event, audit::Changes, retry,
 };
 
 /// A basket line as the diner sent it. No name and no price: those come from
@@ -35,7 +37,7 @@ pub enum RoundAction {
     Start,
     Ready,
     Serve,
-    Cancel { reason: String },
+    Cancel { reason: String, approval: Option<GrantId> },
 }
 
 /// One line of a counter edit.
@@ -53,6 +55,15 @@ pub struct EditRound {
     pub lines: Vec<EditedLine>,
     pub counter_note: String,
     pub accept: bool,
+    pub approval: Option<GrantId>,
+}
+
+/// Who is changing an order, and a manager's approval if they brought one.
+#[derive(Clone, Copy)]
+struct By<'a> {
+    actor: &'a Actor,
+    approval: Option<GrantId>,
+    action: AuditAction,
 }
 
 #[derive(Debug)]
@@ -215,16 +226,30 @@ impl App {
     pub async fn act_on_round(
         &self,
         here: &Here,
+        actor: &Actor,
         id: RoundId,
         seen: i32,
         action: RoundAction,
     ) -> Result<OrderRound, AppError> {
-        self.change_round(here, id, seen, &[], |round, _| match &action {
+        let (permission, log, approval) = match &action {
+            RoundAction::Accept => (Permission::AcceptRound, AuditAction::RoundAccepted, None),
+            RoundAction::Start => (Permission::AdvanceRound, AuditAction::RoundStarted, None),
+            RoundAction::Ready => (Permission::AdvanceRound, AuditAction::RoundReady, None),
+            RoundAction::Serve => (Permission::ServeRound, AuditAction::RoundServed, None),
+            // Cancelling after it was accepted is a void, which `change_round`
+            // checks once it knows the order's state.
+            RoundAction::Cancel { approval, .. } => {
+                (Permission::CancelNewRound, AuditAction::RoundCancelled, *approval)
+            }
+        };
+        actor.must(permission)?;
+        let by = By { actor, approval, action: log };
+        self.change_round(here, by, id, seen, &[], |round, _| match &action {
             RoundAction::Accept => round.accept(here.settings.kitchen_uses_screen, here.now),
             RoundAction::Start => round.advance(RoundStatus::Preparing, here.now),
             RoundAction::Ready => round.advance(RoundStatus::Ready, here.now),
             RoundAction::Serve => round.advance(RoundStatus::Served, here.now),
-            RoundAction::Cancel { reason } => round.cancel(reason, here.now),
+            RoundAction::Cancel { reason, .. } => round.cancel(reason, here.now),
         })
         .await
     }
@@ -232,11 +257,17 @@ impl App {
     pub async fn edit_round(
         &self,
         here: &Here,
+        actor: &Actor,
         id: RoundId,
         edit: EditRound,
     ) -> Result<OrderRound, AppError> {
+        actor.must(Permission::EditRound)?;
+        if edit.accept {
+            actor.must(Permission::AcceptRound)?;
+        }
+        let by = By { actor, approval: edit.approval, action: AuditAction::RoundEdited };
         let dishes: Vec<DishId> = edit.lines.iter().map(|l| l.dish).collect();
-        self.change_round(here, id, edit.seen, &dishes, |round, menu| {
+        self.change_round(here, by, id, edit.seen, &dishes, |round, menu| {
             let mut changes = Vec::with_capacity(edit.lines.len());
             for wanted in &edit.lines {
                 let (quantity, note) = (wanted.quantity, wanted.note.clone());
@@ -270,6 +301,7 @@ impl App {
     async fn change_round(
         &self,
         here: &Here,
+        by: By<'_>,
         id: RoundId,
         seen: i32,
         dishes: &[DishId],
@@ -286,11 +318,78 @@ impl App {
         } else {
             tx.menu().dishes_by_id(here.outlet.id, dishes).await?
         };
+        let before = round.clone();
         change(&mut round, &menu)?;
+        let voided = round.voided_since(&before)?;
+        let approver = match voided {
+            Some(amount) => allow_void(tx.as_ref(), here, by, id, amount).await?,
+            None => None,
+        };
         let saved = tx.rounds().save(&round).await?;
+        let entry = round_entry(here, by, &before, &saved, voided, approver)?;
+        tx.audit().append(here.outlet.id, &entry).await?;
         self.commit(tx, round_events(DomainEvent::RoundChanged, &saved, here), here.now).await?;
         Ok(saved)
     }
+}
+
+/// Food the kitchen already has may only come off the bill with a manager's
+/// say-so. Returns who that was, if it wasn't the person asking.
+async fn allow_void(
+    tx: &dyn Transaction,
+    here: &Here,
+    by: By<'_>,
+    round: RoundId,
+    amount: MoneySen,
+) -> Result<Option<StaffId>, AppError> {
+    match by.actor.staff.access(Permission::VoidConfirmed) {
+        Access::Yes => return Ok(None),
+        Access::No => return Err(AppError::NotAllowed),
+        Access::WithApproval => {}
+    }
+    let Some(grant) = by.approval else { return Err(AppError::ApprovalNeeded { amount }) };
+    let action = ApprovalAction::VoidRound;
+    let who = by.actor.staff.id;
+    match tx.approvals().take(grant, action, round.0, amount, who, here.now).await {
+        Ok(approver) => Ok(Some(approver)),
+        // Used, too old, or given for something else. Ask again.
+        Err(RepoError::NotFound) => Err(AppError::ApprovalNeeded { amount }),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn round_entry(
+    here: &Here,
+    by: By<'_>,
+    before: &OrderRound,
+    after: &OrderRound,
+    voided: Option<MoneySen>,
+    approver: Option<StaffId>,
+) -> Result<AuditEntry, AppError> {
+    let net = |round: &OrderRound| -> Result<i64, DomainError> {
+        Ok(round.totals(&here.settings.pricing())?.net.sen())
+    };
+    let mut changes = Changes::none();
+    if by.action == AuditAction::RoundEdited {
+        changes = changes.changed("net_sen", net(before)?, net(after)?);
+        if let Some(edit) = &after.last_edit {
+            changes = changes.with("changes", &edit.summary);
+        }
+    }
+    if let Some(reason) = &after.void_reason {
+        changes = changes.with("reason", reason);
+    }
+    if let Some(amount) = voided {
+        changes = changes.with("voided_sen", amount.sen());
+    }
+    let action = if after.status == RoundStatus::Cancelled && voided.is_some() {
+        AuditAction::RoundVoided
+    } else {
+        by.action
+    };
+    let target = format!("#{} · {}", after.number, after.table_label);
+    let entry = here.entry(Some(by.actor), action, target, changes);
+    Ok(AuditEntry { approver, ..entry })
 }
 
 /// Prices each line from the menu, and lists the ones that can't be ordered.

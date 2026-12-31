@@ -23,6 +23,7 @@ const KEYS: Record<string, string[]> = {
   'round.sent': ['rounds'],
   'round.changed': ['rounds'],
   'menu.changed': ['menu', 'quote'],
+  'staff.changed': ['door', 'people', 'devices'],
   'settings.changed': ['outlet', 'quote', 'settings', 'rounds', 'weather'],
 };
 

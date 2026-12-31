@@ -1,11 +1,11 @@
 use std::time::Duration;
 
-use axum::{extract::State, http::HeaderMap, response::Response};
+use axum::{extract::State, response::Response};
 use domain::Channel;
 
 use crate::{
     ApiError, AppState,
-    cookies::{Guest, is_staff},
+    cookies::{Guest, Staff},
     error::ErrorBody,
     sse,
 };
@@ -19,12 +19,12 @@ use crate::{
     (status = 503, body = ErrorBody)))]
 pub async fn listen(
     guest: Option<Guest>,
+    staff: Option<Staff>,
     State(state): State<AppState>,
-    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let mut channels = vec![Channel::Menu];
     channels.extend(guest.map(|g| Channel::Guest { hash: g.hash }));
-    if is_staff(&headers, &state) {
+    if staff.is_some() {
         channels.push(Channel::Counter);
     }
     let messages = state.app.bus.subscribe().await.map_err(|error| {

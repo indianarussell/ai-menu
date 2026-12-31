@@ -5,11 +5,12 @@ mod legacy;
 
 use std::{error::Error, process::ExitCode};
 
-use application::UnitOfWork;
+use application::{PinHasher, UnitOfWork, staff};
 use chrono::Utc;
 use clap::{Parser, Subcommand};
-use domain::{DayEndHour, Outlet, OutletId, OutletName};
-use infra::{Config, Database, self_check};
+use domain::{AuditAction, AuditEntry, DayEndHour, Outlet, OutletId, OutletName, Pin, StaffMember};
+use infra::{Config, Database, pins::Argon2Pins, self_check};
+use rand::Rng;
 use uuid::Uuid;
 
 #[derive(Parser)]
@@ -36,6 +37,19 @@ enum Command {
         /// Local hour at which the trading day ends, 0 to 11
         #[arg(long, default_value_t = 0)]
         day_end_hour: u8,
+    },
+    /// Make a code that registers a staff device, for the first one or when
+    /// all of them are lost. It works once, for an hour
+    SetupCode {
+        /// Print only the code, for scripts
+        #[arg(long)]
+        quiet: bool,
+    },
+    /// Give someone a new random PIN, for an owner who forgot theirs
+    ResetPin {
+        /// Their name, as written in the staff list
+        #[arg(long)]
+        name: String,
     },
     /// Fill an empty menu with the 15 sample dishes
     SeedDemo,
@@ -71,7 +85,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     let config = Config::from_env()?;
     let db = Database::connect(&config).await?;
-    println!("Database: {}", config.dialect.name());
+    if !matches!(cli.command, Command::SetupCode { quiet: true }) {
+        println!("Database: {}", config.dialect.name());
+    }
 
     match cli.command {
         Command::Migrate { down: None } => {
@@ -112,6 +128,24 @@ async fn run() -> Result<(), Box<dyn Error>> {
             session.commit().await?;
             println!("Saved outlet {}.", outlet.code.as_str());
         }
+        Command::SetupCode { quiet } => {
+            let outlet = saved_outlet(&config, &db).await?;
+            let (code, until) = staff::setup_code(&db, outlet.id, Utc::now()).await?;
+            if quiet {
+                println!("{}", code.shown());
+            } else {
+                let until = until.with_timezone(&outlet.timezone).format("%H:%M");
+                println!("Code: {}", code.shown());
+                println!(
+                    "Open /staff on the new device and type it before {until}. It works once."
+                );
+            }
+        }
+        Command::ResetPin { name } => {
+            let outlet = saved_outlet(&config, &db).await?;
+            println!("New PIN for {name}: {}", reset_pin(&db, &outlet, &name).await?);
+            println!("Change it after signing in.");
+        }
         Command::SeedDemo => {
             let dishes: Vec<legacy::Dish> =
                 serde_json::from_str(include_str!("../seed/menu.json"))?;
@@ -144,4 +178,45 @@ async fn run() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+async fn saved_outlet(config: &Config, db: &Database) -> Result<Outlet, Box<dyn Error>> {
+    let session = db.session().await?;
+    let found = session.outlets().find_by_code(&config.outlet_code).await?;
+    Ok(found.ok_or("no outlet yet: run outlet-init first")?)
+}
+
+async fn reset_pin(db: &Database, outlet: &Outlet, name: &str) -> Result<String, Box<dyn Error>> {
+    let pin = loop {
+        let digits = format!("{:06}", rand::rng().random_range(0..1_000_000));
+        // Skips the ones that are too easy to guess.
+        if let Ok(pin) = Pin::new(&digits) {
+            break pin;
+        }
+    };
+    let pin_hash = Argon2Pins.hash(&pin).await?;
+    let now = Utc::now();
+    let tx = db.begin().await?;
+    let mut people = tx.staff().all(outlet.id).await?;
+    people.retain(|p| p.archived_at.is_none() && p.name.eq_ignore_ascii_case(name.trim()));
+    let [person] = people.as_slice() else {
+        return Err(format!("{} people are called {name}", people.len()).into());
+    };
+    tx.staff().save(&StaffMember { pin_hash, ..person.clone() }).await?;
+    tx.devices().sign_out_everywhere(outlet.id, person.id).await?;
+    let entry = AuditEntry {
+        id: Uuid::now_v7(),
+        actor: None,
+        approver: None,
+        device: None,
+        action: AuditAction::PinChanged,
+        target: person.name.clone(),
+        before: None,
+        after: None,
+        business_date: outlet.business_date(now),
+        at: now,
+    };
+    tx.audit().append(outlet.id, &entry).await?;
+    tx.commit().await?;
+    Ok(pin.as_str().to_owned())
 }

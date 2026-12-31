@@ -15,4 +15,4 @@ macro_rules! ids {
     )+};
 }
 
-ids!(OutletId, CategoryId, DishId, RoundId, LineId, PaymentId);
+ids!(OutletId, CategoryId, DishId, RoundId, LineId, PaymentId, StaffId, DeviceId, GrantId);

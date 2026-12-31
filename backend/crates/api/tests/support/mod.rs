@@ -7,7 +7,9 @@ use std::sync::{
 };
 
 use api::{AppState, bus_and_store, router};
-use application::{Adapters, AiAnswer, AiError, AiModel, UnitOfWork, WeatherSource};
+use application::{
+    Adapters, AiAnswer, AiError, AiModel, PinHasher, UnitOfWork, WeatherSource, staff,
+};
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -18,9 +20,9 @@ use axum::{
 use chrono::Utc;
 use domain::{
     Category, CategoryId, DayEndHour, Dish, DishDraft, DishId, HalalStatus, MoneySen, Mood, Outlet,
-    OutletId, OutletName, TaxClass, ai_waiter::Weather,
+    OutletId, OutletName, Pin, Role, StaffMember, TaxClass, ai_waiter::Weather,
 };
-use infra::{Config, Database, storage::LocalStorage};
+use infra::{Config, Database, pins::Argon2Pins, storage::LocalStorage};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -65,6 +67,7 @@ pub struct Cafe {
     pub category: Uuid,
     pub nasi: Uuid,
     pub laksa: Uuid,
+    pub outlet: OutletId,
     folder: std::path::PathBuf,
 }
 
@@ -74,10 +77,13 @@ impl Drop for Cafe {
     }
 }
 
+/// Everyone's PIN in these tests.
+pub const PIN: &str = "480213";
+
 /// Someone with their own cookies.
 #[derive(Clone, Default)]
 pub struct Person {
-    cookie: Option<String>,
+    pub cookie: Option<String>,
 }
 
 pub struct Reply {
@@ -96,7 +102,6 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
     let url = format!("sqlite://{}/test.db?mode=rwc", folder.display());
     let config = Config::from_lookup(|name| match name {
         "DATABASE_URL" => Some(url.clone()),
-        "COUNTER_KEY" => Some("counter-secret".into()),
         _ => extra.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_owned()),
     })
     .unwrap();
@@ -136,6 +141,7 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
         weather: Arc::new(FakeWeather),
         ai: Some(Arc::clone(&model) as Arc<dyn AiModel>),
         storage: Some(Arc::clone(&photos) as _),
+        pins: Arc::new(Argon2Pins),
     };
     let state = AppState::with(config, adapters, Some(photos));
     Cafe {
@@ -145,6 +151,7 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
         category: category.id.0,
         nasi: ids[0],
         laksa: ids[1],
+        outlet: outlet.id,
         folder,
     }
 }
@@ -204,11 +211,44 @@ impl Cafe {
         Person { cookie: Some(cookie_from(&reply)) }
     }
 
+    /// The owner, on a registered device.
     pub async fn staff(&self) -> Person {
-        let key = Some(json!({ "key": "counter-secret" }));
-        let reply = self.call(&Person::default(), "POST", "/api/staff/sign-in", key).await;
-        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        self.person("Aina", Role::Owner).await.0
+    }
+
+    /// Somebody new, signed in on a device of their own.
+    pub async fn person(&self, name: &str, role: Role) -> (Person, Uuid) {
+        let id = self.hire(name, role, false).await;
+        let device = self.new_device().await;
+        let reply = self.sign_in(&device, id, PIN).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+        (device, id)
+    }
+
+    pub async fn hire(&self, name: &str, role: Role, is_approver: bool) -> Uuid {
+        let hash = Argon2Pins.hash(&Pin::new(PIN).unwrap()).await.unwrap();
+        let new = StaffMember::new(name, role, is_approver, hash).unwrap();
+        let session = self.db.session().await.unwrap();
+        session.staff().insert(self.outlet, &new).await.unwrap();
+        session.commit().await.unwrap();
+        new.id.0
+    }
+
+    pub async fn code(&self) -> String {
+        staff::setup_code(&self.db, self.outlet, Utc::now()).await.unwrap().0.shown()
+    }
+
+    /// A registered tablet that nobody has signed in on. Needs someone hired first.
+    pub async fn new_device(&self) -> Person {
+        let body = json!({ "code": self.code().await, "deviceName": "Tablet" });
+        let reply = self.call(&Person::default(), "POST", "/api/staff/devices", Some(body)).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
         Person { cookie: Some(cookie_from(&reply)) }
+    }
+
+    pub async fn sign_in(&self, device: &Person, who: Uuid, pin: &str) -> Reply {
+        let body = json!({ "staffId": who, "pin": pin });
+        self.call(device, "POST", "/api/staff/sign-in", Some(body)).await
     }
 
     pub async fn send(&self, who: &Person, key: &str, lines: Value) -> Reply {
@@ -253,7 +293,7 @@ pub async fn finish(response: Response) -> Reply {
     }
 }
 
-fn cookie_from(reply: &Reply) -> String {
+pub fn cookie_from(reply: &Reply) -> String {
     let cookie = reply.headers[header::SET_COOKIE].to_str().unwrap();
     assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"), "{cookie}");
     cookie.split(';').next().unwrap().to_owned()

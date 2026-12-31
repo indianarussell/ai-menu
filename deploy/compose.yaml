@@ -1,0 +1,94 @@
+# The whole app on one server: HTTPS, pages, API and database.
+# Guide: docs/03-DEVELOPER-SETUP-GUIDE.md, section 5.9.
+name: kopi
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-api: &api
+  build: ../backend
+  image: kopi-api
+  environment: &api-environment
+    DATABASE_URL: postgres://kopi:${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}@db/kopi
+    DB_MAX_CONNECTIONS: "10"
+    # One copy of the API runs here, so it needs no Redis.
+    EVENT_BUS: memory
+    OUTLET_CODE: ${OUTLET_CODE:?Set OUTLET_CODE in deploy/.env}
+    OUTLET_TIMEZONE: ${OUTLET_TIMEZONE:-Asia/Kuala_Lumpur}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-}
+    AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-500}
+
+services:
+  # Gets and renews the HTTPS certificate. The only service open to the internet.
+  https:
+    <<: *service
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on: [web]
+
+  web:
+    <<: *service
+    build: ../frontend
+    image: kopi-web
+    environment:
+      BACKEND_URL: http://api:3001
+      # Only `https` can reach this service, so it says who the visitor is.
+      TRUSTED_PROXY: 0.0.0.0/0
+
+  api:
+    <<: [*service, *api]
+    volumes: ["photos:/photos"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  # Runs before each start: updates the tables, and saves the outlet the first time.
+  setup:
+    <<: *api
+    environment:
+      <<: *api-environment
+      OUTLET_NAME: ${OUTLET_NAME:?Set OUTLET_NAME in deploy/.env}
+    command: ["sh", "-c", 'posctl migrate && posctl outlet-init --name "$$OUTLET_NAME"']
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: kopi
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
+      POSTGRES_DB: kopi
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      # Over the network: while it first prepares itself, it answers only locally.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kopi"]
+      interval: 5s
+      retries: 20
+
+  # backup.sh starts this to copy the backups to another company's storage.
+  offsite:
+    image: rclone/rclone:1
+    profiles: [offsite]
+    command: ["copy", "/backups", "offsite:${BACKUP_BUCKET:-}"]
+    environment:
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${BACKUP_PROVIDER:-Cloudflare}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${BACKUP_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:-}
+      RCLONE_S3_NO_CHECK_BUCKET: "true"
+    volumes: ["./backups:/backups:ro"]
+
+volumes:
+  certificates:
+  database:
+  photos:

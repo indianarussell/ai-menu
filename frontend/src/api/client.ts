@@ -27,6 +27,15 @@ export type AddedItem = Schemas['AddedItem'];
 export type RemovedItem = Schemas['RemovedItem'];
 export type PhotoTarget = Schemas['PhotoTarget'];
 export type UnavailableDish = Schemas['UnavailableDish'];
+export type Door = Schemas['DoorBody'];
+export type PersonName = Schemas['PersonName'];
+export type SignedIn = Schemas['SignedInBody'];
+export type Role = Schemas['RoleName'];
+export type Person = Schemas['PersonBody'];
+export type Device = Schemas['DeviceBody'];
+export type DeviceCode = Schemas['CodeBody'];
+export type AuditPage = Schemas['AuditPage'];
+export type AuditEntry = Schemas['AuditBody'];
 type ErrorBody = Schemas['ErrorBody'];
 
 /** The server answered, and said no. */
@@ -36,14 +45,21 @@ export class ApiProblem extends Error {
   readonly lines: UnavailableDish[];
   /** With `rule_violation`: which value the server didn't accept. */
   readonly field: string | undefined;
+  /** With `wrong_pin`: how many more before a five-minute wait. */
+  readonly triesLeft: number;
+  /** With `approval_needed`: how much comes off the order. */
+  readonly amountSen: number;
 
-  constructor(status: number, { code, message, lines, field }: ErrorBody) {
+  constructor(status: number, body: ErrorBody) {
+    const { code, message, lines, field } = body;
     super(message);
     this.name = 'ApiProblem';
     this.status = status;
     this.code = code;
     this.lines = lines ?? [];
     this.field = field ?? undefined;
+    this.triesLeft = body.triesLeft ?? 0;
+    this.amountSen = body.amountSen ?? 0;
   }
 }
 

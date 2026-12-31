@@ -1,8 +1,9 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    BusinessDate, DailyCounterRepository, DishId, EventEnvelope, MenuRepository, OutboxRepository,
-    OutletId, OutletRepository, PaymentRepository, RepoError, RoundRepository, SettingsRepository,
+    ApprovalRepository, AuditLog, BusinessDate, DailyCounterRepository, DeviceRepository, DishId,
+    EventEnvelope, MenuRepository, OutboxRepository, OutletId, OutletRepository, PaymentRepository,
+    Pin, RepoError, RoundRepository, SettingsRepository, StaffRepository,
     ai_waiter::{Proposal, Weather},
 };
 use futures::stream::BoxStream;
@@ -20,6 +21,10 @@ pub trait Repositories: Send + Sync {
     fn payments(&self) -> &dyn PaymentRepository;
     fn retry_keys(&self) -> &dyn RetryKeyRepository;
     fn suggestions(&self) -> &dyn SuggestionRepository;
+    fn staff(&self) -> &dyn StaffRepository;
+    fn devices(&self) -> &dyn DeviceRepository;
+    fn approvals(&self) -> &dyn ApprovalRepository;
+    fn audit(&self) -> &dyn AuditLog;
 }
 
 /// What a request with a retry key led to.
@@ -200,4 +205,11 @@ pub trait FileStorage: Send + Sync {
         content_type: &str,
         bytes: Vec<u8>,
     ) -> Result<String, StorageError>;
+}
+
+/// Slow on purpose, so a stolen database doesn't give the PINs away.
+#[async_trait]
+pub trait PinHasher: Send + Sync {
+    async fn hash(&self, pin: &Pin) -> Result<String, RepoError>;
+    async fn verify(&self, pin: &Pin, hash: &str) -> bool;
 }

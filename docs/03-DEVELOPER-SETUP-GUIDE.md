@@ -1,8 +1,8 @@
 # Developer setup guide
 
-From an empty computer to a working staging site. Updated at each build step; this version matches **B1**. Design decisions are in [02-SDD.md](02-SDD.md).
+From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B2**. Design decisions are in [02-SDD.md](02-SDD.md).
 
-**What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
+**What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. For 5.9 the same programs were run without Docker, and backup and restore were tried on them; CI runs the containers. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
 
 ## 1. Install
 
@@ -25,10 +25,11 @@ cp .env.example .env
 cargo run -p posctl -- migrate
 cargo run -p posctl -- outlet-init --name "Kopi & Hearth"
 cargo run -p posctl -- seed-demo
+cargo run -p posctl -- setup-code
 cargo run -p server
 ```
 
-The first build takes several minutes. `seed-demo` adds the 15 sample dishes. In a second terminal:
+The first build takes several minutes. `seed-demo` adds the 15 sample dishes. `setup-code` prints a code for the first staff device; it works once, for an hour. In a second terminal:
 
 ```bash
 cd frontend
@@ -39,12 +40,14 @@ npm run dev
 | Open | What it is |
 |---|---|
 | `http://localhost:5173/menu?table=4` | The diner's menu |
-| `http://localhost:5173/counter` | The order board. The key is `COUNTER_KEY` in `backend/.env` |
-| `http://localhost:5173/admin/settings` | Outlet settings |
+| `http://localhost:5173/staff` | The staff screens. The first time, enter the setup code, your name and a new 6-digit PIN. That makes you the owner |
+| `http://localhost:5173/admin/settings` | Outlet settings, staff and devices, activity log (owner only) |
 
 `curl http://localhost:3001/api/health/ready` should show `"ready":true` with `sqlite` and `memory`.
 
 If the backend isn't on port 3001, copy `frontend/.env.example` to `frontend/.env`, change `BACKEND_URL`, and restart `npm run dev`.
+
+**Another device or a second browser** needs its own code: **Settings → Staff & Devices → Add a Device**. **Lost the PIN?** `cargo run -p posctl -- reset-pin --name Aina` gives that person a new random one.
 
 SST is off until you enter an SST number in the settings. The AI Waiter uses its built-in rules until you set `GEMINI_API_KEY`.
 
@@ -92,17 +95,17 @@ Then repeat `migrate` and `outlet-init` from section 2. The new database starts 
 | `SSE_MAX_SECONDS` | How long one live stream runs | `240` (default) | – | Tests only |
 | `HOST`, `PORT` | Address of the local server | `127.0.0.1`, `3001` | – | Local only |
 | `RUST_LOG` | Log detail | `debug` | – | Optional |
-| `COUNTER_KEY` | The shared key staff type. Without it nobody can open the staff screens. Goes away in B2 | 20 or more random characters | `openssl rand -hex 16` | All, until B2 |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | AI Waiter. Set both or neither | – | Google AI Studio, and its list of models | Optional |
 | `AI_DAILY_LIMIT` | AI answers a day for the outlet, then the built-in rules take over | `500` (default) | – | Optional |
 | `STORAGE_KIND` | Where dish photos go: `folder`, `s3` or `off` | `s3` | Default: `folder` locally, `off` on Vercel | Staging, production |
 | `STORAGE_FOLDER` | The folder | `./photos` | – | Local only |
 | `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | The S3-compatible store | `https://s3.ap-southeast-1.amazonaws.com` | The storage provider | With `s3` |
 | `STORAGE_PUBLIC_URL` | Where diners load photos from | `https://img.example.com` | The storage provider | With `s3` |
-| `COOKIE_SECRET`, `APP_ORIGIN` | Sign-in cookies | – | 32 random bytes; the site's address | From B2 |
 | `BACKEND_URL` | **Frontend only.** Where the backend runs, without `/api` at the end | `https://api.example.com` | The backend's address | Everywhere. Locally it defaults to `http://localhost:3001` |
 
-Staging, production and each customer use separate values for all of them.
+Staging, production and each customer use separate values for all of them. Sign-in needs no variable: device keys are random and only their hashes are stored. `COUNTER_KEY` is gone; delete it wherever you set it.
+
+On your own server, `deploy/.env` is the only file you fill in (5.9).
 
 ## 5. Staging
 
@@ -122,7 +125,7 @@ Staging, production and each customer use separate values for all of them.
 
 1. In Vercel, add a project from this repository. Set **Root Directory** to `backend` and name it `kopi-api-staging`.
 2. Under its Git settings, set the **Production Branch** to `staging`. Preview deployments sit behind Vercel's login, which would block the frontend.
-3. Add these variables: `DATABASE_URL` (direct), `DB_MAX_CONNECTIONS=3`, `EVENT_BUS=redis`, `APP_ENV=staging`, `OUTLET_CODE=kopi-hearth`, `STAGING_PROBES=on`, `COUNTER_KEY`. Photos and the AI Waiter work once their variables are added too (section 4).
+3. Add these variables: `DATABASE_URL` (direct), `DB_MAX_CONNECTIONS=3`, `EVENT_BUS=redis`, `APP_ENV=staging`, `OUTLET_CODE=kopi-hearth`, `STAGING_PROBES=on`. Photos and the AI Waiter work once their variables are added too (section 4).
 
 ### 5.3 Redis
 
@@ -142,7 +145,11 @@ Staging, production and each customer use separate values for all of them.
 2. Add the variable `BACKEND_URL` with the backend's address, such as `https://kopi-api-staging.vercel.app`. Tick **Preview** too if you use preview deployments.
 3. Deploy. `frontend/vercel.ts` reads the variable during the build, and the build stops with a clear message if it is missing or wrong. After changing it, **redeploy**.
 
-The browser must see one address for both, because the cookies only travel there. The menu starts empty: add dishes in the Menu Manager, or import the old ones (2.1).
+The browser must see one address for both, because the cookies only travel there.
+
+4. For the first staff device, run **Actions → Staging database** with `setup-code`, then open `/staff` on the frontend and enter it straight away. Everyone who can read this repository can see the code in the action's log until it is used or an hour has passed.
+
+The menu starts empty: add dishes in the Menu Manager, or import the old ones (2.1).
 
 ### 5.5 Check it
 
@@ -207,11 +214,90 @@ curl http://localhost:8080/api/health/ready
 
 - Use a domain name or an IP address. Inside the container, `localhost` means the container itself.
 - Set `PORT` if your host tells the container which port to use.
-- **Put HTTPS in front**, with your host's own setting, Caddy or Traefik. Outside `APP_ENV=development` the cookies are only sent over HTTPS, so on plain HTTP orders and sign-in fail.
+- **Put HTTPS in front**, with your host's own setting, Caddy or Traefik, and set `TRUSTED_PROXY` to that program's address. Without it every visitor seems to come from one place, and they share one request limit. Outside `APP_ENV=development` the cookies are only sent over HTTPS, so on plain HTTP orders and sign-in fail.
 
 **The backend on your own server.** Run `cargo build --release -p server` in `backend/`, then start `target/release/server` with the variables in section 4 and `APP_ENV=production`. It listens to that computer only; set `HOST=0.0.0.0` when the pages are served from another machine or a container.
 
 **Another host**, such as Netlify, must be able to pass `/api/*` to another address, keep a stream open for 4 minutes and send it on without collecting it first. Set that up, then run `scripts/staging-check.mjs` against it before relying on it.
+
+### 5.9 A live outlet on one server
+
+The simplest setup for one restaurant, and the same on every host. Everything runs on one Linux server with Docker: pages, API, PostgreSQL, HTTPS and photos. No Redis and no other service is needed.
+
+> **Not for real customers yet.** Payments, bills and closing the day arrive in B5. Until then use this for a trial.
+
+**What you need**
+
+| Item | What to choose |
+|---|---|
+| Server | A **VPS** where you are the administrator (KVM), with Ubuntu 24.04. 2 processors, 8 GB memory and 50 GB disk or more is comfortable; 4 GB is the least. In Malaysia or Singapore |
+| Not suitable | Shared, web or WordPress hosting. It can't run this kind of program |
+| Domain | Any registrar. You add one record, so it doesn't have to be the host |
+| Storage for backups | Any private S3-style bucket at **another** company, such as Cloudflare R2 |
+| Uptime check | Any free service that opens an address every few minutes and emails you |
+
+The first build took 4½ minutes on 2 processors and used about 2 GB of memory. The API itself then needed 57 MB.
+
+**1. Point the domain at the server.** Add an **A** record for a name such as `menu.example.com` with the server's IPv4 address. Leave out AAAA (IPv6): Docker would hide each visitor's address behind one, and they would share a request limit.
+
+**2. Prepare the server.** Sign in with SSH as the administrator:
+
+```bash
+apt update && apt upgrade -y
+curl -fsSL https://get.docker.com | sh
+timedatectl set-timezone Asia/Kuala_Lumpur
+ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
+```
+
+Use an SSH key and switch password sign-in off. If your host has its own firewall page, open 22, 80 and 443 there too.
+
+**3. Start the app.**
+
+```bash
+git clone YOUR-REPOSITORY /opt/kopi
+cd /opt/kopi/deploy
+cp .env.example .env
+openssl rand -hex 24        # paste this as DB_PASSWORD
+nano .env                   # and fill in the domain and the outlet
+docker compose up -d --build
+curl https://menu.example.com/api/health/ready
+```
+
+The last line should show `"ready":true`. The tables and the outlet are made for you. The certificate is fetched at the first visit, so the domain must already point here.
+
+**4. Set up the first device.**
+
+```bash
+docker compose exec api posctl setup-code
+```
+
+Open `https://menu.example.com/staff` on the counter's tablet, enter the code, and choose a name and PIN. Add staff and other devices from **Settings → Staff & Devices**.
+
+**5. Back up every night.** Make a private bucket at another company and a key for that bucket only (it must read and write), fill in the `BACKUP_` lines in `.env`, then run it once by hand:
+
+```bash
+./backup.sh
+crontab -e      # add the next line
+0 3 * * * cd /opt/kopi/deploy && ./backup.sh >> backups/log.txt 2>&1
+```
+
+It keeps 14 days on the server. In the bucket's own settings, delete files after 60 days or so. **A backup on the same server doesn't help when the server is lost**, and a host's weekly copy can lose a week of orders. Give your uptime service `https://menu.example.com/api/health/ready`.
+
+**Everyday commands**, in `/opt/kopi/deploy`:
+
+| To | Run |
+|---|---|
+| Update | `./backup.sh && git pull && docker compose up -d --build`. Screens reconnect by themselves. Do it outside opening hours |
+| Go back a version | `git checkout THE-OLD-COMMIT && docker compose up -d --build` |
+| Restore | `./restore.sh backups/2026-12-31-0300.dump`. The data from before stays in the database under another name |
+| See the log | `docker compose logs -f api` |
+| Give someone a new PIN | `docker compose exec api posctl reset-pin --name Aina` |
+| Update the other programs, monthly | `apt update && apt upgrade -y && docker compose pull https db && docker compose up -d` |
+| Free disk space after many updates | `docker system prune`. Never add `--volumes`: that is where the data lives |
+
+**Move to another host.** Run `backup.sh`. On the new server do steps 2 and 3 with a copy of the same `.env`, copy the two backup files into `backups/`, and run `restore.sh`. Then change the domain's A record. Nothing in the app depends on the host.
+
+**Later: more outlets.** Give each customer their own server first. When the pages, API and database must be apart, `BACKEND_URL` and `DATABASE_URL` are the only two addresses to change. A second copy of the API then needs Redis (`EVENT_BUS=redis`) and S3 storage for photos.
 
 ## 6 to 8. Later steps
 
@@ -285,7 +371,7 @@ After changing a Rust route or type, run `npm run api:generate` in `frontend/` a
 
 ### 10.2 Release, rollback, backup
 
-Written in B6. Until then: run `migrate` from **Actions → Staging database** before pushing code that needs it. To go back, promote the previous deployment in Vercel. Migrations are additive, so the older version still works.
+On your own server, see 5.9. On Vercel this is written in B6; until then, run `migrate` from **Actions → Staging database** before pushing code that needs it. To go back, promote the previous deployment in Vercel. Migrations are additive, so the older version still works.
 
 ## 11. Troubleshooting
 
@@ -301,8 +387,11 @@ Written in B6. Until then: run `migrate` from **Actions → Staging database** b
 | The browser shows a CORS error | The page is calling the backend directly, usually an older build that used `VITE_API_URL` | Set `BACKEND_URL` on the frontend and rebuild. Remove `VITE_API_URL`. The backend needs no CORS setting |
 | `BACKEND_URL is not set` during a build or start | The variable is missing on the frontend | Section 5.4 or 5.8 |
 | `/api` answers 502 or 508 | The backend is down, or `BACKEND_URL` is the frontend's own address | It must be the **backend's** address |
-| Orders or sign-in fail only on your own server | The site is on plain HTTP | Add HTTPS (5.8) |
-| Staff can't sign in with the right key | `COUNTER_KEY` is not set on the server, or ten tries in five minutes | Set it and restart, or wait five minutes |
+| "Set Up This Device" on a tablet that worked before | The owner cancelled it, or its cookies were cleared | Make a new code under **Staff & Devices**, or with `posctl setup-code` |
+| "That code is wrong, already used or too old" | Used already, or too old: 10 minutes from the screen, an hour from `posctl` | Make a new one |
+| Sign-in works, but the next request asks again | The page is on plain HTTP and `APP_ENV` isn't `development` | Add HTTPS (5.9) |
+| No certificate, or the browser warns | The domain doesn't point here yet, or port 80 or 443 is closed | `docker compose logs https`, then fix the A record or the firewall |
+| `password authentication failed for user "kopi"` | `DB_PASSWORD` was changed after the database was made | Put the old one back |
 | The menu works on this computer but a phone can't open it | Vite listens to this computer only | `npm run dev -- --host`, then open the address it prints |
 | "Photo storage is not set up" | `STORAGE_KIND` is off, which is the default on Vercel | Section 5.4 |
 | A photo upload fails at once with S3 | The bucket's CORS rules | Allow `PUT` and `Content-Type` from your site |

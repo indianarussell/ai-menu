@@ -272,6 +272,24 @@ impl OrderRound {
         Ok(())
     }
 
+    fn net(&self) -> Result<MoneySen, DomainError> {
+        self.lines.iter().try_fold(MoneySen::ZERO, |sum, line| sum.checked_add(line.total()?))
+    }
+
+    /// How much food a change took off an order the kitchen already had. That
+    /// is a void, however it was done: by cancelling, removing a dish, lowering
+    /// a quantity or swapping for something cheaper. `None` means no void.
+    pub fn voided_since(&self, before: &Self) -> Result<Option<MoneySen>, DomainError> {
+        if before.status == RoundStatus::New {
+            return Ok(None);
+        }
+        if self.status == RoundStatus::Cancelled {
+            return before.net().map(Some);
+        }
+        let lost = before.net()?.sen() - self.net()?.sen();
+        Ok((lost > 0).then(|| MoneySen::new(lost)))
+    }
+
     pub fn totals(&self, policy: &PricingPolicy) -> Result<Totals, DomainError> {
         let mut amounts = Vec::with_capacity(self.lines.len());
         for line in &self.lines {
@@ -432,6 +450,31 @@ mod tests {
         assert_eq!(order.lines[0].unit_price, MoneySen::new(1400));
         assert_eq!(order.lines[0].swapped_from.as_deref(), Some("Nasi Lemak"));
         assert_eq!(order.last_edit.unwrap().summary, "Swapped Laksa → Soup");
+    }
+
+    #[test]
+    fn taking_food_off_an_accepted_order_is_a_void() {
+        let (nasi, laksa) = (dish("Nasi Lemak", 1890), dish("Laksa", 1650));
+        let line = |d| OrderLine::from_dish(d, 1, "").unwrap();
+        let mut order = round(vec![line(&nasi), line(&laksa)]);
+        let new = order.clone();
+        order.cancel("Changed their mind", now()).unwrap();
+        assert_eq!(order.voided_since(&new), Ok(None), "nobody has cooked it yet");
+
+        let mut accepted = new.clone();
+        accepted.accept(false, now()).unwrap();
+        assert_eq!(accepted.voided_since(&new), Ok(None));
+        let lost = |lines: Vec<OrderLine>| {
+            OrderRound { lines, ..accepted.clone() }.voided_since(&accepted).unwrap()
+        };
+        let [first, second] = accepted.lines.as_slice() else { panic!("two lines") };
+        assert_eq!(lost(vec![first.clone()]), Some(MoneySen::new(1650)));
+        assert_eq!(lost(vec![second.clone(), second.clone()]), Some(MoneySen::new(240)));
+        let more = OrderLine { quantity: 2, ..first.clone() };
+        assert_eq!(lost(vec![more, second.clone()]), None);
+        let mut cancelled = accepted.clone();
+        cancelled.cancel("Burnt", now()).unwrap();
+        assert_eq!(cancelled.voided_since(&accepted), Ok(Some(MoneySen::new(3540))));
     }
 
     #[test]

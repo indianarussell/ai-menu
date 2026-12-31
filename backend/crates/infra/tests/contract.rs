@@ -6,10 +6,11 @@
 use application::{RetryRecord, SuggestionStage, UnitOfWork};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use domain::{
-    BasisPoints, BusinessDate, Category, CategoryId, Channel, DayEndHour, Dish, DishDraft, DishId,
-    DomainEvent, EventEnvelope, HalalStatus, LineEdit, MoneySen, Mood, NewRound, OrderLine,
-    OrderRound, OrderSource, Outlet, OutletCode, OutletId, OutletName, OutletSettings, Payment,
-    PaymentId, RepoError, RoundStatus, TaxClass,
+    ApprovalAction, ApprovalGrant, AuditAction, AuditEntry, BasisPoints, BusinessDate, Category,
+    CategoryId, Channel, DayEndHour, Device, DeviceId, Dish, DishDraft, DishId, DomainEvent,
+    EventEnvelope, GrantId, HalalStatus, LineEdit, MoneySen, Mood, NewRound, OrderLine, OrderRound,
+    OrderSource, Outlet, OutletCode, OutletId, OutletName, OutletSettings, Payment, PaymentId,
+    PinAttempts, RepoError, Role, RoundStatus, StaffId, StaffMember, TaxClass,
 };
 use infra::{Database, dialect::Dialect, self_check};
 use sea_orm::{ConnectionTrait, Statement};
@@ -115,7 +116,7 @@ async fn load(db: &Database, code: &str) -> Option<Outlet> {
 async fn migrations_go_up_down_and_up_again() {
     let test = TestDb::empty().await;
     let steps = u32::try_from(test.db.pending_migrations().await.unwrap().len()).unwrap();
-    assert!(steps >= 2);
+    assert!(steps >= 3);
     test.db.migrate_up().await.unwrap();
     test.db.migrate_up().await.unwrap();
     assert!(test.db.pending_migrations().await.unwrap().is_empty());
@@ -531,5 +532,139 @@ async fn payment_totals_are_exact() {
     let total = session.payments().total_for_method(cafe, "legacy_unknown").await.unwrap();
     assert_eq!(total.sen(), self_check::LARGEST_TESTED_AMOUNT.sen() + 1);
     drop(session);
+    test.drop().await;
+}
+
+fn device(token: &str) -> Device {
+    Device {
+        id: DeviceId::generate(),
+        name: "Kaunter 柜台".into(),
+        token_hash: token.into(),
+        registered_by: None,
+        signed_in: None,
+        last_used_at: moment(1),
+        revoked_at: None,
+        created_at: moment(1),
+    }
+}
+
+#[tokio::test]
+async fn staff_and_devices_survive_a_round_trip() {
+    let test = TestDb::migrated().await;
+    let place = outlet("staff");
+    save(&test.db, &place).await;
+    let session = test.db.session().await.unwrap();
+    let aina = StaffMember::new("Aina 爱娜", Role::Owner, true, "$argon2id$x".into()).unwrap();
+    session.staff().insert(place.id, &aina).await.unwrap();
+    assert_eq!(session.staff().find(place.id, aina.id).await.unwrap(), Some(aina.clone()));
+    assert_eq!(session.staff().find(OutletId::generate(), aina.id).await.unwrap(), None);
+    let gone = StaffMember { archived_at: Some(moment(5)), ..aina.clone() };
+    session.staff().save(&gone).await.unwrap();
+    assert!(matches!(session.staff().save(&gone).await, Err(RepoError::VersionConflict)));
+    assert_eq!(session.staff().all(place.id).await.unwrap()[0].archived_at, Some(moment(5)));
+
+    let tablet = device("token-1");
+    session.devices().insert(place.id, &tablet).await.unwrap();
+    let twin = session.devices().insert(place.id, &device("token-1")).await;
+    assert!(matches!(twin, Err(RepoError::Duplicate)));
+    let until = Some((aina.id, moment(9_000)));
+    session.devices().set_signed_in(tablet.id, until, moment(2)).await.unwrap();
+    let found = session.devices().by_token(place.id, "token-1").await.unwrap().unwrap();
+    assert_eq!((found.signed_in, found.last_used_at), (until, moment(2)));
+    session.devices().sign_out_everywhere(place.id, aina.id).await.unwrap();
+    assert_eq!(session.devices().all(place.id).await.unwrap()[0].signed_in, None);
+    session.devices().revoke(place.id, tablet.id, moment(3)).await.unwrap();
+    assert_eq!(session.devices().by_token(place.id, "token-1").await.unwrap(), None);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_pin_try_is_counted_once_even_when_two_arrive_together() {
+    let test = TestDb::migrated().await;
+    let session = test.db.session().await.unwrap();
+    let (tablet, who) = (DeviceId::generate(), StaffId::generate());
+    let none = session.staff().pin_attempts(tablet, who).await.unwrap();
+    assert_eq!(none, PinAttempts::default());
+    let one = none.with_try(moment(0));
+    session.staff().save_pin_attempts(tablet, who, &one).await.unwrap();
+    // The second request read the same starting point.
+    let late = session.staff().save_pin_attempts(tablet, who, &one).await;
+    assert!(matches!(late, Err(RepoError::VersionConflict)));
+    let saved = session.staff().pin_attempts(tablet, who).await.unwrap();
+    assert_eq!((saved.failures, saved.version), (1, 1));
+    session.staff().save_pin_attempts(tablet, who, &saved.with_try(moment(0))).await.unwrap();
+    let late = session.staff().save_pin_attempts(tablet, who, &saved.with_try(moment(0))).await;
+    assert!(matches!(late, Err(RepoError::VersionConflict)));
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn codes_and_approvals_work_once_and_not_too_late() {
+    let test = TestDb::migrated().await;
+    let place = OutletId::generate();
+    let session = test.db.session().await.unwrap();
+    let maker = StaffId::generate();
+    for code in ["one", "two"] {
+        session.devices().add_code(place, code, Some(maker), moment(1_000)).await.unwrap();
+    }
+    assert_eq!(session.devices().take_code(place, "one", moment(999)).await.unwrap(), Some(maker));
+    for (code, now) in [("one", 999), ("two", 1_000), ("three", 1)] {
+        let taken = session.devices().take_code(place, code, moment(now)).await;
+        assert!(matches!(taken, Err(RepoError::NotFound)), "{code}");
+    }
+
+    let (ben, target) = (StaffId::generate(), Uuid::now_v7());
+    let grant = ApprovalGrant {
+        id: GrantId::generate(),
+        action: ApprovalAction::VoidRound,
+        target,
+        amount: MoneySen::new(3540),
+        requested_by: ben,
+        approved_by: maker,
+        expires_at: moment(60_000),
+    };
+    session.approvals().insert(place, &grant).await.unwrap();
+    let take = async |target: Uuid, sen: i64, who: StaffId, now: i64| {
+        let (id, action) = (grant.id, ApprovalAction::VoidRound);
+        session.approvals().take(id, action, target, MoneySen::new(sen), who, moment(now)).await
+    };
+    assert!(take(Uuid::now_v7(), 3540, ben, 1).await.is_err());
+    assert!(take(target, 3541, ben, 1).await.is_err());
+    assert!(take(target, 3540, maker, 1).await.is_err());
+    assert!(take(target, 3540, ben, 60_000).await.is_err());
+    assert_eq!(take(target, 3540, ben, 59_999).await.unwrap(), maker);
+    assert!(take(target, 3540, ben, 59_999).await.is_err());
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn the_audit_log_reads_newest_first_in_pages() {
+    let test = TestDb::migrated().await;
+    let place = outlet("audit");
+    save(&test.db, &place).await;
+    let session = test.db.session().await.unwrap();
+    let day = |d| BusinessDate::from_date(NaiveDate::from_ymd_opt(2026, 12, d).unwrap());
+    for n in 0..5_i64 {
+        let entry = AuditEntry {
+            id: Uuid::now_v7(),
+            actor: Some(StaffId::generate()),
+            approver: None,
+            device: None,
+            action: AuditAction::DishEdited,
+            target: format!("菜 {n} {}", "x".repeat(300)),
+            before: Some(r#"{"name":"茶"}"#.into()),
+            after: None,
+            business_date: day(30),
+            at: moment(n),
+        };
+        session.audit().append(place.id, &entry).await.unwrap();
+    }
+    let page = session.audit().page(place.id, day(30), None, 3).await.unwrap();
+    let names: Vec<&str> = page.iter().map(|e| &e.target[..5]).collect();
+    assert_eq!(names, ["菜 4", "菜 3", "菜 2"]);
+    assert_eq!(page[0].before.as_deref(), Some(r#"{"name":"茶"}"#));
+    let rest = session.audit().page(place.id, day(30), Some(page[2].id), 3).await.unwrap();
+    assert_eq!(rest.len(), 2);
+    assert!(session.audit().page(place.id, day(31), None, 3).await.unwrap().is_empty());
     test.drop().await;
 }

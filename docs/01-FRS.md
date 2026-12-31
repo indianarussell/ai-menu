@@ -2,7 +2,7 @@
 
 For the restaurant owner and for testers. It says what the system must do. How it is built is in [02-SDD.md](02-SDD.md).
 
-Status: approved for building. B0 and B1 are built (31 December 2026).
+Status: approved for building. B0, B1 and B2 are built (31 December 2026).
 
 **How to read a requirement.** Each has an ID, the release and build step it lands in, the rule, and one or more checks written as *Given / When / Then*. R1 is the first product; R2 and R3 follow. "B", "C", "D" and "P" are build steps.
 
@@ -23,13 +23,15 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | 9 | The "Halal/No Pork" button used to match every dish that didn't mention pork. | The button keeps its name. It shows only dishes staff recorded as *certified* or *Muslim-friendly*, and the screen says that other dishes should be asked about. Only *certified* dishes carry a "Halal certified" tag. Malaysian law limits how the word "halal" may be used, so confirm the wording before launch. |
 | 10 | Rounding when a bill is paid partly in cash. | Only the cash payment that finishes the bill is rounded. Earlier cash payments must be a multiple of 5 sen. |
 | 11 | Service charge when menu prices include tax. | It is worked out on the price without tax. |
+| 12 | The permission table covers voiding a whole order after it is accepted, but not taking one dish off it. A cashier could then empty an order without a manager. | Anything that makes an accepted order cheaper needs a manager: removing a dish, a smaller quantity or a cheaper swap. Making it dearer doesn't. **To confirm.** |
+| 13 | The first owner needs an account before anyone can make accounts. | Whoever runs the server makes a code that works once, for an hour. The first device that uses it creates the owner. |
 
 ### 1.1 Changes to the build order
 
 | Step | Gap | Answer |
 |---|---|---|
 | B1 | Old orders import with a payment method, but payments arrive in B5 | The payments table is created in B1 and only the import writes to it. Sales reports leave those rows out. |
-| B1 | Staff accounts arrive in B2 | One shared counter key opens the staff screens until then. It is typed once and kept in a private cookie. |
+| B1 | Staff accounts arrive in B2 | One shared counter key opened the staff screens. B2 removed it. |
 | B1 | The AI limit is per guest session, but sessions arrive in B3 | B1 gives each phone a random cookie and limits by that. B3 swaps it for the session. |
 | B3, B4 | A table can't close until billing exists in B5 | Staff get a temporary "Close table" button. B5 removes it. |
 | P1 | The "printing is offline" warning depends on an open shift, and shifts arrive in B5 | Until B5 the warning shows whenever the print agent has been silent for 90 s. |
@@ -99,11 +101,11 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 
 ### 4.1 Staff access: FR-AUTH
 
-**FR-AUTH-01 · R1, B2 · Registered devices.** Staff screens open only on a device a manager has registered. Registration can be cancelled at any time.
+**FR-AUTH-01 · R1, B2 · Registered devices.** Staff screens open only on a device a manager has registered. Registration can be cancelled at any time. A new device needs a code from the owner's screen, which works once, for 10 minutes.
 - Given an unregistered tablet, when it opens the counter, then it shows the registration screen and no order data.
 - Given a registered tablet, when the Owner cancels it, then its next request is refused.
 
-**FR-AUTH-02 · R1, B2 · Switch staff by PIN.** Each person has a 6-digit PIN. Switching doesn't sign the device out. PINs are never shown or stored as typed.
+**FR-AUTH-02 · R1, B2 · Switch staff by PIN.** Each person has a 6-digit PIN. Switching doesn't unregister the device. The PIN is asked for again after 16 hours. A PIN such as 111111 or 123456 is refused. PINs are never shown or stored as typed.
 - Given Aina is signed in, when Ben enters his PIN, then the screen shows Ben's name and only the tabs his role allows.
 
 **FR-AUTH-03 · R1, B2 · Lockout.** Five wrong PINs in a row for one person on one device lock that pair for 5 minutes. Other people can still sign in there.
@@ -111,7 +113,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 
 **FR-AUTH-04 · R1, B2 · Permissions are checked by the server.** Hiding a button is not protection. Section 3 is the rule.
 - Given a waiter's device, when it asks the server to take a payment directly, then the server refuses.
-- Every cell of the table in section 3 has its own test.
+- Every row of the table in section 3 that is built has a test for every role, and the test reads the table from this document.
 
 **FR-AUTH-05 · R1, B2 · Manager approval.** Approval covers one action, on one thing, for one amount. It works once and expires after 60 s. The log keeps who asked and who approved.
 - Given approval for a RM 5.00 discount on bill A, when it is used for RM 6.00 or on bill B, then it is refused.
@@ -471,3 +473,15 @@ Compared with the original pictures, using the same photos and a test SST number
 | Menu manager | "Reset Default" gone | Problem 18 |
 | Food editor | Halal status, SST type and allergens added; the remark example no longer suggests an unpaid extra | Problems 6 and 9 |
 | New | Outlet settings; a question asking why an order is cancelled; a message with "Try Again" when the menu can't load | FR-INT-01, FR-ORD-06 |
+
+## 8. What looks different after B2
+
+The diner's screens are the same to the pixel.
+
+| Screen | Change | Why |
+|---|---|---|
+| Order board | A button with the name of the person signed in. On a phone it adds a line to the top bar | FR-AUTH-02 |
+| Order board | Buttons a person may not use are hidden: Settings, Menu Manager, and the steps, ✕ and Edit on a ticket | FR-AUTH-04, section 3 |
+| Outlet settings | Three tabs at the top: Settings, Staff & Devices, Activity Log | FR-AUTH-01, FR-RPT-02 |
+| Gone | The browser's question for the counter key | FR-AUTH-07 |
+| New | Set up a device; choose your name and enter your PIN; manager approval; Staff & Devices; Activity Log | FR-AUTH-01, 02, 05 |

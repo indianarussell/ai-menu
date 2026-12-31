@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boardOf, MENU, mockApi, round } from './support/mock-api';
+import { boardOf, doorFor, MENU, mockApi, round } from './support/mock-api';
 
 const LEMAK = 'Nasi Lemak Ayam Berempah';
 const LAKSA = 'Heritage Sarawak Laksa';
@@ -160,20 +160,157 @@ test('staff hear when someone else changed the order first', async ({ page }) =>
   await expect(page.getByText(/Someone else just changed this/)).toBeVisible();
 });
 
-test('closing the key question leaves a sign-in button, not more questions', async ({ page }) => {
-  let questions = 0;
-  page.on('dialog', async (dialog) => {
-    questions += 1;
-    await dialog.dismiss();
-  });
+test('a PIN opens the board, and a wrong one says how many tries are left', async ({ page }) => {
+  let door = doorFor(null);
+  const pins: string[] = [];
   await mockApi(page, {
     override: async (route, path) => {
-      if (path !== '/rounds') return false;
+      if (path === '/staff/door') {
+        await route.fulfill({ json: door });
+        return true;
+      }
+      if (path !== '/staff/sign-in') return false;
+      const { pin, staffId } = route.request().postDataJSON();
+      pins.push(pin);
+      expect(staffId).toBe('ben');
+      if (pin !== '480213') {
+        await route.fulfill({
+          status: 401,
+          json: { code: 'wrong_pin', message: '', triesLeft: 4 },
+        });
+      } else {
+        door = doorFor('cashier');
+        await route.fulfill({ status: 204 });
+      }
+      return true;
+    },
+  });
+  await page.goto('/staff');
+  await page.getByRole('button', { name: 'Ben' }).click();
+  for (const digit of '111222')
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  await expect(page.getByText('That PIN is not right. 4 tries left.')).toBeVisible();
+  // The dots are empty again, and a keyboard works too.
+  await expect(page.getByRole('status', { name: '0 of 6 digits entered' })).toBeVisible();
+  await page.keyboard.type('480213');
+  await expect(page.getByRole('heading', { name: 'Counter Order Board' })).toBeVisible();
+  await expect(page).toHaveURL(/\/counter$/);
+  expect(pins).toEqual(['111222', '480213']);
+});
+
+test('each role sees only the buttons it may use', async ({ page }) => {
+  const board = boardOf([
+    placed,
+    round({
+      number: 110,
+      table: 5,
+      status: 'preparing',
+      minutesAgo: 1,
+      lines: [{ dish: LEMAK, quantity: 1 }],
+    }),
+  ]);
+  const seen: Record<string, boolean[]> = {};
+  for (const role of ['owner', 'cashier', 'waiter', 'kitchen'] as const) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await mockApi(page, { board, door: doorFor(role) });
+    await page.goto('/counter');
+    await expect(page.getByText('#110')).toBeVisible();
+    const has = async (name: string | RegExp) =>
+      (await page.getByRole('button', { name }).count()) +
+        (await page.getByRole('link', { name }).count()) >
+      0;
+    seen[role] = [
+      await has(/Accept & Prepare/),
+      await has(/Mark Ready/),
+      await has('Cancel order'),
+      await has(/^Edit \//),
+      await has('Menu Manager'),
+      await has('Settings'),
+    ];
+  }
+  //                 accept ready  cancel edit   menu   settings
+  expect(seen).toEqual({
+    owner: [true, true, true, true, true, true],
+    cashier: [true, true, true, true, true, false],
+    waiter: [true, false, true, true, false, false],
+    kitchen: [false, true, false, false, true, false],
+  });
+});
+
+test('a void waits for a manager, then goes through by itself', async ({ page }) => {
+  const order = round({
+    number: 110,
+    table: 5,
+    status: 'preparing',
+    minutesAgo: 1,
+    lines: [{ dish: LEMAK, quantity: 1 }],
+  });
+  const cancels: unknown[] = [];
+  let asked: unknown;
+  await mockApi(page, {
+    board: boardOf([order]),
+    door: doorFor('cashier'),
+    override: async (route, path) => {
+      if (path === '/staff/approvals') {
+        asked = route.request().postDataJSON();
+        await route.fulfill({ status: 201, json: { id: 'grant-1' } });
+        return true;
+      }
+      if (path !== `/rounds/${order.id}/cancel`) return false;
+      const body = route.request().postDataJSON();
+      cancels.push(body);
+      await route.fulfill(
+        body.approvalId
+          ? { json: { ...order, status: 'cancelled', version: 2 } }
+          : { status: 403, json: { code: 'approval_needed', message: '', amountSen: 1890 } },
+      );
+      return true;
+    },
+  });
+  await page.goto('/counter');
+  await page.getByRole('button', { name: 'Cancel order', exact: true }).click();
+  await page.getByRole('button', { name: 'Out of stock' }).click();
+  await page.getByRole('button', { name: 'Cancel Order', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manager Approval' });
+  await expect(
+    dialog.getByText('This takes RM 18.90 off an order the kitchen already has.'),
+  ).toBeVisible();
+  // Aina owns the place and Siti is an approver. Ben and Raj can't approve.
+  await expect(dialog.getByRole('button', { name: /^(Ben|Raj)$/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Siti' }).click();
+  await page.keyboard.type('480213');
+  await expect(page.getByText('Order #110 cancelled')).toBeVisible();
+  await expect(dialog).toBeHidden();
+  expect(asked).toEqual({
+    action: 'void_round',
+    targetId: order.id,
+    amountSen: 1890,
+    staffId: 'siti',
+    pin: '480213',
+  });
+  expect(cancels).toEqual([
+    { version: 1, reason: 'Out of stock' },
+    { version: 1, reason: 'Out of stock', approvalId: 'grant-1' },
+  ]);
+});
+
+test('a cancelled device goes back to the start at its next tap', async ({ page }) => {
+  let door = doorFor('owner');
+  await mockApi(page, {
+    board: boardOf([placed]),
+    override: async (route, path) => {
+      if (path === '/staff/door') {
+        await route.fulfill({ json: door });
+        return true;
+      }
+      if (!path.endsWith('/accept')) return false;
+      door = { deviceName: null, signedIn: null, people: [], needsOwner: false };
       await route.fulfill({ status: 401, json: { code: 'not_signed_in', message: '' } });
       return true;
     },
   });
   await page.goto('/counter');
-  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible();
-  expect(questions).toBe(1);
+  await page.getByRole('button', { name: /Accept & Prepare/ }).click();
+  await expect(page.getByRole('heading', { name: 'Set Up This Device' })).toBeVisible();
+  await expect(page.getByText('#109')).toHaveCount(0);
 });
