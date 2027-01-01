@@ -75,6 +75,8 @@ text_enum!(
         /// Normal, busy or paused.
         ServiceChanged => "service.changed",
         StaffChanged => "staff.changed",
+        BillChanged => "bill.changed",
+        ShiftChanged => "shift.changed",
         ProbeSent => "probe.sent",
     }
 );

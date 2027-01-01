@@ -63,7 +63,14 @@ pub struct PartyBody {
     pub orders: usize,
     /// Not served yet. The table can't close before they are.
     pub open_orders: usize,
+    /// Every order, as an estimate.
     pub total_sen: i64,
+    /// Waiting to be paid, if there is one.
+    pub bill_id: Option<Uuid>,
+    /// On that bill, and for orders that are not on a bill yet.
+    pub due_sen: i64,
+    /// It paid at least one bill.
+    pub has_paid: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -131,7 +138,10 @@ impl FloorBody {
                     guests: party.guests,
                     orders: party.orders,
                     open_orders: party.open_orders,
-                    total_sen: party.totals.total.sen(),
+                    total_sen: party.money.totals.total.sen(),
+                    bill_id: party.money.bill.map(|bill| bill.0),
+                    due_sen: party.money.due.sen(),
+                    has_paid: party.money.has_paid,
                 })
                 .collect(),
             requests,
@@ -213,13 +223,17 @@ pub async fn open(
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PartyDetailBody {
     pub id: Uuid,
     pub label: String,
     pub status: VisitStatus,
     pub rounds: Vec<RoundBody>,
-    /// Every order that wasn't cancelled, as one bill.
+    /// Every order that wasn't cancelled, as an estimate.
     pub totals: TotalsBody,
+    pub bill_id: Option<Uuid>,
+    pub due_sen: i64,
+    pub has_paid: bool,
 }
 
 #[utoipa::path(get, path = "/api/sessions/{id}", tag = "tables", params(("id" = Uuid, Path)),
@@ -229,13 +243,16 @@ pub async fn party(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<PartyDetailBody>, ApiError> {
-    let (visit, rounds, totals) = state.app.party(&here, SessionId(id)).await?;
+    let (visit, rounds, money) = state.app.party(&here, SessionId(id)).await?;
     Ok(Json(PartyDetailBody {
         id: visit.id.0,
         label: visit.label,
         status: visit.status.into(),
         rounds: bodies(rounds, &here)?,
-        totals: totals.into(),
+        totals: money.totals.into(),
+        bill_id: money.bill.map(|bill| bill.0),
+        due_sen: money.due.sen(),
+        has_paid: money.has_paid,
     }))
 }
 
@@ -314,8 +331,8 @@ pub async fn split(
     Ok((StatusCode::CREATED, Json(visit.into())))
 }
 
-/// The party has paid and left. Its phones can't order any more. Refused while
-/// orders are not served yet. Settling the bill replaces this in B5.
+/// For a party that left without ordering. Others close by themselves once
+/// everything is served and paid. Refused while orders are not served or paid.
 #[utoipa::path(post, path = "/api/sessions/{id}/close", tag = "tables",
     params(("id" = Uuid, Path)),
     responses((status = 204), (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]

@@ -6,20 +6,27 @@ import type {
   AuditPage,
   Basket,
   BasketLine,
+  Bill,
   Board,
   Device,
   Door,
   Floor,
+  GuestBill,
   Kitchen,
   Menu,
   Outlet,
   PartyDetail,
+  Payment,
+  PayMethod,
   Person,
   Role,
   Round,
   RoundStatus,
+  SalesReport,
   Seat,
   Settings,
+  Shift,
+  ShiftSummary,
   Ticket,
   Totals,
   Weather,
@@ -51,6 +58,7 @@ export const OUTLET: Outlet = {
   openingHours: '',
   serviceChargeBp: 0,
   taxes: [{ class: 'fnb', rateBp: 600 }],
+  pricesIncludeTax: false,
   kitchenUsesScreen: false,
   service: { mode: 'normal', extraMinutes: 0, until: null },
 };
@@ -67,6 +75,9 @@ export const SETTINGS: Settings = {
   foodTaxBp: 600,
   alcoholTaxBp: 800,
   serviceChargeBp: 0,
+  serviceChargeOnTakeaway: false,
+  pricesIncludeTax: false,
+  roundedMethods: ['cash'],
   kitchenUsesScreen: false,
   staffOpenTables: false,
   cleaningStep: true,
@@ -116,6 +127,7 @@ export function round(input: RoundInput): Round {
     id,
     orderNumber: input.number,
     tableLabel: String(input.table),
+    isTakeaway: false,
     status: input.status,
     source: 'qr',
     lines,
@@ -193,7 +205,7 @@ const ROUNDS: Round[] = [
   }),
 ];
 
-/** Figures as the server counts them: before tax, without cancelled orders. */
+/** Figures as the server counts them. Sales come from paid bills, not from orders. */
 export function boardOf(rounds: Round[]): Board {
   const count = (...states: RoundStatus[]) =>
     rounds.filter((other) => states.includes(other.status)).length;
@@ -203,9 +215,7 @@ export function boardOf(rounds: Round[]): Board {
       active: count('new', 'confirmed', 'preparing', 'ready'),
       waiting: count('new'),
       served: count('served', 'completed'),
-      orderValueSen: rounds
-        .filter((other) => other.status !== 'cancelled')
-        .reduce((sum, other) => sum + other.totals.netSen, 0),
+      netSalesSen: 48_230,
     },
     rounds,
   };
@@ -289,6 +299,8 @@ export const FLOOR: Floor = {
       openOrders: 1,
       openedAt: ago(35),
       totalSen: 5756,
+      dueSen: 5756,
+      hasPaid: false,
     },
     {
       id: 'party-5',
@@ -300,6 +312,8 @@ export const FLOOR: Floor = {
       openOrders: 0,
       openedAt: ago(80),
       totalSen: 2003,
+      dueSen: 2003,
+      hasPaid: false,
     },
     {
       id: 'party-7',
@@ -311,6 +325,8 @@ export const FLOOR: Floor = {
       openOrders: 0,
       openedAt: ago(62),
       totalSen: 2109,
+      dueSen: 2109,
+      hasPaid: false,
     },
     {
       id: 'party-t',
@@ -322,6 +338,8 @@ export const FLOOR: Floor = {
       openOrders: 1,
       openedAt: ago(6),
       totalSen: 1749,
+      dueSen: 1749,
+      hasPaid: false,
     },
   ],
   requests: [],
@@ -349,6 +367,218 @@ export const PARTY: PartyDetail = {
   status: 'open',
   rounds: PARTY_ROUNDS,
   totals: PARTY_ROUNDS[0]!.totals,
+  dueSen: PARTY_ROUNDS[0]!.totals.totalSen,
+  hasPaid: false,
+};
+
+const CASHIER = 'ben';
+/** RM 54.30 of food, 10% service charge and 6% SST: RM 62.99, or RM 63.00 in cash. */
+export const BILL: Bill = {
+  id: 'bill-41',
+  sessionId: 'party-7',
+  number: 41,
+  label: '7',
+  isTakeaway: false,
+  status: 'issued',
+  lines: [
+    {
+      id: 'bill-line-1',
+      orderNumber: 107,
+      name: 'Nasi Lemak Ayam Berempah',
+      choices: [{ kind: 'option', id: 'option-fried-egg', name: 'Fried egg', priceSen: 200 }],
+      quantity: 2,
+      unitPriceSen: 1890,
+      grossSen: 3780,
+      discount: null,
+      discountSen: 0,
+    },
+    {
+      id: 'bill-line-2',
+      orderNumber: 109,
+      name: 'Heritage Sarawak Laksa',
+      choices: [],
+      quantity: 1,
+      unitPriceSen: 1650,
+      grossSen: 1650,
+      discount: null,
+      discountSen: 0,
+    },
+  ],
+  discount: null,
+  grossSen: 5430,
+  discountSen: 0,
+  totals: {
+    netSen: 5430,
+    serviceChargeSen: 543,
+    taxes: [{ class: 'fnb', rateBp: 600, amountSen: 326 }],
+    totalSen: 6299,
+  },
+  pricesIncludeTax: false,
+  split: 'whole',
+  parts: [
+    { name: '', guestNumber: null, picks: [], amountSen: 6299, dueSen: 6299, roundedDueSen: 6300 },
+  ],
+  roundingSen: 0,
+  dueSen: 6299,
+  roundedMethods: ['cash'],
+  payments: [],
+  refunds: [],
+  issuedAt: ago(4),
+  settledAt: null,
+  version: 1,
+};
+const paidWith = (more: Partial<Payment>): Payment => ({
+  id: 'payment-1',
+  part: 0,
+  method: 'cash',
+  amountSen: 6300,
+  roundingSen: 1,
+  tenderedSen: 10_000,
+  changeSen: 3700,
+  reference: '',
+  takenById: CASHIER,
+  createdAt: ago(1),
+  voidReason: null,
+  refundableSen: 6300,
+  ...more,
+});
+export const PAID_BILL: Bill = {
+  ...BILL,
+  status: 'settled',
+  parts: [{ ...BILL.parts[0]!, dueSen: 0, roundedDueSen: 0 }],
+  dueSen: 0,
+  roundingSen: 1,
+  payments: [paidWith({})],
+  settledAt: ago(1),
+  version: 2,
+};
+/** Mei has paid her part by DuitNow QR. Two others still have to. */
+export const SPLIT_BILL: Bill = {
+  ...BILL,
+  split: 'by_guest',
+  parts: [
+    { name: 'Mei', guestNumber: 1, picks: [], amountSen: 2192, dueSen: 0, roundedDueSen: 0 },
+    { name: '', guestNumber: 2, picks: [], amountSen: 2193, dueSen: 2193, roundedDueSen: 2195 },
+    { name: '', guestNumber: null, picks: [], amountSen: 1914, dueSen: 1914, roundedDueSen: 1915 },
+  ],
+  dueSen: 4107,
+  payments: [
+    paidWith({
+      ...{ id: 'payment-2', method: 'duitnow_qr', reference: 'MBB 8812 4471' },
+      ...{ amountSen: 2192, roundingSen: 0, tenderedSen: null, changeSen: 0, refundableSen: 2192 },
+    }),
+  ],
+  version: 4,
+};
+const paidBill = (number: number, label: string, minutes: number, method: PayMethod, sen: number): Bill => ({
+  ...PAID_BILL,
+  ...{ id: `bill-${number}`, number, label, settledAt: ago(minutes) },
+  totals: { ...BILL.totals, totalSen: sen },
+  roundingSen: 0,
+  payments: [paidWith({ id: `payment-${number}`, method, amountSen: sen })],
+});
+const BILLS: Bill[] = [
+  BILL,
+  { ...SPLIT_BILL, id: 'bill-40', number: 40, label: '2', issuedAt: ago(9) },
+  paidBill(39, '1', 18, 'cash', 4215),
+  paidBill(38, '11', 33, 'card', 12_840),
+  { ...paidBill(37, 'Encik Lim', 51, 'duitnow_qr', 1890), isTakeaway: true },
+];
+
+export const SHIFT: Shift = {
+  id: 'shift-1',
+  status: 'open',
+  floatSen: 20_000,
+  openedById: CASHIER,
+  openedAt: ago(270),
+  closedAt: null,
+  payments: 23,
+  moves: [
+    { kind: 'out', amountSen: 1200, reason: 'Ice', byId: CASHIER, at: ago(95) },
+    { kind: 'in', amountSen: 5000, reason: 'Change from the bank', byId: 'aina', at: ago(40) },
+  ],
+  count: null,
+  corrections: [],
+};
+/** Cash: 200.00 + 284.35 - 10.00 + 50.00 - 12.00 is 512.35, and 50 sen are missing. */
+export const COUNTED_SHIFT: Shift = {
+  ...SHIFT,
+  status: 'counted',
+  count: {
+    countedSen: 51_185,
+    differenceSen: -50,
+    byId: CASHIER,
+    at: ago(0),
+    report: {
+      sales: {
+        bills: 21,
+        grossSen: 49_480,
+        discountSen: 1250,
+        netSen: 48_230,
+        serviceChargeSen: 4823,
+        taxes: [{ class: 'fnb', rateBp: 600, amountSen: 2894 }],
+        totalSen: 55_947,
+        roundingSen: 3,
+      },
+      methods: [
+        { method: 'cash', count: 12, takenSen: 28_435, refundedSen: 1000 },
+        { method: 'card', count: 5, takenSen: 17_940, refundedSen: 0 },
+        { method: 'duitnow_qr', count: 4, takenSen: 7685, refundedSen: 0 },
+        { method: 'e_wallet', count: 1, takenSen: 1890, refundedSen: 0 },
+      ],
+      refunds: { count: 1, amountSen: 1000 },
+      voidedPayments: { count: 1, amountSen: 2100 },
+      voidedOrders: { count: 2, amountSen: 3540 },
+      heldSen: 0,
+      heldBeforeSen: 0,
+      floatSen: 20_000,
+      cashInSen: 5000,
+      cashOutSen: 1200,
+      expectedCashSen: 51_235,
+    },
+  },
+};
+const SHIFTS: ShiftSummary[] = [
+  { ...SHIFT, netSen: null },
+  ...[1, 2, 3].map((days) => ({
+    id: `shift-${days + 1}`,
+    status: 'closed' as const,
+    openedById: days === 2 ? 'aina' : CASHIER,
+    openedAt: ago(days * 1440 + 260),
+    closedAt: ago(days * 1440 - 420),
+    netSen: 96_120 - days * 7340,
+  })),
+];
+const REPORT: SalesReport = {
+  sales: COUNTED_SHIFT.count!.report.sales,
+  days: [{ day: '2026-12-30', sales: COUNTED_SHIFT.count!.report.sales }],
+  categories: [
+    { name: 'Mains', quantity: 19, netSen: 33_120 },
+    { name: 'Light Meals', quantity: 7, netSen: 9410 },
+    { name: 'Drinks', quantity: 6, netSen: 5700 },
+  ],
+  dishes: [
+    { name: 'Nasi Lemak Ayam Berempah', quantity: 11, netSen: 20_040 },
+    { name: 'Heritage Sarawak Laksa', quantity: 8, netSen: 13_080 },
+    { name: 'Roasted Chicken & Pesto Melt', quantity: 7, netSen: 9410 },
+    { name: 'Gula Melaka Pandan Latte', quantity: 6, netSen: 5700 },
+  ],
+  methods: COUNTED_SHIFT.count!.report.methods,
+  refunds: COUNTED_SHIFT.count!.report.refunds,
+};
+
+/** What the phones at table 7 see of the same bill. */
+export const GUEST_BILL: GuestBill = {
+  bills: [
+    {
+      number: BILL.number,
+      status: 'issued',
+      lines: BILL.lines,
+      ...{ grossSen: 5430, discountSen: 0, totals: BILL.totals, pricesIncludeTax: false },
+      ...{ split: SPLIT_BILL.split, parts: SPLIT_BILL.parts, roundingSen: 0, dueSen: 4107 },
+    },
+  ],
+  estimate: null,
 };
 
 const ticket = (number: number, minutes: number, more: Partial<Ticket>): Ticket => ({
@@ -405,6 +635,7 @@ export const KITCHEN: Kitchen = {
 
 const FLOOR_WORK = ['manage_tables', 'answer_requests', 'place_round'];
 const PACE = ['set_rush', 'set_busy_mode'];
+const TILL = ['issue_bill', 'take_payment', 'manage_shift'];
 
 /** What each role may do, as the server lists it. The server has the real test. */
 const MAY: Record<Role, string[]> = {
@@ -420,8 +651,11 @@ const MAY: Record<Role, string[]> = {
     'manage_outlet',
     'register_device',
     'rotate_table_key',
+    'give_money_back',
+    'correct_cash_count',
     ...FLOOR_WORK,
     ...PACE,
+    ...TILL,
   ],
   cashier: [
     'accept_round',
@@ -432,6 +666,7 @@ const MAY: Record<Role, string[]> = {
     'set_availability',
     ...FLOOR_WORK,
     ...PACE,
+    ...TILL,
   ],
   waiter: [
     ...['accept_round', 'serve_round', 'cancel_new_round', 'edit_round', 'set_rush'],
@@ -466,7 +701,10 @@ export function doorFor(role: Role | null): Door {
           role: person.role,
           isManager: isManager(person),
           may: MAY[person.role],
-          mayWithApproval: person.role === 'cashier' ? ['void_confirmed'] : [],
+          mayWithApproval: 
+            person.role === 'cashier'
+              ? ['void_confirmed', 'give_money_back', 'correct_cash_count']
+              : [],
         }
       : null,
   };
@@ -547,6 +785,10 @@ type MockOptions = {
   kitchen?: Kitchen;
   /** The estimate for the basket. */
   wait?: Basket['wait'];
+  bills?: Bill[];
+  shift?: Shift | null;
+  /** What the diner's phone sees. */
+  guestBill?: GuestBill;
   /** Answers first. Return false to use the usual answer. */
   override?: (route: Route, path: string, method: string) => Promise<boolean> | boolean;
 };
@@ -621,7 +863,25 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
     if (path.startsWith('/sessions/') && method === 'GET') {
       return route.fulfill({ json: { ...PARTY, id: path.split('/')[2] } });
     }
+    const billId = /^\/bills\/([\w-]+)$/.exec(path)?.[1];
+    if (billId && method === 'GET') {
+      const bills = options.bills ?? BILLS;
+      return route.fulfill({ json: bills.find((bill) => bill.id === billId) });
+    }
+    if (/^\/shifts\/shift-\d$/.test(path)) {
+      return route.fulfill({ json: { ...COUNTED_SHIFT, status: 'closed', closedAt: ago(0) } });
+    }
     switch (`${method} ${path}`) {
+      case 'GET /bills':
+        return route.fulfill({ json: options.bills ?? BILLS });
+      case 'GET /shifts':
+        return route.fulfill({ json: SHIFTS });
+      case 'GET /shifts/current':
+        return route.fulfill({ json: { shift: options.shift === undefined ? SHIFT : options.shift } });
+      case 'GET /admin/reports/sales':
+        return route.fulfill({ json: REPORT });
+      case 'GET /guest/bill':
+        return route.fulfill({ json: options.guestBill ?? GUEST_BILL });
       case 'GET /menu':
         return route.fulfill({ json: options.menu ?? MENU });
       case 'GET /outlet':

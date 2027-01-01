@@ -11,10 +11,11 @@ const LATER = [
   'src/features/ai-waiter/AiWaiterDrawer.tsx',
   'src/features/basket/CartDrawer.tsx',
   'src/features/basket/CustomizeItemSheet.tsx',
+  'src/features/guest-menu/BillSheet.tsx',
 ];
 /** Words that only staff code contains. */
-const STAFF_ONLY = ['/staff/sign-in', '/admin/settings', '/menu/photos', '/admin/tables', '/kitchen/tickets'];
-const ROUTES = ['/admin/settings', '/admin/tables'];
+const STAFF_ONLY = ['/staff/sign-in', '/admin/settings', '/menu/photos', '/admin/tables', '/kitchen/tickets', '/shifts/current', '/admin/reports'];
+const ROUTES = ['/admin/settings', '/admin/tables', '/admin/reports'];
 
 const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'));
 

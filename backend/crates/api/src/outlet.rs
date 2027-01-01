@@ -6,6 +6,7 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppState,
+    bills::Method,
     choices::LanguageCode,
     cookies::Staff,
     error::{Body, ErrorBody},
@@ -30,6 +31,8 @@ pub struct OutletBody {
     pub service_charge_bp: u32,
     /// Empty when there is no SST number. Show no tax line then.
     pub taxes: Vec<TaxRate>,
+    /// The prices on the menu already hold the tax.
+    pub prices_include_tax: bool,
     pub kitchen_uses_screen: bool,
     pub service: ServiceBody,
 }
@@ -38,12 +41,14 @@ pub struct OutletBody {
     responses((status = 200, body = OutletBody), (status = 503, body = ErrorBody)))]
 pub async fn show(State(state): State<AppState>) -> Result<Json<OutletBody>, ApiError> {
     let here = state.app.here(Utc::now()).await?;
-    let pricing = here.settings.pricing();
+    // What people at a table pay. Takeaway may have no service charge.
+    let pricing = here.settings.pricing(false);
     Ok(Json(OutletBody {
         name: here.outlet.name.as_str().to_owned(),
         address: here.settings.address.clone(),
         opening_hours: here.settings.opening_hours.clone(),
         service_charge_bp: pricing.service_charge.map_or(0, BasisPoints::get),
+        prices_include_tax: pricing.prices_include_tax,
         taxes: pricing
             .tax
             .into_iter()
@@ -97,6 +102,11 @@ pub struct SettingsBody {
     pub food_tax_bp: u32,
     pub alcohol_tax_bp: u32,
     pub service_charge_bp: u32,
+    /// Off: only people at a table pay it.
+    pub service_charge_on_takeaway: bool,
+    pub prices_include_tax: bool,
+    /// Whose last payment is rounded to 5 sen.
+    pub rounded_methods: Vec<Method>,
     pub kitchen_uses_screen: bool,
     /// What kitchen tickets are written in, whatever the diner reads.
     pub kitchen_language: LanguageCode,
@@ -125,6 +135,9 @@ pub async fn settings(Staff { here, actor }: Staff) -> Result<Json<SettingsBody>
         food_tax_bp: s.food_tax.get(),
         alcohol_tax_bp: s.alcohol_tax.get(),
         service_charge_bp: s.service_charge.get(),
+        service_charge_on_takeaway: s.service_charge_on_takeaway,
+        prices_include_tax: s.prices_include_tax,
+        rounded_methods: s.rounded_methods.into_iter().map(Into::into).collect(),
         kitchen_uses_screen: s.kitchen_uses_screen,
         kitchen_language: s.kitchen_language.into(),
         staff_open_tables: s.staff_open_tables,
@@ -152,6 +165,9 @@ pub async fn save_settings(
         food_tax: BasisPoints::new(input.food_tax_bp)?,
         alcohol_tax: BasisPoints::new(input.alcohol_tax_bp)?,
         service_charge: BasisPoints::new(input.service_charge_bp)?,
+        service_charge_on_takeaway: input.service_charge_on_takeaway,
+        prices_include_tax: input.prices_include_tax,
+        rounded_methods: input.rounded_methods.into_iter().map(Into::into).collect(),
         kitchen_uses_screen: input.kitchen_uses_screen,
         kitchen_language: input.kitchen_language.into(),
         staff_open_tables: input.staff_open_tables,

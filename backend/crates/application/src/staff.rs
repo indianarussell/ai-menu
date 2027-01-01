@@ -12,7 +12,7 @@ use rand::Rng;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::{App, AppError, Here, UnitOfWork, app::event, audit::Changes, retry};
+use crate::{App, AppError, Here, Transaction, UnitOfWork, app::event, audit::Changes, retry};
 
 /// A one-way fingerprint for random values of 128 bits or more, and for codes
 /// that stop working within the hour. Never for a PIN.
@@ -293,6 +293,8 @@ impl App {
     ) -> Result<GrantId, AppError> {
         let needs = match request.action {
             ApprovalAction::VoidRound => Permission::VoidConfirmed,
+            ApprovalAction::Discount | ApprovalAction::Refund => Permission::GiveMoneyBack,
+            ApprovalAction::CorrectCount => Permission::CorrectCashCount,
         };
         if actor.staff.access(needs) == Access::No {
             return Err(AppError::NotAllowed);
@@ -494,6 +496,31 @@ impl App {
         })
         .await?;
         Ok(())
+    }
+}
+
+/// Checks that this person may do it, or that a manager has just agreed to
+/// exactly this: one action, on one thing, for one amount. Returns the manager,
+/// unless the person asking is one.
+pub(crate) async fn approved(
+    tx: &dyn Transaction,
+    here: &Here,
+    actor: &Actor,
+    needs: Permission,
+    grant: Option<GrantId>,
+    (action, target, amount): (ApprovalAction, Uuid, MoneySen),
+) -> Result<Option<StaffId>, AppError> {
+    match actor.staff.access(needs) {
+        Access::Yes => return Ok(None),
+        Access::No => return Err(AppError::NotAllowed),
+        Access::WithApproval => {}
+    }
+    let Some(grant) = grant else { return Err(AppError::ApprovalNeeded { amount }) };
+    match tx.approvals().take(grant, action, target, amount, actor.staff.id, here.now).await {
+        Ok(approver) => Ok(Some(approver)),
+        // Used, too old, or given for something else. Ask again.
+        Err(RepoError::NotFound) => Err(AppError::ApprovalNeeded { amount }),
+        Err(error) => Err(error.into()),
     }
 }
 

@@ -1,6 +1,8 @@
+mod bills;
 mod kitchen;
 mod menu;
 mod orders;
+mod shifts;
 mod staff;
 mod support;
 mod tables;
@@ -9,10 +11,10 @@ use application::{Repositories, RetryKeyRepository, SuggestionRepository, Transa
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    ApprovalRepository, AuditLog, BusinessDate, DailyCounterRepository, DeviceRepository,
-    EventEnvelope, KitchenRepository, MenuRepository, OutboxRepository, Outlet, OutletCode,
-    OutletId, OutletRepository, PaymentRepository, RepoError, RoundRepository, Service,
-    SettingsRepository, StaffRepository, TableRepository, VisitRepository,
+    ApprovalRepository, AuditLog, BillRepository, BusinessDate, DailyCounterRepository,
+    DeviceRepository, EventEnvelope, KitchenRepository, MenuRepository, OutboxRepository, Outlet,
+    OutletCode, OutletId, OutletRepository, RepoError, RoundRepository, Service,
+    SettingsRepository, ShiftRepository, StaffRepository, TableRepository, VisitRepository,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
@@ -48,7 +50,10 @@ impl<C: ConnectionTrait + Send + Sync> Repositories for SeaRepositories<C> {
     fn rounds(&self) -> &dyn RoundRepository {
         self
     }
-    fn payments(&self) -> &dyn PaymentRepository {
+    fn bills(&self) -> &dyn BillRepository {
+        self
+    }
+    fn shifts(&self) -> &dyn ShiftRepository {
         self
     }
     fn retry_keys(&self) -> &dyn RetryKeyRepository {

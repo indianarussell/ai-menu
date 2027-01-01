@@ -1,6 +1,6 @@
 # Developer setup guide
 
-From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B4**. Design decisions are in [02-SDD.md](02-SDD.md).
+From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B5**. Design decisions are in [02-SDD.md](02-SDD.md).
 
 **What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. For 5.9 the same programs were run without Docker, and backup and restore were tried on them; CI runs the containers. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
 
@@ -227,7 +227,7 @@ curl http://localhost:8080/api/health/ready
 
 The simplest setup for one restaurant, and the same on every host. Everything runs on one Linux server with Docker: pages, API, PostgreSQL, HTTPS and photos. No Redis and no other service is needed.
 
-> **Not for real customers yet.** Payments, bills and closing the day arrive in B5. Until then use this for a trial.
+> **Before real customers:** have an accountant check your tax settings, and try a whole day with your own staff. The full list of go-live checks comes in B6.
 
 **What you need**
 

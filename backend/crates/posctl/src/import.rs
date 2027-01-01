@@ -11,8 +11,8 @@ use application::{FileStorage, Transaction, UnitOfWork};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use domain::{
     Category, CategoryId, Dish, DishDraft, DishId, LineId, MoneySen, Mood, OrderLine, OrderRound,
-    OrderSource, Outlet, Payment, PaymentId, RoundId, RoundStatus, TaxClass, Translated,
-    menu::mentions_price, payment::LEGACY_METHOD,
+    OrderSource, Outlet, PayMethod, Payment, PaymentId, RoundId, RoundStatus, TaxClass, Translated,
+    menu::mentions_price,
 };
 use infra::{
     Config, Database,
@@ -54,7 +54,8 @@ impl fmt::Display for Report {
             writeln!(f, "Orders imported as closed history: {orders}")?;
             writeln!(
                 f,
-                "  Completed, with payment method \"{LEGACY_METHOD}\": {}",
+                "  Completed, with payment method \"{}\": {}",
+                PayMethod::LegacyUnknown.as_str(),
                 self.orders_paid
             )?;
             writeln!(
@@ -123,7 +124,8 @@ pub async fn run(
         import_dishes(&*tx, &outlet, dishes, storage.as_deref(), dry_run, &mut report).await?;
     import_orders(&*tx, &outlet, orders, ids, &mut report).await?;
     tx.menu().bump_version(outlet.id).await?;
-    report.new_total = tx.payments().total_for_method(outlet.id, LEGACY_METHOD).await?.sen();
+    report.new_total =
+        tx.bills().total_for_method(outlet.id, PayMethod::LegacyUnknown).await?.sen();
     if report.old_total != report.new_total {
         return Err(format!("the totals differ, so nothing was saved\n{report}").into());
     }
@@ -323,6 +325,9 @@ async fn import_orders(
             void_reason: (old.status == "cancelled").then(|| "Cancelled in the old system".into()),
             is_rush: false,
             estimate_minutes: None,
+            is_takeaway: false,
+            bill: None,
+            voided: None,
             created_at: old.created_at,
             updated_at: old.updated_at,
             version: 1,
@@ -333,13 +338,21 @@ async fn import_orders(
             "completed" => {
                 let payment = Payment {
                     id: PaymentId::generate(),
+                    bill: None,
                     round: Some(round.id),
-                    method: LEGACY_METHOD.into(),
+                    part: 0,
+                    method: PayMethod::LegacyUnknown,
                     amount: total,
+                    rounding: MoneySen::ZERO,
+                    tendered: None,
+                    reference: String::new(),
+                    shift: None,
+                    taken_by: None,
+                    void: None,
                     business_date,
                     created_at: old.updated_at,
                 };
-                tx.payments().insert(outlet.id, &payment).await?;
+                tx.bills().add_payment(outlet.id, &payment).await?;
                 report.orders_paid += 1;
                 report.old_total += total.sen();
             }

@@ -13,7 +13,7 @@ run() {
   echo "== $1"
   CONTRACT_DATABASE_URL="$2" cargo test --quiet -p infra --test contract
   # Two at a time: each test opens its own connections.
-  API_TEST_DATABASE_URL="$2" cargo test --quiet -p api --test orders --test staff --test tables --test kitchen -- --test-threads=2
+  API_TEST_DATABASE_URL="$2" cargo test --quiet -p api --test orders --test staff --test tables --test bills --test kitchen -- --test-threads=2
 }
 
 run "SQLite" ""

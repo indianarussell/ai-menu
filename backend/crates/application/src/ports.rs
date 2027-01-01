@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    ApprovalRepository, AuditLog, BusinessDate, DailyCounterRepository, DeviceRepository, DishId,
-    EventEnvelope, KitchenRepository, MenuRepository, OutboxRepository, OutletId, OutletRepository,
-    PaymentRepository, Pin, RepoError, RoundRepository, SettingsRepository, StaffRepository,
-    TableRepository, VisitRepository,
+    ApprovalRepository, AuditLog, BillRepository, BusinessDate, DailyCounterRepository,
+    DeviceRepository, DishId, EventEnvelope, KitchenRepository, MenuRepository, OutboxRepository,
+    OutletId, OutletRepository, Pin, RepoError, RoundRepository, SettingsRepository,
+    ShiftRepository, StaffRepository, TableRepository, VisitRepository,
     ai_waiter::{Proposal, Weather},
 };
 use futures::stream::BoxStream;
@@ -19,7 +19,8 @@ pub trait Repositories: Send + Sync {
     fn settings(&self) -> &dyn SettingsRepository;
     fn menu(&self) -> &dyn MenuRepository;
     fn rounds(&self) -> &dyn RoundRepository;
-    fn payments(&self) -> &dyn PaymentRepository;
+    fn bills(&self) -> &dyn BillRepository;
+    fn shifts(&self) -> &dyn ShiftRepository;
     fn retry_keys(&self) -> &dyn RetryKeyRepository;
     fn suggestions(&self) -> &dyn SuggestionRepository;
     fn staff(&self) -> &dyn StaffRepository;

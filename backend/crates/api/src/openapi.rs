@@ -1,8 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::{
-    audit, error, events, guests, health, kitchen, menu, outlet, rounds, sse, staff, staging,
-    tables, waiter,
+    audit, bills, error, events, guests, health, kitchen, menu, outlet, rounds, shifts, sse, staff,
+    staging, tables, waiter,
 };
 
 #[derive(OpenApi)]
@@ -74,6 +74,25 @@ use crate::{
         rounds::ready,
         rounds::serve,
         rounds::cancel,
+        bills::guest,
+        bills::issue,
+        bills::list,
+        bills::show,
+        bills::reopen,
+        bills::split,
+        bills::discount,
+        bills::pay,
+        bills::void,
+        bills::refund,
+        shifts::list,
+        shifts::open,
+        shifts::current,
+        shifts::show,
+        shifts::cash,
+        shifts::count,
+        shifts::close,
+        shifts::correct,
+        shifts::sales,
         waiter::ask,
         events::listen,
         staff::door,

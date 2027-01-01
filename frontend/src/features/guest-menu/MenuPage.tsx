@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CloudRain, Flame, Leaf, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { CloudRain, Flame, Leaf, Moon, ReceiptText, Search, ShieldCheck, Sun, X } from 'lucide-react';
 import { ApiProblem, NetworkProblem, type AddedItem, type BasketLine, type Dish, type Mood, type RemovedItem, type RequestKind, type Seat, type UnavailableDish, type Wanted } from '../../api/client';
 import { useAskFor, useMenu, useNickname, useOrderAgain, useOutlet, useRemoveSoldOut, useSeat, useSendOrder, useTableOrders } from '../../api/queries';
 import { useLiveStatus, useLiveUpdates } from '../../app/live';
@@ -25,6 +25,7 @@ import { useMenuWeather, type WeatherChoice } from './weather';
 
 const loadAiWaiter = () => import('../ai-waiter/AiWaiterDrawer');
 const loadCartDrawer = () => import('../basket/CartDrawer');
+const loadBillSheet = () => import('./BillSheet');
 const loadCustomizeSheet = () => import('../basket/CustomizeItemSheet');
 
 const DIETARY_PILLS = [
@@ -122,6 +123,8 @@ function TableMenu({ seat }: { seat: Seat }) {
         void client.invalidateQueries({ queryKey: ['menu'] });
         const [first] = problem.lines;
         showToast(t(REFUSED[first?.reason ?? ''] ?? 'soldOutToast', { names: namesOf(problem.lines) }));
+      } else if (problem.field === 'bill_issued') {
+        showToast(t('billMade'));
       } else if (problem.code !== 'not_found') {
         // "Not found" means a friend has just sent that line. The tracker shows it.
         showToast(t('changeFailed'));
@@ -140,6 +143,8 @@ function TableMenu({ seat }: { seat: Seat }) {
   const [cartOpen, setCartOpen] = useState(false);
   const CartDrawer = useLater(loadCartDrawer);
   const AiWaiterDrawer = useLater(loadAiWaiter);
+  const BillSheet = useLater(loadBillSheet);
+  const [billOpen, setBillOpen] = useState(false);
   const CustomizeItemSheet = useLater(loadCustomizeSheet);
   const [customizing, setCustomizing] = useState<{ dish: Dish; fromAi: boolean } | null>(null);
   const customizeItem = customizing?.dish;
@@ -385,6 +390,17 @@ function TableMenu({ seat }: { seat: Seat }) {
                   {t('askTitle')}
                 </p>
                 <AskStaff requests={seat.requests} onAsk={handleAsk} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWeatherMenuOpen(false);
+                    setBillOpen(true);
+                  }}
+                  className="mb-1 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-espresso text-[12px] font-semibold text-white"
+                >
+                  <ReceiptText className="h-4 w-4" />
+                  {t('viewBill')}
+                </button>
                 <div className="my-1.5 border-t border-[#EFE7DB]" />
 
                 <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wide text-[#8C7E72]">
@@ -677,6 +693,17 @@ function TableMenu({ seat }: { seat: Seat }) {
           onRemoveSoldOut={() => removeSoldOut.mutate()}
           onNickname={(name) => nickname.mutate(name)}
           onSend={(wanted) => void handleSend(wanted)}
+        />
+      )}
+
+      {billOpen && BillSheet && (
+        <BillSheet
+          tableText={t('table', { table: tableLabel })}
+          onAsk={() => {
+            setBillOpen(false);
+            handleAsk('bill');
+          }}
+          onClose={() => setBillOpen(false)}
         />
       )}
 

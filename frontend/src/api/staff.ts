@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { restartLive } from '../app/live';
 import { translate, useLanguage } from '../i18n';
 import { kitchenTexts, type KitchenText } from '../i18n/kitchen';
+import { isMoneyText, moneyTexts } from '../i18n/money';
 import { peopleTexts, type PeopleText } from '../i18n/people';
 import { staffTexts, type StaffText } from '../i18n/staff';
 import { tableTexts, type TableText } from '../i18n/tables';
@@ -10,6 +11,7 @@ import {
   ApiProblem,
   NetworkProblem,
   request,
+  type ApprovalAction,
   type AuditPage,
   type Board,
   type Device,
@@ -22,6 +24,7 @@ import {
 
 const PROBLEMS: Record<string, StaffText> = {
   version_conflict: 'changedElsewhere',
+  retry_mismatch: 'changedElsewhere',
   invalid_transition: 'changedElsewhere',
   not_found: 'changedElsewhere',
   photos_off: 'photosOff',
@@ -64,7 +67,6 @@ const TABLE_PROBLEMS: Record<string, TableText> = { table_taken: 'tableTaken' };
 const TABLE_FIELDS: Record<string, TableText> = {
   open_orders: 'openOrdersLeft',
   zone_in_use: 'zoneInUse',
-  already_paid: 'alreadyPaid',
   table_label: 'badRange',
 };
 
@@ -79,6 +81,8 @@ export function problemText(error: unknown): string {
   if (code === 'wrong_pin') return people(triesLeft === 1 ? 'wrongPinOne' : 'wrongPin', triesLeft);
   const known = PROBLEMS[code] ?? FIELDS[field];
   if (known) return text(known);
+  const aboutMoney = `problem_${field}`;
+  if (isMoneyText(aboutMoney)) return translate(moneyTexts, language, aboutMoney);
   const aboutTables = TABLE_PROBLEMS[code] ?? TABLE_FIELDS[field];
   if (aboutTables) return translate(tableTexts, language, aboutTables);
   const aboutPeople = PEOPLE_PROBLEMS[code] ?? PEOPLE_FIELDS[field];
@@ -104,7 +108,7 @@ export function useDoorChange<Input>(send: (input: Input) => Promise<unknown>) {
   return useMutation({
     mutationFn: send,
     onSuccess: async () => {
-      for (const key of ['settings', 'people', 'devices', 'audit', 'tables', 'kitchen']) {
+      for (const key of ['settings', 'people', 'devices', 'audit', 'tables', 'kitchen', 'bills', 'shifts', 'reports']) {
         client.removeQueries({ queryKey: [key] });
       }
       restartLive();
@@ -146,7 +150,8 @@ type Handlers = { onSuccess?: (round: Round) => void; onError?: (error: Error) =
 
 /** A change that waits for a manager's PIN. */
 export type WaitingApproval = {
-  roundId: string;
+  action: ApprovalAction;
+  targetId: string;
   amountSen: number;
   approve: (approvalId: string) => void;
   giveUp: () => void;
@@ -187,7 +192,8 @@ export function useChangeRound() {
           onError: (error) => {
             if (error instanceof ApiProblem && error.code === 'approval_needed') {
               setWaiting({
-                roundId: change.round.id,
+                action: 'void_round',
+                targetId: change.round.id,
                 amountSen: error.amountSen,
                 approve: (id) => send(change, handlers, id),
                 giveUp: () => setWaiting(null),

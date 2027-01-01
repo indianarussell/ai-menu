@@ -539,3 +539,136 @@ test('the owner adds options and a Malay name, and a diner sees both', async ({ 
   await expect(diner.getByRole('heading', { name: 'Roti Ayam Pesto' }).last()).toBeVisible();
   await expect(diner.getByText('Sourdough +RM 2.00')).toBeVisible();
 });
+
+/** Opens a shift when the counter has none yet. */
+async function withShift(counter: Page) {
+  await counter.getByRole('button', { name: 'Shift', exact: true }).click();
+  const open = counter.getByRole('button', { name: 'Open Shift' });
+  await expect(open.or(counter.getByText('Payments Taken'))).toBeVisible();
+  if (await open.isVisible()) {
+    await counter.getByLabel('Change in the drawer (RM)').fill('200');
+    await open.click();
+  }
+  await expect(counter.getByText('Payments Taken')).toBeVisible();
+}
+
+/** Accepts an order and brings it to the table. */
+async function serve(counter: Page, number: number) {
+  await counter.getByRole('button', { name: 'Live Orders', exact: true }).click();
+  const ticket = orderTicket(counter, number);
+  for (const step of [/Accept & Prepare/, /Mark Ready/, /Mark Served/]) {
+    await ticket.getByRole('button', { name: step }).click();
+  }
+  await expect(ticket).toContainText('Served');
+}
+
+test('from the last dish to an empty table: bill, split, cash, QR and change', async ({ browser }) => {
+  test.slow();
+  const [counter, mei, ben] = [
+    await openCounter(browser),
+    await openMenu(browser, 3),
+    await openMenu(browser, 3),
+  ];
+  await withShift(counter);
+  await addDish(mei, LEMAK);
+  await expect(basketBar(ben, '1 item · Table 3')).toBeVisible();
+  await order(ben, CHICKEN);
+  const status = ben.getByText(/^Order #\d+ · /);
+  const number = Number(/#(\d+)/.exec((await status.textContent()) ?? '')?.[1]);
+
+  await mei.getByRole('button', { name: 'Weather and quick menu options' }).click();
+  await mei.getByRole('button', { name: 'View Bill' }).click();
+  await expect(mei.getByText('Estimate', { exact: true })).toBeVisible();
+
+  await serve(counter, number);
+  await counter.getByRole('button', { name: 'Tables', exact: true }).click();
+  await counter.getByRole('button', { name: /^Table 3 / }).click();
+  await counter.getByRole('button', { name: 'Make Bill' }).click();
+  // The open sheet on Mei's phone hears about it by itself.
+  await expect(mei.getByText('Ready to pay')).toBeVisible();
+
+  const bill = counter.getByRole('dialog');
+  await bill.getByRole('button', { name: 'Split Bill' }).click();
+  await bill.getByRole('radio', { name: /^By phone/ }).check();
+  await bill.getByRole('button', { name: 'Split', exact: true }).click();
+  await expect(bill.getByText('Guest 2')).toBeVisible();
+  await expect(mei.getByText('Divided between you')).toBeVisible();
+
+  await bill.getByRole('button', { name: 'Take Payment' }).first().click();
+  await bill.getByLabel('Cash received (RM)').fill('50');
+  await bill.getByRole('button', { name: /^Record RM/ }).click();
+  await expect(bill.getByText(/^Give RM \d+\.\d\d change$/)).toBeVisible();
+  await expect(mei.getByText('Still to pay')).toBeVisible();
+
+  await bill.getByRole('button', { name: 'Take Payment' }).click();
+  await bill.getByRole('button', { name: 'DuitNow QR', exact: true }).click();
+  await bill.getByLabel('Reference from your bank app or terminal').fill('MBB 8812');
+  await bill.getByRole('button', { name: /^Record RM/ }).click();
+  await expect(bill.getByText(/^Bill \d+ is paid$/)).toBeVisible();
+  await expect(mei.getByText('This table has been closed')).toBeVisible();
+  await expect(ben.getByText('This table has been closed')).toBeVisible();
+  await bill.getByRole('button', { name: 'Done' }).click();
+  await expect(counter.getByRole('button', { name: /^Table 3 / })).toContainText('Cleaning');
+  await counter.getByRole('button', { name: 'Live Orders', exact: true }).click();
+  await expect(orderTicket(counter, number)).toContainText('Paid');
+});
+
+test('a cashier refunds with the owner, counts blind, and the Z-report adds up', async ({ browser }) => {
+  test.slow();
+  const owner = await openCounter(browser);
+  await withShift(owner);
+  await owner.goto('/admin/staff');
+  await owner.getByRole('button', { name: 'Add a Person' }).click();
+  await owner.getByLabel('Name', { exact: true }).fill('Ravi');
+  await owner.getByLabel('Role').selectOption('cashier');
+  await owner.getByLabel('PIN (6 digits)').fill('592716');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Saved Ravi')).toBeVisible();
+  const cashier = await (await browser.newContext()).newPage();
+  await addDevice(owner, cashier, 'Till');
+  cashier.on('dialog', (dialog) => dialog.accept());
+  await enterPin(cashier, 'Ravi', '592716');
+
+  const diner = await openMenu(browser, 2);
+  await order(diner, CHICKEN);
+  const status = diner.getByText(/^Order #\d+ · /);
+  await serve(cashier, Number(/#(\d+)/.exec((await status.textContent()) ?? '')?.[1]));
+  await cashier.getByRole('button', { name: 'Tables', exact: true }).click();
+  await cashier.getByRole('button', { name: /^Table 2 / }).click();
+  await cashier.getByRole('button', { name: 'Make Bill' }).click();
+  const bill = cashier.getByRole('dialog').first();
+  await bill.getByRole('button', { name: 'Take Payment' }).click();
+  await bill.getByRole('button', { name: /^Record RM/ }).click();
+  await bill.getByRole('button', { name: 'Refund', exact: true }).click();
+  await bill.getByLabel('Amount to give back (RM)').fill('5');
+  await bill.getByRole('button', { name: 'Problem with the food' }).click();
+  await bill.getByRole('button', { name: 'Refund', exact: true }).click();
+  const approval = cashier.getByRole('dialog', { name: 'Manager Approval' });
+  await expect(approval.getByText('This gives back RM 5.00.')).toBeVisible();
+  await cashier.keyboard.type(OWNER.pin);
+  await expect(cashier.getByText('RM 5.00 given back')).toBeVisible();
+  await bill.getByRole('button', { name: 'Done' }).click();
+
+  await cashier.getByRole('button', { name: 'Shift', exact: true }).click();
+  await expect(cashier.getByText('Should be there')).toHaveCount(0);
+  await cashier.getByRole('button', { name: 'Close the Shift' }).click();
+  await cashier.getByLabel('Cash counted (RM)').fill('0');
+  await cashier.getByRole('button', { name: 'Submit Count' }).click();
+  await expect(cashier.getByText(/^RM \d+\.\d\d short$/)).toBeVisible();
+  const expected = await cashier.locator('div').filter({ hasText: /^Should be there/ }).last().textContent();
+  // The owner's Shift tab shows the same report, live, and corrects the count.
+  await owner.goto('/counter');
+  await owner.getByRole('button', { name: 'Shift', exact: true }).click();
+  await owner.getByRole('button', { name: 'Correct the Count' }).click();
+  await owner.getByLabel('Cash counted (RM)').fill(/RM (\d+\.\d\d)/.exec(expected ?? '')?.[1] ?? '');
+  await owner.getByLabel('Reason').fill('Typed zero by mistake');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Exactly right')).toBeVisible();
+  await expect(cashier.getByText('Exactly right')).toBeVisible();
+  await cashier.getByRole('button', { name: 'Close Shift' }).click();
+  await expect(cashier.getByText('No shift is open')).toBeVisible();
+
+  await owner.goto('/admin/reports');
+  await expect(owner.getByText('By Dish')).toBeVisible();
+  await expect(owner.getByRole('cell', { name: CHICKEN })).toBeVisible();
+});

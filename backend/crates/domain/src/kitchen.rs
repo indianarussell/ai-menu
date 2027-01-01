@@ -448,7 +448,7 @@ pub trait KitchenRepository: Send + Sync {
 mod tests {
     use super::*;
     use crate::{
-        BusinessDate, NewRound, OrderSource, SessionId,
+        BusinessDate, NewRound, OrderSource,
         choices::{ComboSlot, Language, Selection, Translated},
         menu::tests::dish,
         order::{LineEdit, LinePick, OrderLine, Split},
@@ -495,6 +495,7 @@ mod tests {
                 source: OrderSource::Qr,
                 lines,
                 estimate_minutes: None,
+                is_takeaway: false,
             };
             OrderRound::open(new, now()).unwrap()
         }
@@ -642,8 +643,8 @@ mod tests {
         tickets[0].start(now()).unwrap();
         let picks = [(0, 1), (1, 1)]
             .map(|(line, quantity)| LinePick { line: round.lines[line].id, quantity });
-        let to = (SessionId::generate(), "9");
-        let Split::Parts { stays, moves } = round.split(&picks, to, now()).unwrap() else {
+        let to = crate::Visit::takeaway("9", round.business_date, now()).unwrap();
+        let Split::Parts { stays, moves } = round.split(&picks, &to, now()).unwrap() else {
             panic!("only part of it moves")
         };
         let work = |round: &OrderRound| work_for(round, &cafe.menu, &cafe.settings);

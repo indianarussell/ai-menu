@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 
 use crate::{
-    BasisPoints, BusinessDate, DomainError, OutletId, PricingPolicy, RepoError, TaxClass,
-    choices::Language, text::limited,
+    BasisPoints, BusinessDate, DomainError, OutletId, PayMethod, PricingPolicy, RepoError,
+    TaxClass, choices::Language, text::limited,
 };
 
 /// Everything about the restaurant that used to be typed into the code.
@@ -20,6 +20,11 @@ pub struct OutletSettings {
     pub food_tax: BasisPoints,
     pub alcohol_tax: BasisPoints,
     pub service_charge: BasisPoints,
+    /// Off: only people at a table pay it.
+    pub service_charge_on_takeaway: bool,
+    pub prices_include_tax: bool,
+    /// Whose last payment is rounded to 5 sen.
+    pub rounded_methods: Vec<PayMethod>,
     pub kitchen_uses_screen: bool,
     /// Kitchen tickets are in one language, whatever the diner reads.
     pub kitchen_language: Language,
@@ -52,6 +57,9 @@ impl Default for OutletSettings {
             food_tax: BasisPoints::new(600).unwrap_or_default(),
             alcohol_tax: BasisPoints::new(800).unwrap_or_default(),
             service_charge: BasisPoints::default(),
+            service_charge_on_takeaway: false,
+            prices_include_tax: false,
+            rounded_methods: vec![PayMethod::Cash],
             kitchen_uses_screen: false,
             kitchen_language: Language::En,
             staff_open_tables: false,
@@ -104,6 +112,12 @@ impl OutletSettings {
             row("food_tax_bp", self.food_tax.get().to_string()),
             row("alcohol_tax_bp", self.alcohol_tax.get().to_string()),
             row("service_charge_bp", self.service_charge.get().to_string()),
+            row("service_charge_on_takeaway", self.service_charge_on_takeaway.to_string()),
+            row("prices_include_tax", self.prices_include_tax.to_string()),
+            row(
+                "rounded_methods",
+                self.rounded_methods.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(" "),
+            ),
             row("kitchen_uses_screen", self.kitchen_uses_screen.to_string()),
             row("kitchen_language", self.kitchen_language.as_str().into()),
             row("staff_open_tables", self.staff_open_tables.to_string()),
@@ -126,6 +140,14 @@ impl OutletSettings {
             "food_tax_bp" => self.food_tax = rate(value)?,
             "alcohol_tax_bp" => self.alcohol_tax = rate(value)?,
             "service_charge_bp" => self.service_charge = rate(value)?,
+            "service_charge_on_takeaway" => {
+                self.service_charge_on_takeaway = parse("service_charge_on_takeaway", value)?;
+            }
+            "prices_include_tax" => self.prices_include_tax = parse("prices_include_tax", value)?,
+            "rounded_methods" => {
+                self.rounded_methods =
+                    value.split_whitespace().map(str::parse).collect::<Result<_, _>>()?;
+            }
             "kitchen_uses_screen" => {
                 self.kitchen_uses_screen = parse("kitchen_uses_screen", value)?;
             }
@@ -137,14 +159,16 @@ impl OutletSettings {
         Ok(())
     }
 
-    pub fn pricing(&self) -> PricingPolicy {
+    pub fn pricing(&self, is_takeaway: bool) -> PricingPolicy {
+        let has_service = !is_takeaway || self.service_charge_on_takeaway;
         PricingPolicy {
             tax: if self.sst_number.is_empty() {
                 vec![]
             } else {
                 vec![(TaxClass::Fnb, self.food_tax), (TaxClass::AlcoholTobacco, self.alcohol_tax)]
             },
-            service_charge: Some(self.service_charge).filter(|rate| rate.get() > 0),
+            service_charge: Some(self.service_charge).filter(|rate| has_service && rate.get() > 0),
+            prices_include_tax: self.prices_include_tax,
         }
     }
 }
@@ -181,7 +205,17 @@ mod tests {
     }
 
     #[test]
+    fn takeaway_pays_no_service_charge_unless_the_owner_says_so() {
+        let rate = BasisPoints::new(1000).unwrap();
+        let mut settings = OutletSettings { service_charge: rate, ..Default::default() };
+        assert_eq!(settings.pricing(false).service_charge, Some(rate));
+        assert_eq!(settings.pricing(true).service_charge, None);
+        settings.service_charge_on_takeaway = true;
+        assert_eq!(settings.pricing(true).service_charge, Some(rate));
+    }
+
+    #[test]
     fn no_sst_number_means_no_tax() {
-        assert!(OutletSettings::default().pricing().tax.is_empty());
+        assert!(OutletSettings::default().pricing(false).tax.is_empty());
     }
 }

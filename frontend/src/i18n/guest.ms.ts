@@ -170,6 +170,8 @@ const texts: Partial<Record<GuestText, string>> = {
   paused: 'Dapur berehat sebentar.',
   pausedHint: 'Bakul anda selamat. Sila cuba lagi sebentar nanti, atau tanya staf kami.',
   orderAgain: 'Pesan lagi',
+  viewBill: 'Lihat Bil',
+  billMade: 'Bil anda sudah dibuat. Sila minta staf kami untuk menambah.',
   againToast: 'Ditambah. Sila semak bakul anda sebelum menghantar.',
   againLeftOut: 'Tiada sekarang: {names}.',
   againNewPrice: 'Harga baharu: {names}.',

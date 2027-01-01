@@ -3,6 +3,7 @@
 
 pub mod ai_waiter;
 pub mod audit;
+pub mod bill;
 pub mod business_date;
 pub mod choices;
 pub mod error;
@@ -15,12 +16,18 @@ pub mod order;
 pub mod outlet;
 pub mod payment;
 pub mod pricing;
+pub mod report;
 pub mod settings;
+pub mod shift;
 pub mod staff;
 pub mod table;
 pub mod text;
 
 pub use audit::{AuditAction, AuditEntry, AuditLog};
+pub use bill::{
+    Back, Bill, BillLine, BillRepository, BillStatus, Discount, Off, Part, Plan, Settled,
+    SplitKind, Tender, Till,
+};
 pub use business_date::{BusinessDate, DayEndHour};
 pub use choices::{
     Choice, ChoiceKind, ComboSlot, Language, LineChoice, OptionGroup, Refusal, Selection,
@@ -29,8 +36,9 @@ pub use choices::{
 pub use error::{DomainError, RepoError};
 pub use event::{Channel, DomainEvent, EventEnvelope, OutboxRepository};
 pub use ids::{
-    CategoryId, ChoiceId, DeviceId, DishId, GrantId, GroupId, GuestId, LineId, OutletId, PaymentId,
-    RequestId, RoundId, SessionId, StaffId, StationId, TableId, TicketId, ZoneId,
+    BillId, CategoryId, ChoiceId, DeviceId, DishId, GrantId, GroupId, GuestId, LineId, OutletId,
+    PaymentId, RefundId, RequestId, RoundId, SessionId, ShiftId, StaffId, StationId, TableId,
+    TicketId, ZoneId,
 };
 pub use kitchen::{
     KitchenRepository, Service, ServiceMode, Station, StationWork, Ticket, TicketLine,
@@ -43,9 +51,14 @@ pub use order::{
     RoundStatus, Split,
 };
 pub use outlet::{DailyCounterRepository, Outlet, OutletCode, OutletName, OutletRepository};
-pub use payment::{Payment, PaymentRepository};
+pub use payment::{PayMethod, Payment, Refund};
 pub use pricing::{BasisPoints, PricingPolicy, TaxLine, Totals};
+pub use report::{DaySales, ItemSales, MethodSum, Sales, SalesReport};
 pub use settings::{OutletSettings, SettingRow, SettingsRepository};
+pub use shift::{
+    CashKind, CashMove, Correction, Count, Shift, ShiftFacts, ShiftRepository, ShiftStatus, Tally,
+    ZReport,
+};
 pub use staff::{
     Access, ApprovalAction, ApprovalGrant, ApprovalRepository, Device, DeviceRepository,
     Permission, Pin, PinAttempts, Role, StaffMember, StaffRepository,

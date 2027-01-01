@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use domain::{
-    BusinessDate, DishId, GuestId, LineId, MoneySen, OrderLine, OrderRound, OutletId, Payment,
-    PaymentRepository, RepoError, RoundEdit, RoundId, RoundRepository, RoundStatus, SessionId,
+    BillId, BusinessDate, DishId, GuestId, LineId, MoneySen, OrderLine, OrderRound, OutletId,
+    RepoError, RoundEdit, RoundId, RoundRepository, RoundStatus, SessionId, Visit,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, Condition, ConnectionTrait, QueryOrder, Select,
@@ -16,7 +16,7 @@ use crate::{
     entities::{
         corrupt, from_ms,
         json::{self, LineChoiceRow},
-        order_line_item, order_round, parsed, payment, to_ms,
+        order_line_item, order_round, parsed, to_ms,
     },
 };
 
@@ -37,6 +37,9 @@ fn row(outlet: OutletId, round: &OrderRound) -> order_round::ActiveModel {
         last_edit_at: Set(round.last_edit.as_ref().map(|e| to_ms(e.at))),
         is_rush: Set(round.is_rush),
         estimate_minutes: Set(round.estimate_minutes),
+        bill_id: Set(round.bill.map(|bill| bill.0)),
+        is_takeaway: Set(round.is_takeaway),
+        voided_sen: Set(round.voided.map(MoneySen::sen)),
         created_at: Set(to_ms(round.created_at)),
         updated_at: Set(to_ms(round.updated_at)),
         version: Set(round.version),
@@ -103,6 +106,9 @@ fn round(row: order_round::Model, lines: Vec<OrderLine>) -> Result<OrderRound, R
         void_reason: row.void_reason,
         is_rush: row.is_rush,
         estimate_minutes: row.estimate_minutes,
+        bill: row.bill_id.map(BillId),
+        is_takeaway: row.is_takeaway,
+        voided: row.voided_sen.map(MoneySen::new),
         created_at: from_ms(row.created_at)?,
         updated_at: from_ms(row.updated_at)?,
         version: row.version,
@@ -141,10 +147,11 @@ impl<C: ConnectionTrait + Send + Sync> SeaRepositories<C> {
             .collect()
     }
 
-    async fn relabel(&self, which: Expr, to: SessionId, label: &str) -> Result<(), RepoError> {
+    async fn relabel(&self, which: Expr, to: &Visit) -> Result<(), RepoError> {
         order_round::Entity::update_many()
-            .col_expr(order_round::Column::TableSessionId, Expr::value(to.0))
-            .col_expr(order_round::Column::TableLabel, Expr::value(label))
+            .col_expr(order_round::Column::TableSessionId, Expr::value(to.id.0))
+            .col_expr(order_round::Column::TableLabel, Expr::value(to.label.as_str()))
+            .col_expr(order_round::Column::IsTakeaway, Expr::value(to.is_takeaway()))
             .col_expr(order_round::Column::Version, Expr::col(order_round::Column::Version).add(1))
             .filter(which)
             .exec(&self.0)
@@ -253,62 +260,28 @@ impl<C: ConnectionTrait + Send + Sync> RoundRepository for SeaRepositories<C> {
         Ok(result.rows_affected == 1)
     }
 
-    async fn hand_over(
-        &self,
-        from: SessionId,
-        to: SessionId,
-        label: &str,
-    ) -> Result<(), RepoError> {
-        self.relabel(order_round::Column::TableSessionId.eq(from.0), to, label).await
+    async fn hand_over(&self, from: SessionId, to: &Visit) -> Result<(), RepoError> {
+        self.relabel(order_round::Column::TableSessionId.eq(from.0), to).await
     }
 
-    async fn give_to(&self, id: RoundId, to: SessionId, label: &str) -> Result<(), RepoError> {
-        self.relabel(order_round::Column::Id.eq(id.0), to, label).await
-    }
-}
-
-#[async_trait]
-impl<C: ConnectionTrait + Send + Sync> PaymentRepository for SeaRepositories<C> {
-    async fn insert(&self, outlet: OutletId, new: &Payment) -> Result<(), RepoError> {
-        let row = payment::ActiveModel {
-            id: Set(new.id.0),
-            outlet_id: Set(outlet.0),
-            round_id: Set(new.round.map(|r| r.0)),
-            method: Set(new.method.clone()),
-            amount_sen: Set(new.amount.sen()),
-            business_date: Set(new.business_date.date()),
-            created_at: Set(to_ms(new.created_at)),
-        };
-        payment::Entity::insert(row).exec_without_returning(&self.0).await.map_err(classify)?;
-        Ok(())
+    async fn give_to(&self, id: RoundId, to: &Visit) -> Result<(), RepoError> {
+        self.relabel(order_round::Column::Id.eq(id.0), to).await
     }
 
-    async fn any_for(&self, rounds: &[RoundId]) -> Result<bool, RepoError> {
-        if rounds.is_empty() {
-            return Ok(false);
-        }
-        let found = payment::Entity::find()
-            .filter(payment::Column::RoundId.is_in(rounds.iter().map(|round| round.0)))
-            .one(&self.0)
-            .await
-            .map_err(classify)?;
-        Ok(found.is_some())
-    }
-
-    async fn total_for_method(
+    async fn voided_between(
         &self,
         outlet: OutletId,
-        method: &str,
-    ) -> Result<MoneySen, RepoError> {
-        // Added up here, because SUM returns a different type on each database.
-        let rows = payment::Entity::find()
-            .filter(payment::Column::OutletId.eq(outlet.0))
-            .filter(payment::Column::Method.eq(method))
+        from: chrono::DateTime<chrono::Utc>,
+        to: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<MoneySen>, RepoError> {
+        // A cancelled order never changes again, so this is when it happened.
+        let rows = order_round::Entity::find()
+            .filter(order_round::Column::OutletId.eq(outlet.0))
+            .filter(order_round::Column::Status.eq(RoundStatus::Cancelled.as_str()))
+            .filter(order_round::Column::UpdatedAt.between(to_ms(from), to_ms(to)))
             .all(&self.0)
             .await
             .map_err(classify)?;
-        rows.iter()
-            .try_fold(MoneySen::ZERO, |sum, row| sum.checked_add(MoneySen::new(row.amount_sen)))
-            .map_err(|e| RepoError::Other(e.to_string()))
+        Ok(rows.into_iter().filter_map(|row| row.voided_sen.map(MoneySen::new)).collect())
     }
 }

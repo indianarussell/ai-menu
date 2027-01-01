@@ -135,6 +135,7 @@ const asMe = (door: Door): Me | null =>
         can: (permission) =>
           door.signedIn?.may.includes(permission) === true ||
           door.signedIn?.mayWithApproval.includes(permission) === true,
+        people: door.people,
         managers: door.people.filter((person) => person.isManager),
       }
     : null;

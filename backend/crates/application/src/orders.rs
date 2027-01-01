@@ -1,13 +1,16 @@
 use std::collections::BTreeSet;
 
 use domain::{
-    Access, ApprovalAction, AuditAction, AuditEntry, Channel, Dish, DishId, DomainError,
+    ApprovalAction, AuditAction, AuditEntry, BillStatus, Channel, Dish, DishId, DomainError,
     DomainEvent, EventEnvelope, GrantId, GuestId, LineEdit, LineId, MoneySen, OrderLine,
     OrderRound, OrderSource, Permission, Refusal, RepoError, RoundId, RoundStatus, Selection,
     StaffId, Ticket, TicketStatus, kitchen::work_for,
 };
 
-use crate::{Actor, App, AppError, Here, Transaction, UnavailableLine, app::event, audit::Changes};
+use crate::{
+    Actor, App, AppError, Here, Transaction, UnavailableLine, app::event, audit::Changes,
+    staff::approved,
+};
 
 /// A basket line as the diner sent it. No name and no price: those come from
 /// the menu.
@@ -61,9 +64,8 @@ pub struct TodayFigures {
     pub active: usize,
     pub waiting: usize,
     pub served: usize,
-    /// Everything ordered today that wasn't cancelled, before tax and service
-    /// charge. Payments replace it in B5.
-    pub order_value: MoneySen,
+    /// Bills settled today, after discounts, before tax and service charge.
+    pub net_sales: MoneySen,
 }
 
 impl App {
@@ -93,22 +95,20 @@ impl App {
         Ok(rounds)
     }
 
-    pub fn figures(here: &Here, board: &[OrderRound]) -> Result<TodayFigures, AppError> {
-        let mut order_value = MoneySen::ZERO;
-        for round in board {
-            if round.business_date == here.date && round.status != RoundStatus::Cancelled {
-                order_value =
-                    order_value.checked_add(round.totals(&here.settings.pricing())?.net)?;
-            }
-        }
+    pub async fn figures(
+        &self,
+        here: &Here,
+        board: &[OrderRound],
+    ) -> Result<TodayFigures, AppError> {
         let count = |wanted: fn(RoundStatus) -> bool| {
             board.iter().filter(|round| wanted(round.status)).count()
         };
+        let session = self.uow.session().await?;
         Ok(TodayFigures {
             active: count(RoundStatus::is_open),
             waiting: count(|s| s == RoundStatus::New),
             served: count(|s| matches!(s, RoundStatus::Served | RoundStatus::Completed)),
-            order_value,
+            net_sales: session.bills().net_sales(here.outlet.id, here.date).await?,
         })
     }
 
@@ -199,10 +199,20 @@ impl App {
         change: impl Fn(&mut OrderRound, &[Dish]) -> Result<(), DomainError>,
     ) -> Result<OrderRound, AppError> {
         let menu_now = self.menu(here).await?;
+        let session = self.uow.session().await?;
+        let found = session.rounds().find(here.outlet.id, id).await?;
+        let visit = found.ok_or(RepoError::NotFound)?.session;
+        drop(session);
         let tx = self.uow.begin().await?;
+        // The visit first, like everything that touches money. Serving the last
+        // dish and paying for it then can't miss each other.
+        let is_open = match visit {
+            Some(visit) => tx.visits().lock(visit).await?,
+            None => false,
+        };
         let found = tx.rounds().find(here.outlet.id, id).await?;
         let mut round = found.ok_or(RepoError::NotFound)?;
-        if round.version != seen {
+        if round.version != seen || round.session != visit {
             return Err(RepoError::VersionConflict.into());
         }
         let menu = if dishes.is_empty() {
@@ -212,9 +222,18 @@ impl App {
         };
         let before = round.clone();
         change(&mut round, &menu)?;
-        let voided = round.voided_since(&before)?;
-        let approver = match voided {
-            Some(amount) => allow_void(tx.as_ref(), here, by, id, amount).await?,
+        if round.status == RoundStatus::Served
+            && let Some(bill) = round.bill
+            && tx.bills().by_ids(&[bill]).await?.iter().any(|b| b.status == BillStatus::Settled)
+        {
+            round.advance(RoundStatus::Completed, here.now)?;
+        }
+        let approver = match round.voided {
+            Some(amount) => {
+                let what = (ApprovalAction::VoidRound, id.0, amount);
+                let needs = Permission::VoidConfirmed;
+                approved(tx.as_ref(), here, by.actor, needs, by.approval, what).await?
+            }
             None => None,
         };
         let screen = here.settings.kitchen_uses_screen;
@@ -243,35 +262,18 @@ impl App {
         let mut events = round_events(DomainEvent::RoundChanged, &saved, here);
         let (taken, returned) = saved.portions_since(&before);
         events.extend(count_portions(tx.as_ref(), here, &saved, &taken, &returned).await?);
-        let entry = round_entry(here, by, &before, &saved, voided, approver)?;
+        let entry = round_entry(here, by, &before, &saved, approver)?;
         tx.audit().append(here.outlet.id, &entry).await?;
+        if is_open
+            && !saved.status.is_open()
+            && let Some(visit) = visit
+        {
+            let visit = tx.visits().find(here.outlet.id, visit).await?;
+            let visit = visit.ok_or(RepoError::NotFound)?;
+            events.extend(self.close_if_done(tx.as_ref(), here, by.actor, &visit).await?);
+        }
         self.commit(tx, events, here.now).await?;
         Ok(saved)
-    }
-}
-
-/// Food the kitchen already has may only come off the bill with a manager's
-/// say-so. Returns who that was, if it wasn't the person asking.
-async fn allow_void(
-    tx: &dyn Transaction,
-    here: &Here,
-    by: By<'_>,
-    round: RoundId,
-    amount: MoneySen,
-) -> Result<Option<StaffId>, AppError> {
-    match by.actor.staff.access(Permission::VoidConfirmed) {
-        Access::Yes => return Ok(None),
-        Access::No => return Err(AppError::NotAllowed),
-        Access::WithApproval => {}
-    }
-    let Some(grant) = by.approval else { return Err(AppError::ApprovalNeeded { amount }) };
-    let action = ApprovalAction::VoidRound;
-    let who = by.actor.staff.id;
-    match tx.approvals().take(grant, action, round.0, amount, who, here.now).await {
-        Ok(approver) => Ok(Some(approver)),
-        // Used, too old, or given for something else. Ask again.
-        Err(RepoError::NotFound) => Err(AppError::ApprovalNeeded { amount }),
-        Err(error) => Err(error.into()),
     }
 }
 
@@ -280,12 +282,9 @@ fn round_entry(
     by: By<'_>,
     before: &OrderRound,
     after: &OrderRound,
-    voided: Option<MoneySen>,
     approver: Option<StaffId>,
 ) -> Result<AuditEntry, AppError> {
-    let net = |round: &OrderRound| -> Result<i64, DomainError> {
-        Ok(round.totals(&here.settings.pricing())?.net.sen())
-    };
+    let net = |round: &OrderRound| -> Result<i64, DomainError> { Ok(round.net()?.sen()) };
     let mut changes = Changes::none();
     if by.action == AuditAction::RoundEdited {
         changes = changes.changed("net_sen", net(before)?, net(after)?);
@@ -296,10 +295,10 @@ fn round_entry(
     if let Some(reason) = &after.void_reason {
         changes = changes.with("reason", reason);
     }
-    if let Some(amount) = voided {
+    if let Some(amount) = after.voided {
         changes = changes.with("voided_sen", amount.sen());
     }
-    let action = if after.status == RoundStatus::Cancelled && voided.is_some() {
+    let action = if after.status == RoundStatus::Cancelled && after.voided.is_some() {
         AuditAction::RoundVoided
     } else {
         by.action

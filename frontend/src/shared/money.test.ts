@@ -20,6 +20,7 @@ test('the preview adds service charge and SST like the server', () => {
     ],
     {
       serviceChargeBp: 1000,
+      pricesIncludeTax: false,
       taxes: [{ class: 'fnb', rateBp: 600 }, { class: 'alcohol_tobacco', rateBp: 800 }],
     },
   );
@@ -27,6 +28,16 @@ test('the preview adds service charge and SST like the server', () => {
   expect(totals.serviceChargeSen).toBe(743);
   expect(totals.taxes.map((tax) => tax.amountSen)).toEqual([326, 160]);
   expect(totals.totalSen).toBe(8659);
+});
+
+test('the preview finds the SST inside a price that holds it', () => {
+  const totals = previewTotals([{ unitPriceSen: 1000, quantity: 1, taxClass: 'fnb' }], {
+    serviceChargeBp: 1000,
+    pricesIncludeTax: true,
+    taxes: [{ class: 'fnb', rateBp: 600 }],
+  });
+  // 6/106 of RM 10.00. The service charge is on what is left.
+  expect(totals).toMatchObject({ netSen: 943, serviceChargeSen: 94, totalSen: 1094 });
 });
 
 test('no SST without a rate', () => {

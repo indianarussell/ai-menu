@@ -3,14 +3,17 @@
 
 mod app;
 mod audit;
+pub mod bills;
 pub mod kitchen;
 pub mod menu;
 pub mod orders;
 pub mod outbox;
 pub mod ports;
 pub mod probe;
+mod reports;
 pub mod retry;
 mod settings;
+pub mod shifts;
 pub mod staff;
 pub mod tables;
 pub mod visits;

@@ -22,8 +22,8 @@ export default function ApprovalDialog({ waiting }: { waiting: WaitingApproval }
       request<{ id: string }>('/staff/approvals', {
         method: 'POST',
         body: {
-          action: 'void_round',
-          targetId: waiting.roundId,
+          action: waiting.action,
+          targetId: waiting.targetId,
           amountSen: waiting.amountSen,
           staffId,
           pin,
@@ -36,7 +36,7 @@ export default function ApprovalDialog({ waiting }: { waiting: WaitingApproval }
     <StaffDialog
       icon={ShieldCheck}
       title={t('approveTitle')}
-      hint={t('approveVoid', { amount: formatSen(waiting.amountSen) })}
+      hint={t(`approve_${waiting.action}`, { amount: formatSen(waiting.amountSen) })}
       closeLabel={t('close')}
       onClose={waiting.giveUp}
     >

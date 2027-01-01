@@ -170,6 +170,8 @@ const en = {
   paused: 'The kitchen is taking a short break.',
   pausedHint: 'Your basket is safe. Please try again in a few minutes, or ask our staff.',
   orderAgain: 'Order again',
+  viewBill: 'View Bill',
+  billMade: 'Your bill is made. Please ask our staff to add more.',
   againToast: 'Added. Please check your basket before sending.',
   againLeftOut: 'Not available now: {names}.',
   againNewPrice: 'New price: {names}.',

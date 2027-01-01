@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Clock, Plus, Smartphone, UtensilsCrossed } from 'lucide-react';
 import type { Floor, FloorTable, Party } from '../../api/client';
 import { useTexts } from '../../i18n';
+import { moneyTexts } from '../../i18n/money';
 import { tableTexts } from '../../i18n/tables';
 import { formatSen } from '../../shared/money';
+import BillDialog from '../bills/BillDialog';
 import { byLabel, partyAt, partyName } from './floor';
 import FreeTableDialog from './FreeTableDialog';
 import PartyDialog from './PartyDialog';
@@ -24,6 +26,8 @@ type Props = { floor: Floor; onNotify: (message: string) => void };
 
 export default function FloorPanel({ floor, onNotify }: Props) {
   const t = useTexts(tableTexts);
+  const money = useTexts(moneyTexts);
+  const [billId, setBillId] = useState<string | null>(null);
   const [table, setTable] = useState<FloorTable | null>(null);
   const [partyId, setPartyId] = useState<string | null>(null);
   const [newTakeaway, setNewTakeaway] = useState(false);
@@ -34,7 +38,7 @@ export default function FloorPanel({ floor, onNotify }: Props) {
   const details = (sitting: Party) => (
     <>
       <span className="tabular-nums text-[14px] font-bold text-espresso">
-        {formatSen(sitting.totalSen)}
+        {sitting.hasPaid && sitting.dueSen === 0 ? money('paid') : formatSen(sitting.dueSen)}
       </span>
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-medium text-muted">
         <span className="inline-flex items-center gap-1">
@@ -147,9 +151,16 @@ export default function FloorPanel({ floor, onNotify }: Props) {
           party={party}
           floor={floor}
           onGoTo={setPartyId}
+          onOpenBill={(id) => {
+            setPartyId(null);
+            setBillId(id);
+          }}
           onNotify={onNotify}
           onClose={() => setPartyId(null)}
         />
+      )}
+      {billId && (
+        <BillDialog key={billId} billId={billId} onNotify={onNotify} onClose={() => setBillId(null)} />
       )}
     </div>
   );

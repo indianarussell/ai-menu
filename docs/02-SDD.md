@@ -2,7 +2,7 @@
 
 For developers. Requirements are in [01-FRS.md](01-FRS.md) and are referred to here by ID. Setup steps are in [03-DEVELOPER-SETUP-GUIDE.md](03-DEVELOPER-SETUP-GUIDE.md).
 
-Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 to B4 are built (1 January 2027); section 10 holds their measurements.
+Status: R1 in full detail, R2 and R3 as extension points only. Steps B0 to B5 are built (1 January 2027); section 10 holds their measurements.
 
 ## 1. Glossary
 
@@ -17,11 +17,11 @@ The same word is used in Rust, table names, TypeScript and the interface.
 | `OrderLineItem` | A dish in a round, with name, price, choices and tax class copied at order time | `order_line_items` |
 | `KitchenTicket` | The part of one round that one station cooks | `kitchen_tickets` |
 | `VoidReason` | Why a round or line was cancelled or voided | columns on both |
-| `RunningBill` | A live estimate, worked out on request and never stored | – |
-| `Bill` | The issued, frozen amounts | `bills`, `bill_lines` |
-| `BillSplit` | One payable part of a bill | `bill_splits` |
-| `Payment`, `Refund` | Money in, money out. Neither is ever changed | `payments`, `refunds` |
-| `ShiftDrawer` | One cash drawer's open period (the aggregate is `CashierShift`) | `shifts`, `cash_movements` |
+| Running total | A live estimate, worked out on request and never stored | – |
+| `Bill`, `BillLine` | The issued, frozen amounts | `bills` |
+| `Part` | One payable part of a bill. An undivided bill has one | in `bills` |
+| `Payment`, `Refund` | Money in, money out. A payment never changes, apart from being voided | `payments`, `refunds` |
+| `Shift` | One cash drawer's open period, with its `ZReport` | `shifts`, `cash_movements`, `shift_corrections` |
 | `ApprovalGrant` | A manager's single-use permission | `approval_grants` |
 | `BusinessDate` | The trading day in the outlet's timezone, ending at `day_end_hour` | column on most tables |
 
@@ -71,8 +71,8 @@ flowchart LR
 |---|---|
 | `TableSession` | A table has at most one open session. A closed or merged session accepts nothing. A guest edits only their own lines. A basket line can be sent once. |
 | `Order` (one `OrderRound` with its lines and tickets) | Only the transitions in 3.2 happen. Lines keep their snapshot. Ready only when every ticket that isn't cancelled is Ready. Completed only when served **and** settled. |
-| `Bill` | Lines freeze when issued. Splits add up to the total. Payments never exceed what is due, apart from cash change. Settled exactly once. |
-| `CashierShift` | One open shift per drawer. The expected amount stays hidden until a count is submitted. A closed shift never changes; a correction is a new record. |
+| `Bill` | Lines and rates freeze when issued. Parts add up to the total. Payments never exceed what is due, apart from cash change. Settled exactly once. |
+| `Shift` | One open shift per drawer. The expected amount stays hidden until a count is submitted. A closed shift never changes; a correction is a new record. |
 
 `Menu` items and `Outlet` are simple versioned records. Portions and order numbers sit outside the aggregates, because many orders change them at the same moment (5.4).
 
@@ -119,11 +119,9 @@ stateDiagram-v2
   direction LR
   state "Bill" as BL {
     [*] --> Issued
-    Issued --> Reopened: reopen, no payment yet
-    Reopened --> [*]: replaced by a new bill
-    Issued --> PartlyPaid: payment
-    PartlyPaid --> Issued: payment voided
-    PartlyPaid --> Settled: last payment
+    Issued --> Issued: part payment, or one taken back
+    Issued --> Reopened: taken back, no payment yet
+    Reopened --> [*]: a new bill replaces it
     Issued --> Settled: last payment
   }
   state "Cashier shift" as SH {
@@ -137,7 +135,7 @@ A table's status is worked out, not stored twice: Occupied or BillRequested come
 
 ### 3.3 Rust signatures
 
-`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). B1 built its part under these names: `OrderRound` (accept, advance, cancel, edit) in `order.rs`, `PricingPolicy::total` in `pricing.rs`, `RoundRepository` and `MenuRepository`. B3 built its part in `table.rs`, with other names: `Visit` for `TableSession`, `Visit::absorb` for `TableMergeService`, `VisitRepository` for `SessionRepository`. The rest are planned shapes, compiled together as signatures.
+`MoneySen`, `BusinessDate`, `Channel`, `EventEnvelope`, `UnitOfWork` and `EventBus` exist already in [`crates/domain`](../backend/crates/domain/src) and [`crates/application/src/ports.rs`](../backend/crates/application/src/ports.rs). B1 built its part under these names: `OrderRound` (accept, advance, cancel, edit) in `order.rs`, `PricingPolicy::total` in `pricing.rs`, `RoundRepository` and `MenuRepository`. B3 built its part in `table.rs`, with other names: `Visit` for `TableSession`, `Visit::absorb` for `TableMergeService`, `VisitRepository` for `SessionRepository`. B5 built its part as `PricingPolicy::price` in `pricing.rs` (for `PricingAndTaxEngine`), `Bill` with `issue`, `split`, `take`, `take_back` and `refund` in `bill.rs` (for `BillSplitCalculator` too), `MoneySen::to_five_sen` (for `FiveSenRounding`), `Shift` and `ZReport` in `shift.rs`, and `SalesReport` in `report.rs`. The block below is the original plan, kept to show where each idea started.
 
 ```rust
 use domain::{BusinessDate, DomainError, MoneySen, OutletId, RepoError};
@@ -412,6 +410,12 @@ The row lock makes the others wait their turn, so nobody works with an old baske
 
 **Two phones send at once.** Each request names the lines it was showing. The second finds them gone and gets 409 `basket_already_sent`. A line that a friend adds in the same moment isn't in the list, so it stays in the basket.
 
+**Money takes its locks in one order:** the visit, the bill, the shift, then the orders. Each lock is the same kind of `UPDATE … version + 1`, done before anything is read. So two cashiers wait for each other and can't deadlock, and the one who comes second sees what the first one did. Changes to an order lock the visit first as well. That is why serving the last dish and paying for it in the same moment always ends with a completed order and a free table, whichever is first.
+
+**A payment is taken once.** It carries an `Idempotency-Key`, and the bill's version as the cashier saw it. The same key again returns the same bill. Another cashier's version is old by then, so they get "already paid", or are shown the new amount.
+
+**A count closes the door.** Every payment locks the open shift. The count locks it too, adds everything up in the same transaction and saves the Z-report with it, so a payment is either in the report or refused. The expected cash isn't in any reply before the count; the open shift says only how many payments there were.
+
 **Taps on a poor connection.** The phone shows a change at once and keeps it, also after a refresh, until the server has it. Changes go one after another, each with the final quantity, so sending one again does no harm.
 
 ### 4.2 Live updates
@@ -509,11 +513,11 @@ erDiagram
   stations ||--o{ kitchen_tickets : cooks
   menu_items ||--o{ daily_portions : limits
   table_sessions ||--o{ bills : billed
-  bills ||--|{ bill_lines : freezes
-  bills ||--o{ bill_splits : "divided into"
+  bills ||--o{ order_rounds : covers
   bills ||--o{ payments : "paid by"
   payments ||--o{ refunds : "returned by"
   shifts ||--o{ payments : takes
+  shifts ||--o{ refunds : gives
   shifts ||--o{ cash_movements : records
   staff ||--o{ approval_grants : approves
   print_agents ||--o{ printers : drives
@@ -552,13 +556,15 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | B4 | `kitchen_tickets` v | outlet_id, round_id, station_id null, status(24), lines text, prep_minutes, created_at, started_at, ready_at, dismissed_at | by round; by outlet and status |
 | B4 | More columns | `menu_items`: station_id, extras text. `menu_categories`: name_in text. `outlets`: service_mode(24), extra_minutes, service_until | – |
 | P1 | `print_agents`, `printers` v, `print_routes` v, `print_jobs` v | token_hash(64), last_seen_at; paper_dots; purpose(40), backup_printer_id; kind(24), status(24), body text, claimed_until, created_at | (outlet_id, status, created_at) |
-| B5 | `tax_rules` | tax_class(24), rate_bp, effective_from | unique (outlet_id, tax_class, effective_from) |
-| B5 | `bills` v | table_session_id, bill_number, status(24), discount_sen, net_sen, service_charge_sen, total_sen, business_date, issued_at, settled_at | (table_session_id), (business_date) |
-| B5 | `bill_lines`, `bill_taxes`, `bill_splits` v | snapshots; tax_class, rate_bp, amount_sen; amount_sen, paid_sen | (bill_id) |
-| B5 | `refunds` | payment_id, shift_id, amount_sen, reason(200), approved_by, created_at | (payment_id), (shift_id) |
-| B5 | `shifts` v, `cash_movements`, `shift_corrections` | drawer(40), open_drawer_key null, float_sen, counted_sen, expected_sen, z_report text; kind, amount_sen, reason(200) | **unique open_drawer_key**, (shift_id) |
+| B5 | `bills` v | outlet_id, table_session_id, bill_number, label(20), is_takeaway, status(24), pricing text, lines text, discount text, gross_sen, discount_sen, net_sen, service_charge_sen, taxes text, total_sen, split_kind(24), parts text, rounding_sen, business_date, issued_by, issued_at, settled_at, settled_on, settled_shift_id | **unique (outlet_id, bill_number)**; by session, status, settled_on, shift |
+| B5 | `refunds` | outlet_id, bill_id, payment_id, shift_id, method(24), amount_sen, rounding_sen, is_undo, reason(200), given_by, approved_by, business_date, created_at | by bill, shift, day |
+| B5 | `shifts` v | outlet_id, open_drawer_key(80) null, status(24), float_sen, opened_by, opened_at, business_date, counted_sen, counted_by, counted_at, report text, closed_at | **unique open_drawer_key** |
+| B5 | `cash_movements`, `shift_corrections` | shift_id, kind(24), amount_sen, reason(200), created_by, created_at; shift_id, counted_sen, reason(200), created_by, approved_by, created_at | – |
+| B5 | More columns | `payments`: bill_id, shift_id, part, rounding_sen, tendered_sen, reference(80), taken_by, voided_at, voided_by, void_reason(200). `order_rounds`: bill_id, is_takeaway, voided_sen. `outlets`: last_bill_number | by bill, by shift |
 
 **Why sizes, sets, translations and choices are text and not tables.** The first design had seven more tables for them. They are always read and written together with their dish, option group or order line, and no query ever filters by them. As tables, the menu would take seven more reads, and every basket change too. So each is one JSON text in the row it belongs to, with its own type in [`entities/json.rs`](../backend/crates/infra/src/entities/json.rs), and the domain checks it before it is saved. Sizes and options keep an ID of their own, so a renamed size is still the same size in a basket.
+
+**Why a bill is one row.** Its lines, taxes and parts are a frozen copy that is always read together, so they are text in the bill's row. Everything a report filters or adds up (dates, shift, net) has a column. Payments and refunds are rows of their own, because they never change and arrive one by one. Tax rates needed no table: settings already have a date from which they apply, and each bill keeps a copy of its rates.
 
 ### 5.2 First migration
 
@@ -580,7 +586,7 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | Optimistic locking | `WHERE version = ?`; zero rows is `RepoError::VersionConflict` |
 | Deadlock and busy errors | `retry::on_busy` reruns the whole transaction up to 3 times, with random waits |
 | Daily numbers | 5.4 |
-| Opaque JSON | `reply`, `before`, `after`, `extras`, `name_in`, `choices`, `wanted`, `lines`, `z_report` and `body` are text and never filtered |
+| Opaque JSON | `reply`, `before`, `after`, `extras`, `name_in`, `choices`, `wanted`, `lines`, `pricing`, `taxes`, `parts`, `report` and `body` are text and never filtered |
 
 SQLite transactions start with `BEGIN IMMEDIATE`. Otherwise a transaction that reads before it writes fails with "busy" at once, without waiting.
 
@@ -626,23 +632,24 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 | Guest | `POST /guest/session` (QR key), `GET /guest/session`, `PUT /guest/nickname` | B3, built |
 | Guest | `GET /guest/basket`, `PUT, DELETE /guest/basket/lines/{id}`, `DELETE /guest/basket/sold-out` | B3, built |
 | Guest | `POST /guest/rounds`, `GET /guest/rounds`, `POST /guest/rounds/{id}/copy` | Built. Copy since B4 |
-| Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, built. Bill in B5 |
+| Guest | `POST /guest/service-requests`, `GET /guest/bill` | B3, built. Bill since B5 |
 | Staff | `GET /staff/door`: what the entrance shows, and what the person may do | B2, built |
 | Staff | `POST /staff/devices`, `/staff/sign-in`, `/staff/sign-out`, `/staff/approvals`, `PUT /staff/pin` | B2, built |
 | Staff | `GET /rounds`, `PATCH /rounds/{id}`, `POST /rounds/{id}/accept`, `/start`, `/ready`, `/serve`, `/cancel` | B1, built |
 | Staff | `POST /rounds/{id}/rush`, `PUT /service`: Normal, Busy or Paused. A void is `/cancel` after accepting, with an approval | B4, built |
-| Staff | `GET /tables`, `PUT /tables/{id}/state`, `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/rounds`, `/close` (until B5), `POST /service-requests/{id}/acknowledge` | B3, built |
+| Staff | `GET /tables`, `PUT /tables/{id}/state`, `POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/move`, `/merge`, `/split`, `/rounds`, `/close`, `POST /service-requests/{id}/acknowledge` | B3, built |
 | Kitchen | `GET /kitchen/tickets`, `POST /kitchen/tickets/{id}/start`, `/ready`, `/dismiss` | B4, built |
 | Menu | `POST /menu/items`, `PUT, DELETE /menu/items/{id}`, `POST /menu/items/{id}/availability`, `POST /menu/categories`, `PUT /menu/categories/{id}`, `POST /menu/photos` | B1, built |
 | Menu | `PUT /menu/items/{id}/portions`, `POST /menu/options`, `PUT, DELETE /menu/options/{id}` | B4, built |
 | Admin | `POST /admin/stations`, `PUT, DELETE /admin/stations/{id}` | B4, built |
-| Billing | `POST /sessions/{id}/bill`, `POST /bills/{id}/reopen`, `/splits`, `/discounts`, `/payments`, `POST /payments/{id}/void`, `/refunds` | B5 |
-| Shifts | `POST /shifts`, `/shifts/{id}/cash`, `/count`, `/close`, `GET /shifts/{id}/z-report` | B5 |
+| Billing | `POST /sessions/{id}/bill`, `GET /bills?date=`, `GET /bills/{id}`, `POST /bills/{id}/reopen`, `PUT /bills/{id}/splits`, `/discount`, `POST /bills/{id}/payments`, `POST /payments/{id}/void`, `/refunds` | B5, built |
+| Shifts | `GET, POST /shifts`, `GET /shifts/current`, `/shifts/{id}`, `POST /shifts/{id}/cash`, `/count`, `/close`, `/corrections` | B5, built |
+| Admin | `GET /admin/reports/sales?from=&to=` | B5, built |
 | Admin | `GET, PUT /admin/settings` | B1, built |
 | Admin | `GET, POST /admin/staff`, `PUT, DELETE /admin/staff/{id}`, `PUT /admin/staff/{id}/pin` | B2, built |
 | Admin | `GET /admin/devices`, `POST /admin/devices/code`, `DELETE /admin/devices/{id}`, `GET /admin/audit?date=&before=` | B2, built |
 | Admin | `POST /admin/zones`, `PUT, DELETE /admin/zones/{id}`, `POST /admin/tables`, `PUT, DELETE /admin/tables/{id}`, `POST /admin/tables/{id}/key` | B3, built |
-| Admin | `/admin/reports/*`, `/admin/printing/*` | B6, P1 |
+| Admin | `/admin/printing/*` | P1 |
 | Agent | `POST /agent/connect`, `GET /agent/events`, `GET /agent/jobs`, `POST /agent/jobs/{id}/claim`, `/result` | P1 |
 | Live | `GET /events` | B1, built |
 | Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0. Removed in B6, after the staging check has been run |
@@ -740,9 +747,9 @@ New in B1: `features/admin/SettingsPage.tsx`. New in B2: `features/staff` (the e
 
 **Rules.** Same markup, classes and wording. New components use the `@theme` colour tokens. A guest route never imports from a staff feature, and the bundle budget checks it.
 
-**What a diner downloads first.** The menu page and the basket bar. The opened basket, the AI Waiter and the customise sheet follow as soon as the menu shows, and Malay or Chinese only when chosen. The budget counts the first part and checks both for staff code.
+**What a diner downloads first.** The menu page and the basket bar. The opened basket, the bill, the AI Waiter and the customise sheet follow as soon as the menu shows, and Malay or Chinese only when chosen. The budget counts the first part and checks both for staff code.
 
-**Languages.** `i18n/guest.ts`, `staff.ts`, `people.ts`, `tables.ts` and `kitchen.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English. Dish names come with the menu in all three languages, and `shared/localMenu.ts` picks one in a single place. The server names basket and order lines in English, so the phone looks the local name up by ID.
+**Languages.** `i18n/guest.ts`, `bill.ts`, `staff.ts`, `people.ts`, `tables.ts`, `kitchen.ts` and `money.ts` hold the texts, apart, so diners don't download staff wording. The type checker refuses an unknown key; a text missing in Malay or Chinese shows in English. Dish names come with the menu in all three languages, and `shared/localMenu.ts` picks one in a single place. The server names basket and order lines in English, so the phone looks the local name up by ID.
 
 ### 7.2 Server state
 
@@ -756,9 +763,9 @@ New in B1: `features/admin/SettingsPage.tsx`. New in B2: `features/staff` (the e
 | `['rounds', 'board']` | `RoundSent`, `RoundChanged` |
 | `['kitchen']` | `RoundChanged`, which also announces every change of a ticket |
 | `['door']`, `['people']`, `['devices']` | `StaffChanged`, or a reply that nobody is signed in |
-| `['tables']`, `['tables', sessionId]` | `TablesChanged`, `RoundSent`, `RoundChanged`, `RequestChanged`; `BillIssued`, `BillSettled` from B5 |
-| `['bill', sessionId]` | `RoundChanged`, `LineVoided`, `BillIssued`, `BillSettled` |
-| `['shift', drawer]` | `CashTaken`, `ShiftOpened`, `ShiftClosed` |
+| `['tables']`, `['tables', sessionId]` | `TablesChanged`, `RoundSent`, `RoundChanged`, `RequestChanged`, `BillChanged` |
+| `['bill']` on a phone, `['bills', …]`, `['reports', …]` | `BillChanged` |
+| `['shifts', …]` | `ShiftChanged`, and after every payment on this screen |
 
 | Action | Shown before the server replies? | If it fails |
 |---|---|---|
@@ -779,7 +786,7 @@ The structure is section 11 of the brief.
 | Event bus | `infra/tests/redis_bus.rs` | Delivery between instances, dropped subscriptions | Every pull request |
 | API | `api/tests` | Permissions, codes, retries, races, on three databases because races differ | Every pull request |
 | Types | `npm run api:generate`, then `git diff` | Rust and TypeScript agree | Every pull request |
-| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 184 baseline pictures, behaviour | Every pull request |
+| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 218 baseline pictures, behaviour | Every pull request |
 | Whole app | Playwright, `npm run test:live` | Two or three browsers on the real server with SQLite | Every pull request |
 | One-server setup | `deploy/` in CI | Starts the real images, makes a setup code, backs up and restores | Every pull request |
 | Print agent | Simulated printer, picture comparison | FR-INT-03, both paper widths, three languages | From P1 |
@@ -794,6 +801,10 @@ The structure is section 11 of the brief.
 | Two stations finish at once | `api: a_round_with_bar_and_kitchen_items_splits_into_two_tickets` | B4 |
 | Many PIN guesses at once | `api: many_guesses_at_once_get_no_more_than_five_tries` | B2 |
 | Two cashiers settle one bill | `api: settle_once` | B5 |
+| A dish is served while its bill is paid | `api: serving_and_paying_together_still_close_the_table` | B5 |
+| A payment arrives during the cash count | `api: paying_during_the_count` | B5 |
+| A diner orders while the bill is made | `api: ordering_while_the_bill_is_made` | B5 |
+| A shaky connection repeats a payment | `api: one_payment_however_often_it_is_sent`; `playwright: a payment is recorded once` | B5 |
 | Two agents claim one job | `contract: claim_once` | P1 |
 | Network drops after commit | `api: same_key_returns_same_order`, `ten_taps_at_once_make_one_order`; `playwright: sending again after a lost connection` | B1 |
 
@@ -883,3 +894,18 @@ Taken on one Linux machine with everything local, so they prove behaviour, not s
 | Guest JavaScript | 125.7 kB gzip first, then 11.4 kB. No staff code |
 
 **Not tested in B4:** the Malay and Chinese wording by a native speaker, and the kitchen screen on a real tablet beside a hot stove. Nothing prints yet; that is step P1.
+
+### 10.6 B5
+
+| Check | Result |
+|---|---|
+| Rust tests | 242 passed. The 37 contract tests and 93 of the API tests also passed on PostgreSQL 16 and MySQL 8.0 |
+| Worked examples 1 to 7 | Every figure, to the sen. A property test also makes random shifts with splits, deposits, voids and refunds: payments and sales agree in each |
+| Two cashiers settle one bill; serving while paying; paying during the count | No failure in 5 full runs on PostgreSQL and 3 on MySQL |
+| A B4 database with an open order | Upgraded, billed and paid |
+| SQL statements | 30 to make a bill, 32 to take the payment that settles it, 24 for one order |
+| Browser tests | 248 passed. The diner's earlier pictures are unchanged, apart from "View Bill" |
+| Real server, real browsers | 17 of 17 on SQLite. One follows a table from the last dish to an empty table with two phones, cash and QR; one a refund, a blind count and a corrected Z-report |
+| Guest JavaScript | 126.1 kB gzip first, then 14.5 kB. No staff code |
+
+**Not tested in B5:** the tax rules by an accountant, real payments, and the Malay and Chinese wording by a native speaker. Receipts come with printing (P2).

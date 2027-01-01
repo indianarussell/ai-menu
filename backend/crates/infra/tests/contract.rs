@@ -6,14 +6,15 @@
 use application::{RetryRecord, SuggestionStage, UnitOfWork};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use domain::{
-    ApprovalAction, ApprovalGrant, Asked, AuditAction, AuditEntry, BasisPoints, BasketLine,
-    BusinessDate, Category, CategoryId, Channel, Choice, ChoiceId, DayEndHour, Device, DeviceId,
-    DiningTable, Dish, DishDraft, DishId, DomainEvent, EventEnvelope, GrantId, GroupId, Guest,
-    GuestId, HalalStatus, LineEdit, MoneySen, Mood, NewRound, OptionGroup, OrderLine, OrderRound,
-    OrderSource, Outlet, OutletCode, OutletId, OutletName, OutletSettings, Payment, PaymentId,
-    PinAttempts, RepoError, RequestKind, Role, RoundStatus, Selection, Service, ServiceMode,
-    ServiceRequest, SessionId, SessionStatus, StaffId, StaffMember, Station, StationId, TableId,
-    TableState, TaxClass, Ticket, Translated, Visit, Zone, ZoneId,
+    ApprovalAction, ApprovalGrant, Asked, AuditAction, AuditEntry, Back, BasisPoints, BasketLine,
+    Bill, BillId, BusinessDate, CashKind, CashMove, Category, CategoryId, Channel, Choice,
+    ChoiceId, DayEndHour, Device, DeviceId, DiningTable, Discount, Dish, DishDraft, DishId,
+    DomainEvent, EventEnvelope, GrantId, GroupId, Guest, GuestId, HalalStatus, LineEdit, MoneySen,
+    Mood, NewRound, Off, OptionGroup, OrderLine, OrderRound, OrderSource, Outlet, OutletCode,
+    OutletId, OutletName, OutletSettings, PayMethod, Payment, PaymentId, PinAttempts, Plan,
+    RepoError, RequestKind, Role, RoundStatus, Selection, Service, ServiceMode, ServiceRequest,
+    SessionId, SessionStatus, Shift, ShiftFacts, ShiftId, StaffId, StaffMember, Station, StationId,
+    TableId, TableState, Tally, TaxClass, Tender, Ticket, Till, Translated, Visit, Zone, ZoneId,
 };
 use infra::{Database, dialect::Dialect, self_check};
 use sea_orm::{ConnectionTrait, Statement};
@@ -376,6 +377,7 @@ fn new_round(dish: &Dish, number: i64, on: BusinessDate) -> OrderRound {
         business_date: on,
         session: None,
         table_label: "4".into(),
+        is_takeaway: false,
         estimate_minutes: Some(15),
         guest_hash: Some("a".repeat(64)),
         source: OrderSource::Qr,
@@ -547,24 +549,222 @@ async fn suggestions_come_back_newest_first_without_repeats() {
     test.drop().await;
 }
 
+fn payment(bill: Option<BillId>, shift: Option<ShiftId>, method: PayMethod, sen: i64) -> Payment {
+    Payment {
+        id: PaymentId::generate(),
+        bill,
+        round: None,
+        part: 0,
+        method,
+        amount: MoneySen::new(sen),
+        rounding: MoneySen::ZERO,
+        tendered: None,
+        reference: String::new(),
+        shift,
+        taken_by: None,
+        void: None,
+        business_date: day(30),
+        created_at: moment(0),
+    }
+}
+
 #[tokio::test]
 async fn payment_totals_are_exact() {
     let test = TestDb::migrated().await;
     let (cafe, _) = cafe(&test.db).await;
     let session = test.db.session().await.unwrap();
     for sen in [self_check::LARGEST_TESTED_AMOUNT.sen(), 1] {
-        let payment = Payment {
-            id: PaymentId::generate(),
-            round: None,
-            method: "legacy_unknown".into(),
-            amount: MoneySen::new(sen),
-            business_date: day(30),
-            created_at: moment(0),
-        };
-        session.payments().insert(cafe, &payment).await.unwrap();
+        let payment = payment(None, None, PayMethod::LegacyUnknown, sen);
+        session.bills().add_payment(cafe, &payment).await.unwrap();
     }
-    let total = session.payments().total_for_method(cafe, "legacy_unknown").await.unwrap();
+    let total = session.bills().total_for_method(cafe, PayMethod::LegacyUnknown).await.unwrap();
     assert_eq!(total.sen(), self_check::LARGEST_TESTED_AMOUNT.sen() + 1);
+    drop(session);
+    test.drop().await;
+}
+
+/// A served round of one party, and a bill for it with everything on it: a
+/// discount on a line and on the bill, two kinds of tax, and a split.
+async fn billed(db: &Database, cafe: OutletId, dish: &Dish, number: i64) -> (Visit, Bill) {
+    let visit = Visit::takeaway("Mei 美", day(30), moment(0)).unwrap();
+    let round = new_round(dish, number, day(30));
+    let mut round = OrderRound { session: Some(visit.id), ..round };
+    round.accept(false, moment(1)).unwrap();
+    let settings = OutletSettings {
+        sst_number: "W10-1808-32000001".into(),
+        ..OutletSettings::from_rows(&[], day(30)).unwrap()
+    };
+    let by = (day(30), StaffId::generate(), moment(2));
+    let rounds = [round.clone()];
+    let pricing = settings.pricing(false);
+    let mut bill = Bill::issue(&visit, &rounds, pricing, |_| "Mains".into(), by).unwrap();
+    let line = bill.lines[0].id;
+    let some = |off, why: &str| Some(Discount::new(off, why).unwrap());
+    let ten = BasisPoints::new(1000).unwrap();
+    bill.set_discount(Some(line), some(Off::Percent(ten), "Cold 冷"), false).unwrap();
+    bill.set_discount(None, some(Off::Amount(MoneySen::new(55)), "Regular"), false).unwrap();
+    bill.split(Plan::Equally(3), false).unwrap();
+    let tx = db.begin().await.unwrap();
+    tx.visits().insert(cafe, &visit).await.unwrap();
+    tx.rounds().insert(cafe, &round).await.unwrap();
+    bill.number = tx.bills().next_number(cafe).await.unwrap();
+    tx.bills().insert(cafe, &bill).await.unwrap();
+    tx.bills().set_bill(&[round.id], Some(bill.id)).await.unwrap();
+    tx.commit().await.unwrap();
+    (visit, bill)
+}
+
+#[tokio::test]
+async fn a_bill_reads_back_identical_with_its_money() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let (visit, mut bill) = billed(&test.db, cafe, &dish, 1).await;
+    assert_eq!(bill.number, 1);
+    let session = test.db.session().await.unwrap();
+    let bills = session.bills();
+    assert_eq!(bills.find(cafe, bill.id).await.unwrap().unwrap(), bill);
+    assert_eq!(bills.unpaid(cafe).await.unwrap(), [bill.clone()]);
+    assert_eq!(bills.of_session(visit.id).await.unwrap(), [bill.clone()]);
+    let round = &session.rounds().by_sessions(&[visit.id]).await.unwrap()[0];
+    assert_eq!((round.bill, round.version), (Some(bill.id), 2));
+
+    // Whoever comes second finds another version.
+    assert!(bills.lock(cafe, bill.id, 1).await.unwrap());
+    assert!(!bills.lock(cafe, bill.id, 1).await.unwrap());
+    bill.version = 2;
+
+    let till = Till {
+        shift: ShiftId::generate(),
+        staff: StaffId::generate(),
+        on: day(31),
+        now: moment(5),
+    };
+    let pay = |part, method, reference: &str| Tender {
+        part,
+        method,
+        amount: None,
+        tendered: None,
+        reference: reference.into(),
+    };
+    let mut payments = vec![];
+    for wish in [
+        pay(0, PayMethod::Cash, ""),
+        pay(1, PayMethod::DuitnowQr, "MBB 8812"),
+        pay(2, PayMethod::Card, ""),
+    ] {
+        let is_cash = wish.method == PayMethod::Cash;
+        let till = Till { now: moment(5 + i64::from(wish.part)), ..till };
+        let taken = bill.take(&wish, &payments, &[], is_cash, till).unwrap();
+        bills.add_payment(cafe, &taken).await.unwrap();
+        payments.push(taken);
+    }
+    assert!(bill.settled.is_some());
+    bills.save(&bill).await.unwrap();
+    assert_eq!(bills.find(cafe, bill.id).await.unwrap().unwrap(), bill);
+    assert!(bills.unpaid(cafe).await.unwrap().is_empty());
+    assert_eq!(bills.settled(cafe, day(31), day(31)).await.unwrap(), [bill.clone()]);
+    assert!(bills.settled(cafe, day(29), day(30)).await.unwrap().is_empty());
+    assert_eq!(bills.settled_in(till.shift).await.unwrap(), [bill.clone()]);
+    assert_eq!(bills.net_sales(cafe, day(31)).await.unwrap(), bill.totals.net);
+    assert_eq!(bills.net_sales(cafe, day(30)).await.unwrap(), MoneySen::ZERO);
+    assert_eq!(bills.payments_of(&[bill.id]).await.unwrap(), payments);
+    assert_eq!(bills.payments_in(till.shift).await.unwrap(), payments);
+    assert_eq!(bills.payments_on(cafe, day(31), day(31)).await.unwrap(), payments);
+    assert_eq!(bills.payment(cafe, payments[1].id).await.unwrap().unwrap(), payments[1]);
+
+    let back = MoneySen::new(100);
+    let refund = bill.refund(&payments[2], &[], back, false, "Hair", None, till).unwrap();
+    bills.add_refund(cafe, &refund).await.unwrap();
+    let only = [refund];
+    assert_eq!(bills.refunds_of(&[bill.id]).await.unwrap(), only);
+    assert_eq!(bills.refunds_in(till.shift).await.unwrap(), only);
+    assert_eq!(bills.refunds_on(cafe, day(31), day(31)).await.unwrap(), only);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_voided_payment_says_who_and_why() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let (_, mut bill) = billed(&test.db, cafe, &dish, 1).await;
+    let till = Till {
+        shift: ShiftId::generate(),
+        staff: StaffId::generate(),
+        on: day(30),
+        now: moment(5),
+    };
+    let wish = Tender {
+        part: 0,
+        method: PayMethod::Cash,
+        amount: None,
+        tendered: Some(MoneySen::new(5000)),
+        reference: String::new(),
+    };
+    let taken = bill.take(&wish, &[], &[], true, till).unwrap();
+    let session = test.db.session().await.unwrap();
+    session.bills().add_payment(cafe, &taken).await.unwrap();
+    let Back::Void(void) = bill.take_back(&taken, &[], "Card, not cash", None, till).unwrap()
+    else {
+        panic!("the same shift")
+    };
+    session.bills().void_payment(taken.id, &void).await.unwrap();
+    let found = session.bills().payment(cafe, taken.id).await.unwrap().unwrap();
+    assert_eq!(found, Payment { void: Some(void), ..taken });
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_drawer_has_one_open_shift_and_its_report_stays() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let by = StaffId::generate();
+    let float = MoneySen::new(20_000);
+    let mut shift = Shift::open(float, by, day(30), moment(0)).unwrap();
+    let second = Shift::open(float, by, day(30), moment(1)).unwrap();
+    let session = test.db.session().await.unwrap();
+    let shifts = session.shifts();
+    assert!(shifts.current(cafe).await.unwrap().is_none());
+    shifts.insert(cafe, &shift).await.unwrap();
+    let is_taken = |result| matches!(result, Err(RepoError::Duplicate));
+    assert!(is_taken(shifts.insert(cafe, &second).await));
+    assert_eq!(shifts.current(cafe).await.unwrap().unwrap(), shift);
+
+    let ice = CashMove::new(CashKind::Out, MoneySen::new(1250), "Ice 冰", by, moment(2)).unwrap();
+    shifts.add_move(shift.id, &ice).await.unwrap();
+    assert_eq!(shifts.moves(shift.id).await.unwrap(), std::slice::from_ref(&ice));
+
+    assert!(shifts.lock_open(shift.id).await.unwrap());
+    shift.version += 1;
+    let facts = ShiftFacts {
+        bills: &[],
+        payments: &[],
+        refunds: &[],
+        earlier_payments: &[],
+        earlier_refunds: &[],
+        moves: &[ice],
+        voided_orders: Tally { count: 1, amount: MoneySen::new(1890) },
+    };
+    shift.submit_count(MoneySen::new(18_700), by, &facts, moment(3)).unwrap();
+    shifts.save(&shift).await.unwrap();
+    assert!(matches!(shifts.save(&shift).await, Err(RepoError::VersionConflict)));
+    shift.version += 1;
+    assert_eq!(shifts.find(cafe, shift.id).await.unwrap().unwrap(), shift);
+    assert!(!shifts.lock_open(shift.id).await.unwrap(), "no more money in a counted shift");
+    assert!(is_taken(shifts.insert(cafe, &second).await), "not closed yet");
+
+    shift.close(moment(4)).unwrap();
+    shifts.save(&shift).await.unwrap();
+    assert!(shifts.current(cafe).await.unwrap().is_none());
+    shifts.insert(cafe, &second).await.unwrap();
+    let newest: Vec<ShiftId> =
+        shifts.recent(cafe, 9).await.unwrap().iter().map(|shift| shift.id).collect();
+    assert_eq!(newest, [second.id, shift.id]);
+
+    let fix = shift.correct(MoneySen::new(18_750), "A coin", by, Some(by), moment(5)).unwrap();
+    shifts.add_correction(shift.id, &fix).await.unwrap();
+    assert_eq!(shifts.corrections(shift.id).await.unwrap(), [fix]);
     drop(session);
     test.drop().await;
 }
@@ -821,7 +1021,7 @@ async fn a_merge_moves_everything() {
     tx.visits().save(&four, moment(9)).await.unwrap();
     tx.visits().save_guest(&Guest { session: four.id, number: 2, ..mei.clone() }).await.unwrap();
     tx.visits().hand_over(five.id, four.id).await.unwrap();
-    tx.rounds().hand_over(five.id, four.id, "4 + 5").await.unwrap();
+    tx.rounds().hand_over(five.id, &four).await.unwrap();
     tx.commit().await.unwrap();
 
     let session = test.db.session().await.unwrap();

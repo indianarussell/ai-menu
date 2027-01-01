@@ -202,7 +202,7 @@ pub async fn change_pin(
     Ok(StatusCode::NO_CONTENT)
 }
 
-api_enum!(ApprovalActionName from domain::ApprovalAction { VoidRound });
+api_enum!(ApprovalActionName from domain::ApprovalAction { VoidRound, Discount, Refund, CorrectCount });
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

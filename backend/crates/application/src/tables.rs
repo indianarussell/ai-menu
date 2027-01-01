@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 
 use domain::{
-    AuditAction, Channel, DiningTable, DishId, DomainError, DomainEvent, EventEnvelope, Guest,
-    LinePick, OrderRound, OrderSource, OutletId, Permission, RepoError, RequestId, RoundId,
-    RoundStatus, ServiceRequest, SessionId, Split, TableId, TableState, Ticket, Totals, Visit,
-    Zone, ZoneId,
+    AuditAction, Bill, BillId, BillStatus, Channel, DiningTable, DishId, DomainError, DomainEvent,
+    EventEnvelope, Guest, LinePick, MoneySen, OrderRound, OrderSource, OutletId, Permission,
+    RepoError, RequestId, RoundId, RoundStatus, ServiceRequest, SessionId, Split, TableId,
+    TableState, Ticket, Totals, Visit, Zone, ZoneId,
     kitchen::{minutes_needed, prep_by_station, work_for},
     text::unique_list,
 };
@@ -17,6 +17,7 @@ use crate::{
     Actor, App, AppError, Here, RetryRecord, Transaction, UnitOfWork,
     app::event,
     audit::Changes,
+    bills::{BillView, views},
     fingerprint,
     orders::{WantedLine, count_portions, dishes_in, round_events},
     retry,
@@ -31,7 +32,20 @@ pub struct Party {
     pub orders: usize,
     /// Not served and not cancelled yet.
     pub open_orders: usize,
+    pub money: PartyMoney,
+}
+
+/// What a party ordered and what it still has to pay.
+#[derive(Debug)]
+pub struct PartyMoney {
+    /// Every order, at today's rates.
     pub totals: Totals,
+    /// Waiting to be paid. There is never more than one.
+    pub bill: Option<BillId>,
+    /// On that bill, and for orders that are not on any bill yet.
+    pub due: MoneySen,
+    /// It paid at least one bill.
+    pub has_paid: bool,
 }
 
 #[derive(Debug)]
@@ -58,10 +72,11 @@ fn random_key() -> String {
     (0..20).map(|_| char::from(LETTERS[rng.random_range(0..LETTERS.len())])).collect()
 }
 
-/// Orders of one visit, added up as one bill. A live estimate until bills are
-/// issued in B5.
-fn running_total<'a>(
+/// Orders of one visit, added up as one bill. An estimate: the bill itself is
+/// worked out when a cashier makes it.
+pub(crate) fn running_total<'a>(
     here: &Here,
+    visit: &Visit,
     rounds: impl Iterator<Item = &'a OrderRound>,
 ) -> Result<Totals, DomainError> {
     let mut amounts = vec![];
@@ -70,7 +85,39 @@ fn running_total<'a>(
             amounts.push((line.total()?, line.tax_class));
         }
     }
-    here.settings.pricing().total(amounts)
+    here.settings.pricing(visit.is_takeaway()).total(amounts)
+}
+
+fn party_money(
+    here: &Here,
+    visit: &Visit,
+    rounds: &[OrderRound],
+    bills: &[BillView],
+) -> Result<PartyMoney, DomainError> {
+    let unbilled = rounds.iter().filter(|round| round.bill.is_none());
+    let mut due = running_total(here, visit, unbilled)?.total;
+    let own = || bills.iter().filter(|view| view.bill.session == visit.id);
+    for view in own() {
+        due = due.checked_add(view.total_due()?)?;
+    }
+    Ok(PartyMoney {
+        totals: running_total(here, visit, rounds.iter())?,
+        bill: own().find(|v| v.bill.status == BillStatus::Issued).map(|view| view.bill.id),
+        due,
+        has_paid: own().any(|view| view.bill.status == BillStatus::Settled),
+    })
+}
+
+/// The bills that these orders are on.
+async fn bills_of(tx: &dyn Transaction, rounds: &[OrderRound]) -> Result<Vec<BillView>, AppError> {
+    let mut ids: Vec<BillId> = rounds.iter().filter_map(|round| round.bill).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let bills = tx.bills().by_ids(&ids).await?;
+    views(tx, bills).await
 }
 
 /// Somebody else sat down at that table first.
@@ -106,7 +153,11 @@ async fn free_table(
 }
 
 /// Locks an open visit and reads it. Somebody else may have just closed it.
-async fn locked(tx: &dyn Transaction, here: &Here, id: SessionId) -> Result<Visit, AppError> {
+pub(crate) async fn locked(
+    tx: &dyn Transaction,
+    here: &Here,
+    id: SessionId,
+) -> Result<Visit, AppError> {
     let is_open = tx.visits().lock(id).await?;
     let visit = tx.visits().find(here.outlet.id, id).await?.ok_or(RepoError::NotFound)?;
     if is_open { Ok(visit) } else { Err(RepoError::VersionConflict.into()) }
@@ -122,8 +173,10 @@ impl App {
         let requests = session.visits().waiting_requests(outlet).await?;
         let ids: Vec<SessionId> = visits.iter().map(|visit| visit.id).collect();
         let guests = if ids.is_empty() { vec![] } else { session.visits().guests(&ids).await? };
+        let all = session.rounds().by_sessions(&ids).await?;
+        let bills = bills_of(session.as_ref(), &all).await?;
         let mut rounds: HashMap<SessionId, Vec<OrderRound>> = HashMap::new();
-        for round in session.rounds().by_sessions(&ids).await? {
+        for round in all {
             if let Some(id) = round.session {
                 rounds.entry(id).or_default().push(round);
             }
@@ -135,7 +188,7 @@ impl App {
                 guests: guests.iter().filter(|guest| guest.session == visit.id).count(),
                 orders: orders.iter().filter(|r| r.status != RoundStatus::Cancelled).count(),
                 open_orders: orders.iter().filter(|round| round.status.is_open()).count(),
-                totals: running_total(here, orders.iter())?,
+                money: party_money(here, &visit, &orders, &bills)?,
                 visit,
             });
         }
@@ -147,12 +200,13 @@ impl App {
         &self,
         here: &Here,
         id: SessionId,
-    ) -> Result<(Visit, Vec<OrderRound>, Totals), AppError> {
+    ) -> Result<(Visit, Vec<OrderRound>, PartyMoney), AppError> {
         let session = self.uow.session().await?;
         let visit = session.visits().find(here.outlet.id, id).await?.ok_or(RepoError::NotFound)?;
         let rounds = session.rounds().by_sessions(&[id]).await?;
-        let totals = running_total(here, rounds.iter())?;
-        Ok((visit, rounds, totals))
+        let bills = bills_of(session.as_ref(), &rounds).await?;
+        let money = party_money(here, &visit, &rounds, &bills)?;
+        Ok((visit, rounds, money))
     }
 
     pub async fn open_visit(
@@ -190,7 +244,15 @@ impl App {
             let (from, left) = (visit.label.clone(), visit.tables.clone());
             visit.move_to(&table);
             tx.visits().save(&visit, here.now).await.map_err(taken)?;
-            tx.rounds().hand_over(id, id, &visit.label).await?;
+            tx.rounds().hand_over(id, &visit).await?;
+            // The cashier looks for the bill by where the party sits now.
+            for bill in tx.bills().of_session(id).await? {
+                if bill.status == BillStatus::Issued
+                    && tx.bills().lock(here.outlet.id, bill.id, bill.version).await?
+                {
+                    tx.bills().save(&Bill { label: visit.label.clone(), ..bill }).await?;
+                }
+            }
             tx.tables().set_state(&left, here.after_guests()).await?;
             tx.tables().set_state(&visit.tables, TableState::Vacant).await?;
             let changes = Changes::none().changed("table", &from, &visit.label);
@@ -238,9 +300,15 @@ impl App {
             Ok(tx.visits().find(here.outlet.id, id).await?.ok_or(RepoError::NotFound)?)
         };
         let (mut stays, mut goes) = (load(into).await?, load(from).await?);
-        let rounds = tx.rounds().by_sessions(&[into, from]).await?;
-        let rounds: Vec<RoundId> = rounds.iter().map(|round| round.id).collect();
-        let any_payment = tx.payments().any_for(&rounds).await?;
+        let mut any_payment = false;
+        for id in [into, from] {
+            for bill in tx.bills().of_session(id).await? {
+                if bill.status == BillStatus::Issued {
+                    return Err(DomainError::Invalid { field: "on_bill" }.into());
+                }
+                any_payment |= bill.status == BillStatus::Settled;
+            }
+        }
         let tables = tx.tables().tables(here.outlet.id).await?;
         let before = (stays.label.clone(), goes.label.clone());
         stays.absorb(&mut goes, &tables, any_payment, here.now)?;
@@ -255,8 +323,8 @@ impl App {
             tx.visits().save_guest(&Guest { session: into, number, ..guest }).await?;
         }
         tx.visits().hand_over(from, into).await?;
-        tx.rounds().hand_over(into, into, &stays.label).await?;
-        tx.rounds().hand_over(from, into, &stays.label).await?;
+        tx.rounds().hand_over(into, &stays).await?;
+        tx.rounds().hand_over(from, &stays).await?;
 
         let changes = Changes::none().with("table", &stays.label);
         let target = format!("{} · {}", before.0, before.1);
@@ -305,9 +373,6 @@ impl App {
             return Err(DomainError::Invalid { field: "lines" }.into());
         }
         let ids: Vec<RoundId> = rounds.iter().map(|round| round.id).collect();
-        if tx.payments().any_for(&ids).await? {
-            return Err(DomainError::Invalid { field: "already_paid" }.into());
-        }
 
         let new = new_visit(tx.as_ref(), here, to).await?;
         let tickets = tx.kitchen().tickets_of(&ids).await?;
@@ -323,8 +388,8 @@ impl App {
                 let line = round.lines.iter().find(|line| line.id == pick.line);
                 moved.extend(line.map(|line| format!("{}× {}", pick.quantity, line.name)));
             }
-            match round.split(&picks, (new.id, &new.label), here.now)? {
-                Split::Whole => tx.rounds().give_to(round.id, new.id, &new.label).await?,
+            match round.split(&picks, &new, here.now)? {
+                Split::Whole => tx.rounds().give_to(round.id, &new).await?,
                 Split::Parts { stays, moves } => {
                     let number = tx.daily_counters().next(here.outlet.id, here.date).await?;
                     // The old order first: it lets go of the lines that move.
@@ -347,7 +412,8 @@ impl App {
         Ok(new)
     }
 
-    /// Until B5, staff say when a party has paid and left.
+    /// For a party that left without ordering, or whose orders were all
+    /// cancelled or paid. Most visits close by themselves.
     pub async fn close_visit(
         &self,
         here: &Here,
@@ -357,28 +423,65 @@ impl App {
         actor.must(Permission::ManageTables)?;
         retry::on_busy(|| async {
             let tx = self.uow.begin().await?;
-            let mut visit = locked(tx.as_ref(), here, id).await?;
+            let visit = locked(tx.as_ref(), here, id).await?;
             let rounds = tx.rounds().by_sessions(&[id]).await?;
-            let open = rounds.iter().filter(|round| round.status.is_open()).count();
-            let left = visit.tables.clone();
-            visit.close(open, here.now)?;
-            tx.visits().save(&visit, here.now).await?;
-            tx.tables().set_state(&left, here.after_guests()).await?;
-            let basket: Vec<Uuid> =
-                tx.visits().basket(id).await?.iter().map(|line| line.id).collect();
-            tx.visits().remove_lines(&basket).await?;
-            tx.visits().acknowledge_all(id, actor.staff.id, here.now).await?;
-            let total = running_total(here, rounds.iter())?.net.sen();
-            let changes = Changes::none().with("net_sen", total);
-            let entry = here.entry(Some(actor), AuditAction::TableClosed, &visit.label, changes);
-            tx.audit().append(here.outlet.id, &entry).await?;
-            let events = vec![
-                visit_event(DomainEvent::SessionChanged, &visit, here),
-                floor_event(&visit, here),
-            ];
+            let bills = bills_of(tx.as_ref(), &rounds).await?;
+            let is_paid = |round: &OrderRound| {
+                round.status == RoundStatus::Cancelled
+                    || bills.iter().any(|view| {
+                        Some(view.bill.id) == round.bill && view.bill.status == BillStatus::Settled
+                    })
+            };
+            if rounds.iter().any(|round| !round.status.is_open() && !is_paid(round)) {
+                return Err(DomainError::Invalid { field: "unpaid" }.into());
+            }
+            let events = self.finish_visit(tx.as_ref(), here, actor, &visit, &rounds).await?;
             Ok(self.commit(tx, events, here.now).await?)
         })
         .await
+    }
+
+    /// Closes a visit that has paid and has nothing left to come. The visit must
+    /// be locked. Empty when it goes on.
+    pub(crate) async fn close_if_done(
+        &self,
+        tx: &dyn Transaction,
+        here: &Here,
+        actor: &Actor,
+        visit: &Visit,
+    ) -> Result<Vec<EventEnvelope>, AppError> {
+        let rounds = tx.rounds().by_sessions(&[visit.id]).await?;
+        let is_done = |status| matches!(status, RoundStatus::Completed | RoundStatus::Cancelled);
+        let is_paid = rounds.iter().any(|round| round.status == RoundStatus::Completed);
+        if !is_paid || !rounds.iter().all(|round| is_done(round.status)) {
+            return Ok(vec![]);
+        }
+        self.finish_visit(tx, here, actor, visit, &rounds).await
+    }
+
+    async fn finish_visit(
+        &self,
+        tx: &dyn Transaction,
+        here: &Here,
+        actor: &Actor,
+        visit: &Visit,
+        rounds: &[OrderRound],
+    ) -> Result<Vec<EventEnvelope>, AppError> {
+        let mut visit = visit.clone();
+        let left = visit.tables.clone();
+        let total = running_total(here, &visit, rounds.iter())?.net.sen();
+        let open = rounds.iter().filter(|round| round.status.is_open()).count();
+        visit.close(open, here.now)?;
+        tx.visits().save(&visit, here.now).await?;
+        tx.tables().set_state(&left, here.after_guests()).await?;
+        let basket = tx.visits().basket(visit.id).await?;
+        let basket: Vec<Uuid> = basket.iter().map(|line| line.id).collect();
+        tx.visits().remove_lines(&basket).await?;
+        tx.visits().acknowledge_all(visit.id, actor.staff.id, here.now).await?;
+        let changes = Changes::none().with("net_sen", total);
+        let entry = here.entry(Some(actor), AuditAction::TableClosed, &visit.label, changes);
+        tx.audit().append(here.outlet.id, &entry).await?;
+        Ok(vec![visit_event(DomainEvent::SessionChanged, &visit, here), floor_event(&visit, here)])
     }
 
     /// Reserved, being cleaned, or ready for guests.
@@ -610,6 +713,12 @@ impl App {
         // Read inside the transaction, never from the cached menu: a dish may
         // have sold out a second ago.
         let outlet = here.outlet.id;
+        // What is on the bill is what the party pays. More food needs the
+        // bill to be reopened, or paid first.
+        let bills = tx.bills().of_session(visit.id).await?;
+        if bills.iter().any(|bill| bill.status == BillStatus::Issued) {
+            return Err(DomainError::Invalid { field: "bill_issued" }.into());
+        }
         let ids = dishes_in(wanted.iter().map(|line| (line.dish, &line.wanted)));
         let found = tx.menu().dishes_by_id(outlet, &ids).await?;
         let lines = crate::orders::price(wanted, &found)?;
@@ -622,6 +731,7 @@ impl App {
             business_date: here.date,
             session: Some(visit.id),
             table_label: visit.label.clone(),
+            is_takeaway: visit.is_takeaway(),
             guest_hash,
             source,
             lines,

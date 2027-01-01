@@ -6,16 +6,20 @@ import {
   Minus,
   NotebookPen,
   Plus,
+  ReceiptText,
   Scissors,
   Users,
 } from 'lucide-react';
-import type { Floor, Party, RoundLine } from '../../api/client';
+import type { Bill, Floor, Party, RoundLine } from '../../api/client';
+import { useMoneyChange } from '../../api/money';
 import { problemText } from '../../api/staff';
 import { useParty, useTableChange } from '../../api/tables';
 import { useTexts } from '../../i18n';
+import { moneyTexts } from '../../i18n/money';
 import { tableTexts } from '../../i18n/tables';
 import { ChoiceList } from '../../shared/ChoicePicker';
 import { formatSen } from '../../shared/money';
+import { useMe } from '../staff/me';
 import { DANGER, PLAIN, PRIMARY, StaffDialog } from '../staff/StaffCard';
 import { byLabel, freeTables, partyName } from './floor';
 import PickGrid from './PickGrid';
@@ -25,18 +29,22 @@ type Props = {
   party: Party;
   floor: Floor;
   onGoTo: (partyId: string) => void;
+  onOpenBill: (billId: string) => void;
   onNotify: (message: string) => void;
   onClose: () => void;
 };
 type Mode = 'view' | 'move' | 'merge' | 'split' | 'order';
 const TAKEAWAY = 'takeaway';
 
-export default function PartyDialog({ party, floor, onGoTo, onNotify, onClose }: Props) {
+export default function PartyDialog({ party, floor, onGoTo, onOpenBill, onNotify, onClose }: Props) {
   const t = useTexts(tableTexts);
+  const money = useTexts(moneyTexts);
+  const { can } = useMe();
   const { data: detail } = useParty(party.id);
   const [mode, setMode] = useState<Mode>('view');
   const [picks, setPicks] = useState<Record<string, number>>({});
   const change = useTableChange<{ id: string; label: string }>();
+  const { run: runBill, isPending: isMaking } = useMoneyChange<Bill>();
   const name = partyName(party, t);
   const free = freeTables(floor).map(({ id, label, state }) => ({
     id,
@@ -45,6 +53,7 @@ export default function PartyDialog({ party, floor, onGoTo, onNotify, onClose }:
   }));
   const others = floor.parties.filter((other) => other.id !== party.id).sort(byLabel);
   const rounds = [...(detail?.rounds ?? [])].reverse();
+  const isOwing = party.dueSen > 0 || party.billId != null;
   const pickedCount = Object.values(picks).reduce((sum, quantity) => sum + quantity, 0);
 
   function act(action: string, body: object, onDone: (answer: { id: string; label: string }) => void) {
@@ -52,6 +61,19 @@ export default function PartyDialog({ party, floor, onGoTo, onNotify, onClose }:
       { path: `/sessions/${party.id}/${action}`, body },
       { onSuccess: onDone, onError: (error) => onNotify(problemText(error)) },
     );
+  }
+
+  function handleBill() {
+    if (party.billId) onOpenBill(party.billId);
+    else {
+      runBill(
+        { path: `/sessions/${party.id}/bill` },
+        {
+          onSuccess: (bill) => onOpenBill(bill.id),
+          onError: (error) => onNotify(problemText(error)),
+        },
+      );
+    }
   }
 
   function handleMove(table: { id: string; label: string }) {
@@ -197,22 +219,45 @@ export default function PartyDialog({ party, floor, onGoTo, onNotify, onClose }:
             <span>{t('total')}</span>
             <span className="tabular-nums">{formatSen(detail?.totals.totalSen ?? party.totalSen)}</span>
           </p>
-          <button type="button" onClick={() => setMode('order')} className={`w-full ${PRIMARY}`}>
-            <NotebookPen className="h-4 w-4" />
-            {t('takeOrder')}
-          </button>
+          {party.dueSen !== party.totalSen && (
+            <p className="flex items-baseline justify-between text-[13px] font-semibold text-muted">
+              <span>{money('toPay')}</span>
+              <span className="tabular-nums">{formatSen(party.dueSen)}</span>
+            </p>
+          )}
+          {isOwing && can('issue_bill') && (
+            <button type="button" disabled={isMaking} onClick={handleBill} className={`w-full ${PRIMARY}`}>
+              <ReceiptText className="h-4 w-4" />
+              {money(party.billId ? 'openBill' : 'makeBill')}
+            </button>
+          )}
+          {!party.billId && (
+            <button
+              type="button"
+              onClick={() => setMode('order')}
+              className={`w-full ${isOwing && can('issue_bill') ? PLAIN : PRIMARY}`}
+            >
+              <NotebookPen className="h-4 w-4" />
+              {t('takeOrder')}
+            </button>
+          )}
           <div className="grid grid-cols-3 gap-2">
             <button type="button" onClick={() => setMode('move')} className={PLAIN}>
               <ArrowRightLeft className="h-4 w-4" />
               {t('move')}
             </button>
-            <button type="button" onClick={() => setMode('merge')} className={PLAIN}>
+            <button
+              type="button"
+              disabled={party.billId != null}
+              onClick={() => setMode('merge')}
+              className={PLAIN}
+            >
               <Combine className="h-4 w-4" />
               {t('merge')}
             </button>
             <button
               type="button"
-              disabled={rounds.length === 0}
+              disabled={rounds.length === 0 || party.billId != null}
               onClick={() => {
                 setPicks({});
                 setMode('split');
@@ -223,15 +268,18 @@ export default function PartyDialog({ party, floor, onGoTo, onNotify, onClose }:
               {t('split')}
             </button>
           </div>
-          <button
-            type="button"
-            disabled={change.isPending}
-            onClick={handleClose}
-            className={`w-full ${DANGER}`}
-          >
-            <DoorOpen className="h-4 w-4" />
-            {t('closeTable')}
-          </button>
+          {/* Paying and serving close a table. This is for people who left without eating. */}
+          {!isOwing && party.openOrders === 0 && (
+            <button
+              type="button"
+              disabled={change.isPending}
+              onClick={handleClose}
+              className={`w-full ${DANGER}`}
+            >
+              <DoorOpen className="h-4 w-4" />
+              {t('closeTable')}
+            </button>
+          )}
         </>
       )}
 

@@ -2,7 +2,7 @@
 
 For the restaurant owner and for testers. It says what the system must do. How it is built is in [02-SDD.md](02-SDD.md).
 
-Status: approved for building. B0 to B4 are built (1 January 2027).
+Status: approved for building. B0 to B5 are built (1 January 2027).
 
 **How to read a requirement.** Each has an ID, the release and build step it lands in, the rule, and one or more checks written as *Given / When / Then*. R1 is the first product; R2 and R3 follow. "B", "C", "D" and "P" are build steps.
 
@@ -28,6 +28,10 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | 14 | A phone in the basket's old version would be refused each time a friend added something. | Sending names the lines the phone was showing. Lines a friend adds a moment later stay in the basket. |
 | 15 | The brief has portions left and sold out as two things, and doesn't say how they meet. | At zero the dish shows as sold out. "Mark In Stock" or a new count brings it back. |
 | 16 | A set could contain a dish that asks for a choice of its own, and nobody would ask the diner. | Such a dish can't be part of a set. Sets can't contain sets. |
+| 17 | Only cash payments needed an open shift, so a card payment without one would be in no Z-report. | Every payment and every refund needs an open shift. |
+| 18 | Rounding when friends split a bill and each pays in cash. | Each part is rounded by itself, as in example 3. |
+| 19 | What happens to a bill that is taken back to change the orders. | It keeps its number and stays in the records. The next bill gets a new number. |
+| 20 | A payment of an earlier shift turns out wrong before the bill is settled. That shift's report may not change. | It goes back as a refund in the shift that is open now. |
 
 ### 1.1 Changes to the build order
 
@@ -37,8 +41,8 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | B1 | Staff accounts arrive in B2 | One shared counter key opened the staff screens. B2 removed it. |
 | B1 | The AI limit is per guest session, but sessions arrive in B3 | B1 gives each phone a random cookie and limits by that. B3 replaced it with the cookie a phone gets when it scans. |
 | B4, P1 | Voids and kitchen tickets also print, but the print program is step P1 | In B4 the kitchen reads tickets and voids on its screen. P1 prints the same tickets. |
-| B3, B4 | A table can't close until billing exists in B5 | Staff get a temporary "Close table" button. B5 removes it. |
-| P1 | The "printing is offline" warning depends on an open shift, and shifts arrive in B5 | Until B5 the warning shows whenever the print agent has been silent for 90 s. |
+| B3, B4 | A table can't close until billing exists in B5 | Staff got a temporary "Close Table" button. Since B5 it shows only when nothing is owed, for guests who leave without ordering. |
+| P1 | The "printing is offline" warning depends on an open shift, and shifts arrive in B5 | B5 was built before P1, so this gap never appeared. |
 
 ## 2. Scope
 
@@ -169,8 +173,8 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 **FR-TBL-11 · R1, B3 · Takeaway and walk-in.** Staff can open a session with no table, and take an order for any session.
 - Given a guest without a phone, when a waiter sends their order, then it goes to New Orders marked "Taken by Staff".
 
-**FR-TBL-12 · R1, B3 (until B5) · Close Table.** Staff close a table by hand until bills exist.
-- Given an order that isn't served or cancelled, then closing is refused with the reason.
+**FR-TBL-12 · R1, B3, changed in B5 · Close Table.** Tables close by themselves (FR-BILL-13). Staff close one by hand only when nothing is owed, such as when guests leave without ordering.
+- Given an order that isn't served, paid or cancelled, then closing is refused with the reason.
 
 ### 4.3 Menu: FR-MENU
 
@@ -319,21 +323,24 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 **FR-BILL-06 · R1, B5 · Rounding by payment method.** Default: cash is rounded; card, DuitNow QR and e-wallets are exact. The owner can change it per method.
 
-**FR-BILL-07 · R1, B5 · Split a bill.** By item, by person (using who added each line) or equally. Parts always add up to the bill, to the sen; leftover sen go to the largest remainders, then the first part.
+**FR-BILL-07 · R1, B5 · Split a bill.** By item, by person (using who added each line) or equally. Parts always add up to the bill, to the sen; leftover sen go to the largest remainders, then the first part. Dishes that staff took down belong to nobody's phone, so they form a part of their own. One piece of three shared pieces is exactly a third.
 
 **FR-BILL-08 · R1, B5 · Payments.** Cash with change, card, DuitNow QR, e-wallets, partial payments, deposits. Several payments can settle one bill.
 - Given RM 83.65 due in cash, when the diner gives RM 100, then the change shown is RM 16.35.
 - Given two cashiers settle the same bill at once, then one succeeds and the other sees "Already paid".
+- Given a lost reply, when the cashier taps again, then the payment is recorded once.
 
 **FR-BILL-09 · R1, B5 · Staff confirm e-payments.** In R1 staff check their own bank app or terminal and enter the reference. A diner's screenshot is not proof, and the screen says so.
 
-**FR-BILL-10 · R1, B5 · Discounts, refunds, voids.** All need manager approval. A refund is a new record; the first payment never changes. Refunds can't exceed what was paid.
+**FR-BILL-10 · R1, B5 · Discounts, refunds, voids.** All need manager approval. A refund is a new record; the first payment never changes. Refunds can't exceed what was paid. A payment can be taken back until the bill is settled; after that, only refunded.
+- Given a manager approved 10%, when the cashier sends 20%, then it is refused and asks again.
 
-**FR-BILL-11 · R1, B5 · Asking for the bill.** Asking doesn't block another round. Issuing the bill freezes it; adding more needs staff to reopen it. A bill with a payment can't be reopened until that payment is voided.
+**FR-BILL-11 · R1, B5 · Asking for the bill.** Asking doesn't block another round. Issuing the bill freezes it, and is refused while an order waits to be accepted. Adding more needs staff to reopen it. A bill with a payment can't be reopened until that payment is voided.
 
 **FR-BILL-12 · R1, B5 · The diner's bill.** Diners see their running bill, labelled "Estimate" until it is issued.
 
-**FR-BILL-13 · R1, B5 · Settling closes the table.** When the bill is fully paid and every round is served, the session closes.
+**FR-BILL-13 · R1, B5 · Settling closes the table.** When the bill is fully paid and every round is served, the session closes, in whichever order that happens.
+- Given a takeaway paid upfront, when its last dish is served, then it closes.
 
 **FR-BILL-14 · R1, P2 · Receipts.** Show the outlet's name, address and SST number (if any), bill number, business date, lines, discounts, service charge, tax by class, rounding, payments and change.
 
@@ -343,12 +350,12 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 ### 4.7 Shifts: FR-SHIFT
 
-**FR-SHIFT-01 · R1, B5 · One open shift per drawer.** Opens with a counted float. Cash payments need an open shift.
+**FR-SHIFT-01 · R1, B5 · One open shift per drawer.** Opens with a counted float. Every payment and refund needs an open shift (decision 17).
 
 **FR-SHIFT-02 · R1, B5 · Cash in and out.** Each needs a reason and appears on the Z-report.
 
 **FR-SHIFT-03 · R1, B5 · Z-report.** Gross, discounts, net, service charge, tax by class, rounding, payments by method, refunds, voids and cash difference. Once closed it never changes.
-- Given a closed shift, then payments by method minus refunds equal net + service charge + tax + rounding for that shift's settled bills, to the sen. Money held for unsettled bills is on its own line.
+- Given a closed shift, then payments by method minus refunds equal net + service charge + tax + rounding for that shift's settled bills, to the sen. Deposits for bills that aren't settled yet, and refunds after a sale, have lines of their own.
 
 **FR-SHIFT-04 · R1, B5 · Blind count.** The cashier enters counted cash first. Only then do the expected amount and difference appear. The count can't be edited, only corrected by a manager with a reason, and both figures are kept.
 
@@ -375,11 +382,11 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 ### 4.9 Reports and audit: FR-RPT
 
-**FR-RPT-01 · R1, B1 (from payments: B5) · Sales figures.** Worked out by the server, not from the orders on screen. Net sales and tax are separate. From B5 they count payments. In B1, before payments exist, the card is titled "Order Value Today (RM)", before tax, because unpaid orders are not sales.
+**FR-RPT-01 · R1, B1 (from payments: B5) · Sales figures.** Worked out by the server, not from the orders on screen. Net sales and tax are separate. They count settled bills: "Net Sales Today (RM)", after discounts, without service charge and tax. Unpaid orders are not sales.
 
 **FR-RPT-02 · R1, B2 · Audit log.** Every create, edit, void, discount, refund, price change, setting change, drawer opening and PIN failure, with who, when, before and after. Nobody can edit or delete entries.
 
-**FR-RPT-03 · R1, B5 · Daily sales.** By business date, category, dish and payment method.
+**FR-RPT-03 · R1, B5 · Daily sales.** By business date, category, dish and payment method, for up to 100 days at a time. A bill counts on the day it is settled.
 
 **FR-RPT-04 · R1, B6 · Export.** Reports download as CSV.
 
@@ -452,7 +459,7 @@ Problems 1 to 18 are from the brief. 19 and 20 were found while reading the code
 | 1 | The phone chooses the table | FR-TBL-03, 05 | B3 | `api: order_ignores_table_sent_by_client`, `playwright: the table comes from the scan, never from the address` |
 | 2 | Anyone can use the restaurant's AI key | FR-AI-01 | B1 | `api: the_model_only_proposes_and_the_server_prices`, `one_phone_can_not_flood_the_ai` |
 | 3 | One dish can't have two different notes | FR-ORD-01 | B1 | `vitest: basket keeps lines with different notes` |
-| 4 | "Complete / Paid" is one button | FR-ORD-05, FR-BILL-08 | B5 | `domain: round_completes_only_when_served_and_paid` |
+| 4 | "Complete / Paid" is one button | FR-ORD-05, FR-BILL-08 | B5 | `api: a_round_completes_when_it_is_served_and_paid_in_any_order` |
 | 5 | Sales count unpaid orders and tax | FR-RPT-01 | B1, B5 | `api: sales_exclude_unpaid_and_tax` |
 | 6 | Halal is guessed from words | FR-MENU-05, FR-AI-04 | B1 | `vitest: only recorded dishes match the halal filter`, `domain: never_claims_halal_or_safe` |
 | 7 | Any status can become any other | FR-ORD-05 | B1 | `domain: round_transition_table` (every pair) |
@@ -463,7 +470,7 @@ Problems 1 to 18 are from the brief. 19 and 20 were found while reading the code
 | 12 | A retry creates a second order | FR-ORD-03 | B1 | `api: same_key_returns_same_order` |
 | 13 | Two people overwrite each other | FR-ORD-07, FR-MENU-06 | B1 | `api: second_edit_is_conflict`, `sold_out_keeps_price_edit_and_the_other_way_round` |
 | 14 | Refresh loses basket and tracker | FR-ORD-01, 10 | B1, B3 | `playwright: refresh keeps the basket and the orders` |
-| 15 | Money is floating point, tax is fixed | FR-BILL-01, 02 | B1, B5 | `domain`: worked examples 1, 4 and 6. Examples 2, 3, 5 and 7 come with bills in B5 |
+| 15 | Money is floating point, tax is fixed | FR-BILL-01, 02 | B1, B5 | `domain`: worked examples 1 to 7, to the sen |
 | 16 | The menu asks for the phone's location | FR-INT-02 | B1 | `playwright: the menu never asks where the diner is` |
 | 17 | Diners see staff links and technical words | FR-AI-06 | B1 | `playwright: diners see no way into the staff screens`, and the bundle budget |
 | 18 | Two reset buttons do nothing | removed | B1 | Baseline comparison lists them as removed |
@@ -528,3 +535,17 @@ The menu, basket and pop-ups look as before for a dish without sizes, options or
 | Food editor | Three cards at the end: sizes, options and station; set meal; Malay and Chinese | FR-MENU-02 to 04, 08 |
 | Outlet settings | "Kitchen", "Stations", and two boxes for translations under each category | FR-KDS-01, 03 |
 | New | The kitchen screen at `/kitchen` | FR-KDS-02 |
+
+## 11. What looks different after B5
+
+The menu, basket and order status are the same to the pixel.
+
+| Screen | Change | Why |
+|---|---|---|
+| Menu, weather button | "View Bill" under "Ask Our Staff" | FR-BILL-12 |
+| Order board | Two more tabs, "Bills" and "Shift", for the owner and cashiers. On a phone the tabs can be swiped. "Order Value Today" is now "Net Sales Today". An order that is on a bill says so and can't be changed | FR-BILL, FR-SHIFT, FR-RPT-01 |
+| Tickets and bills of a takeaway | The name alone, without "Table" in front | It isn't a table |
+| A table's page | "Make Bill" or "Open Bill" comes first. "Close Table" shows only when nothing is owed | FR-BILL-11, FR-TBL-12 |
+| Floor plan | The amount is what is still to pay, and "Paid" when nothing is | FR-BILL-13 |
+| Outlet settings | "Bills": prices that include SST, service charge on takeaway, and which payments round to 5 sen. A fifth tab, "Reports" | FR-BILL-02, 05, 06, FR-RPT-03 |
+| New | The bill with split, discount, payment and refund; the shift with the blind count and the Z-report; the sales report; the diner's bill | FR-BILL, FR-SHIFT, FR-RPT-03 |

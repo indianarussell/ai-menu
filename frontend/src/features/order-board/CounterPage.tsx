@@ -9,12 +9,15 @@ import { useFloor } from '../../api/tables';
 import { useTexts } from '../../i18n';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { kitchenTexts } from '../../i18n/kitchen';
+import { moneyTexts } from '../../i18n/money';
 import { tableTexts } from '../../i18n/tables';
 import { playNewOrderChime } from '../../shared/audioChime';
 import { formatSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
+import BillsPanel from '../bills/BillsPanel';
 import MenuManagerPanel from '../menu-manager/MenuManagerPanel';
 import ServiceButton from '../kitchen/ServiceButton';
+import ShiftPanel from '../shifts/ShiftPanel';
 import ApprovalDialog from '../staff/ApprovalDialog';
 import LiveBadge from '../staff/LiveBadge';
 import { useMe } from '../staff/me';
@@ -29,6 +32,7 @@ import OrderTicket from './OrderTicket';
 const BANNER_MS = 5_000;
 const CLOCK_MS = 15_000;
 
+type Tab = 'orders' | 'tables' | 'bills' | 'menu' | 'shift';
 type Filter = 'active' | 'new' | 'preparing' | 'ready' | 'cancelled';
 const FILTERS: { key: Filter; label: StaffText }[] = [
   { key: 'active', label: 'filterAll' },
@@ -109,6 +113,7 @@ export default function CounterPage() {
   const t = useTexts(staffTexts);
   const tables = useTexts(tableTexts);
   const kitchen = useTexts(kitchenTexts);
+  const money = useTexts(moneyTexts);
   const { can } = useMe();
   const { data: outlet } = useOutlet();
   const { data: menu } = useMenu();
@@ -116,9 +121,19 @@ export default function CounterPage() {
   const { data: floor } = useFloor();
   const { changeRound, isPending: cancelling, waiting } = useChangeRound();
   const hasTablesTab = can('manage_tables');
-  const hasMenuTab = can('edit_menu') || can('set_availability');
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'tables' | 'menu'>('orders');
+  const [activeTab, setActiveTab] = useState<Tab>('orders');
+  const tabs = (
+    [
+      { key: 'orders', label: t('liveOrders'), isShown: true },
+      { key: 'tables', label: tables('tab'), isShown: hasTablesTab },
+      { key: 'bills', label: money('billsTab'), isShown: can('take_payment') },
+      { key: 'menu', label: t('menuManager'), isShown: can('edit_menu') || can('set_availability') },
+      { key: 'shift', label: money('shiftTab'), isShown: can('manage_shift') },
+    ] satisfies { key: Tab; label: string; isShown: boolean }[]
+  ).filter(({ isShown }) => isShown);
+  // Somebody with fewer rights may have taken over the device.
+  const shown = tabs.some(({ key }) => key === activeTab) ? activeTab : 'orders';
   const [editingOrder, setEditingOrder] = useState<Round | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<Round | null>(null);
   const [toast, showToast] = useToast(2800);
@@ -232,45 +247,22 @@ export default function CounterPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* View Switcher: Live Orders vs Menu Manager */}
-            <div className="inline-flex rounded-full border border-[#E4D9CB] bg-[#F6F1E9] p-0.5">
-              <button
-                type="button"
-                onClick={() => setActiveTab('orders')}
-                className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                  activeTab === 'orders'
-                    ? 'bg-[#1F1916] text-white shadow-2xs'
-                    : 'text-[#5D5148] hover:text-[#1F1916]'
-                }`}
-              >
-                {t('liveOrders')}
-              </button>
-              {hasTablesTab && (
+            {/* View Switcher. What it offers depends on the role. */}
+            <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-[#E4D9CB] bg-[#F6F1E9] p-0.5 no-scrollbar">
+              {tabs.map(({ key, label }) => (
                 <button
+                  key={key}
                   type="button"
-                  onClick={() => setActiveTab('tables')}
-                  className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                    activeTab === 'tables'
+                  onClick={() => setActiveTab(key)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition ${
+                    shown === key
                       ? 'bg-[#1F1916] text-white shadow-2xs'
                       : 'text-[#5D5148] hover:text-[#1F1916]'
                   }`}
                 >
-                  {tables('tab')}
+                  {label}
                 </button>
-              )}
-              {hasMenuTab && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('menu')}
-                  className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                    activeTab === 'menu'
-                      ? 'bg-[#1F1916] text-white shadow-2xs'
-                      : 'text-[#5D5148] hover:text-[#1F1916]'
-                  }`}
-                >
-                  {t('menuManager')}
-                </button>
-              )}
+              ))}
             </div>
 
             <ServiceButton onNotify={showToast} />
@@ -354,9 +346,13 @@ export default function CounterPage() {
       )}
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
-        {activeTab === 'tables' && hasTablesTab && floor ? (
+        {shown === 'tables' && floor ? (
           <FloorPanel floor={floor} onNotify={showToast} />
-        ) : activeTab === 'menu' && hasMenuTab ? (
+        ) : shown === 'bills' ? (
+          <BillsPanel onGoToShift={() => setActiveTab('shift')} onNotify={showToast} />
+        ) : shown === 'shift' ? (
+          <ShiftPanel onNotify={showToast} />
+        ) : shown === 'menu' ? (
           <MenuManagerPanel menu={menu} onNotify={showToast} />
         ) : !board && isError ? (
           <div className="rounded-3xl border border-dashed border-[#DDD1C0] bg-white px-6 py-14 text-center">
@@ -392,9 +388,9 @@ export default function CounterPage() {
                 </p>
               </div>
               <div className="rounded-2xl border border-[#E8DFD2] bg-white p-4">
-                <p className="text-[12px] font-medium text-[#7D6E62]">{t('orderValue')}</p>
+                <p className="text-[12px] font-medium text-[#7D6E62]">{t('netSales')}</p>
                 <p className="mt-1 tabular-nums font-display text-3xl font-semibold text-[#1F1916]">
-                  {formatSen(board?.figures.orderValueSen ?? 0)}
+                  {formatSen(board?.figures.netSalesSen ?? 0)}
                 </p>
               </div>
             </section>

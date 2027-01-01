@@ -445,6 +445,16 @@ test('staff answer a request, split a bill and close a table', async ({ page }) 
       if (method !== 'POST' || !/^\/(sessions|service-requests)\//.test(path)) return false;
       calls.push([path, route.request().postDataJSON()]);
       if (path.endsWith('/acknowledge')) floor = { ...floor, requests: [REQUESTS[1]!] };
+      // Everything moved, so there is nothing left to pay here.
+      if (path.endsWith('/split')) {
+        const empty = { orders: 0, openOrders: 0, totalSen: 0, dueSen: 0 };
+        floor = {
+          ...floor,
+          parties: floor.parties.map((party) =>
+            party.id === 'party-4' ? { ...party, ...empty } : party,
+          ),
+        };
+      }
       if (path.endsWith('/close')) {
         floor = { ...floor, parties: floor.parties.filter((party) => party.id !== 'party-4') };
       }

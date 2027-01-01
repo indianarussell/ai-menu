@@ -165,6 +165,24 @@ async fn every_staff_route_needs_a_sign_in() {
         ("PUT", format!("/api/admin/tables/{table}")),
         ("DELETE", format!("/api/admin/tables/{table}")),
         ("POST", format!("/api/admin/tables/{table}/key")),
+        ("POST", format!("/api/sessions/{table}/bill")),
+        ("GET", "/api/bills".into()),
+        ("GET", format!("/api/bills/{table}")),
+        ("POST", format!("/api/bills/{table}/reopen")),
+        ("PUT", format!("/api/bills/{table}/splits")),
+        ("PUT", format!("/api/bills/{table}/discount")),
+        ("POST", format!("/api/bills/{table}/payments")),
+        ("POST", format!("/api/payments/{table}/void")),
+        ("POST", format!("/api/payments/{table}/refunds")),
+        ("GET", "/api/shifts".into()),
+        ("POST", "/api/shifts".into()),
+        ("GET", "/api/shifts/current".into()),
+        ("GET", format!("/api/shifts/{table}")),
+        ("POST", format!("/api/shifts/{table}/cash")),
+        ("POST", format!("/api/shifts/{table}/count")),
+        ("POST", format!("/api/shifts/{table}/close")),
+        ("POST", format!("/api/shifts/{table}/corrections")),
+        ("GET", "/api/admin/reports/sales?from=2027-01-01&to=2027-01-01".into()),
     ];
     for (method, path) in routes {
         let reply = cafe.call(&guest, method, &path, Some(json!({}))).await;
@@ -325,7 +343,7 @@ async fn photos_go_to_storage_and_never_into_the_menu() {
 }
 
 #[tokio::test]
-async fn order_value_leaves_out_cancelled_orders_and_tax() {
+async fn orders_count_on_the_board_but_are_not_sales_yet() {
     let cafe = cafe().await;
     let (guest, staff) = (cafe.guest().await, cafe.staff().await);
     let mut settings = cafe.call(&staff, "GET", "/api/admin/settings", None).await.body;
@@ -344,7 +362,7 @@ async fn order_value_leaves_out_cancelled_orders_and_tax() {
     let board = cafe.call(&staff, "GET", "/api/rounds", None).await.body;
     assert_eq!(
         board["figures"],
-        json!({ "active": 1, "waiting": 1, "served": 0, "orderValueSen": 3540 })
+        json!({ "active": 1, "waiting": 1, "served": 0, "netSalesSen": 0 })
     );
     let outlet = cafe.call(&guest, "GET", "/api/outlet", None).await.body;
     assert_eq!(

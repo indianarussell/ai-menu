@@ -1,5 +1,5 @@
 use application::{
-    App, Here,
+    Here,
     orders::{EditRound, EditedLine, RoundAction},
 };
 use axum::{
@@ -94,10 +94,14 @@ pub struct RoundBody {
     pub session_id: Option<Uuid>,
     pub order_number: i64,
     pub table_label: String,
+    /// The label is a name to call, not a table.
+    pub is_takeaway: bool,
     pub status: Status,
     pub source: Source,
     pub lines: Vec<LineBody>,
     pub totals: TotalsBody,
+    /// The bill it is on. It can't change while that bill stands.
+    pub bill_id: Option<Uuid>,
     pub counter_note: String,
     /// The latest change made at the counter, if any.
     pub last_edit: Option<EditBody>,
@@ -113,7 +117,7 @@ pub struct RoundBody {
 
 impl RoundBody {
     pub fn new(round: OrderRound, here: &Here) -> Result<Self, ApiError> {
-        let totals = round.totals(&here.settings.pricing())?.into();
+        let totals = round.totals(&here.settings.pricing(round.is_takeaway))?.into();
         let mut lines = Vec::with_capacity(round.lines.len());
         for line in round.lines {
             lines.push(LineBody {
@@ -133,10 +137,12 @@ impl RoundBody {
             session_id: round.session.map(|session| session.0),
             order_number: round.number,
             table_label: round.table_label,
+            is_takeaway: round.is_takeaway,
             status: round.status.into(),
             source: round.source.into(),
             lines,
             totals,
+            bill_id: round.bill.map(|bill| bill.0),
             counter_note: round.counter_note,
             last_edit: round.last_edit.map(|e| EditBody { at: e.at, summary: e.summary }),
             void_reason: round.void_reason,
@@ -172,9 +178,8 @@ pub struct FiguresBody {
     pub waiting: usize,
     /// Served or completed.
     pub served: usize,
-    /// Ordered today and not cancelled, before tax and service charge. Not
-    /// sales: nobody has recorded a payment.
-    pub order_value_sen: i64,
+    /// Bills settled today, after discounts, before tax and service charge.
+    pub net_sales_sen: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -194,14 +199,14 @@ pub async fn board(
     State(state): State<AppState>,
 ) -> Result<Json<BoardBody>, ApiError> {
     let rounds = state.app.board(&here).await?;
-    let figures = App::figures(&here, &rounds)?;
+    let figures = state.app.figures(&here, &rounds).await?;
     Ok(Json(BoardBody {
         business_date: here.date.to_string(),
         figures: FiguresBody {
             active: figures.active,
             waiting: figures.waiting,
             served: figures.served,
-            order_value_sen: figures.order_value.sen(),
+            net_sales_sen: figures.net_sales.sen(),
         },
         rounds: bodies(rounds, &here)?,
     }))

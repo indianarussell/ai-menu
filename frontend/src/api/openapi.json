@@ -152,6 +152,64 @@
         }
       }
     },
+    "/api/admin/reports/sales": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sales of up to 100 trading days, both ends included.",
+        "operationId": "sales",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReportBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/settings": {
       "get": {
         "tags": [
@@ -796,6 +854,338 @@
         }
       }
     },
+    "/api/bills": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Every unpaid bill, and those settled on one day, newest first.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "description": "Bills settled on this trading day. Today when it is left out.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BillBody"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "show",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}/discount": {
+      "put": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Before anybody paid. Needs a manager's approval for the amount that comes\noff.",
+        "operationId": "discount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}/payments": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Records money that came in. The bill is settled with the last payment.",
+        "operationId": "pay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A new random ID for each payment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}/reopen": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Only before anybody paid. The orders can change again, and the next bill\ngets a new number.",
+        "operationId": "reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}/splits": {
+      "put": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Before anybody paid. The parts always add up to the bill, to the sen.",
+        "operationId": "split",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillSplitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -1029,6 +1419,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BasketBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guest/bill": {
+      "get": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "The bill of the phone's own table.",
+        "operationId": "guest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestBillBody"
                 }
               }
             }
@@ -2003,6 +2422,133 @@
         }
       }
     },
+    "/api/payments/{id}/refunds": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Gives money back after the bill was settled.",
+        "operationId": "refund",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A new random ID for each refund",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payments/{id}/void": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Takes one payment back before the bill is settled. A payment from an\nearlier shift becomes a refund in this one.",
+        "operationId": "void",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rounds": {
       "get": {
         "tags": [
@@ -2578,12 +3124,61 @@
         }
       }
     },
+    "/api/sessions/{id}/bill": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Puts every accepted order that isn't on a bill yet on a new one. Refused\nwhile an order is still waiting to be accepted.",
+        "operationId": "issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sessions/{id}/close": {
       "post": {
         "tags": [
           "tables"
         ],
-        "summary": "The party has paid and left. Its phones can't order any more. Refused while\norders are not served yet. Settling the bill replaces this in B5.",
+        "summary": "For a party that left without ordering. Others close by themselves once\neverything is served and paid. Refused while orders are not served or paid.",
         "operationId": "close",
         "parameters": [
           {
@@ -2823,6 +3418,332 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts": {
+      "get": {
+        "tags": [
+          "shifts"
+        ],
+        "summary": "The last 30, newest first.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShiftListBody"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenShiftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/current": {
+      "get": {
+        "tags": [
+          "shifts"
+        ],
+        "summary": "The shift that isn't closed yet.",
+        "operationId": "current",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShiftBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/{id}": {
+      "get": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "show",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/{id}/cash": {
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "summary": "Change from the bank, or ice paid from the drawer.",
+        "operationId": "cash",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/{id}/close": {
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/{id}/corrections": {
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "summary": "A miscount, with a manager's approval. The first count stays in the report.",
+        "operationId": "correct",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/{id}/count": {
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "summary": "What is in the drawer. Only the reply says what should have been there. No\nmore money can move in this shift afterwards.",
+        "operationId": "count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBody"
                 }
               }
             }
@@ -3270,7 +4191,10 @@
       "ApprovalActionName": {
         "type": "string",
         "enum": [
-          "void_round"
+          "void_round",
+          "discount",
+          "refund",
+          "correct_count"
         ]
       },
       "ApprovalInput": {
@@ -3582,6 +4506,258 @@
           }
         }
       },
+      "BillBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "number",
+          "label",
+          "isTakeaway",
+          "status",
+          "lines",
+          "grossSen",
+          "discountSen",
+          "totals",
+          "pricesIncludeTax",
+          "split",
+          "parts",
+          "roundingSen",
+          "dueSen",
+          "roundedMethods",
+          "payments",
+          "refunds",
+          "issuedAt",
+          "version"
+        ],
+        "properties": {
+          "discount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscountBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discountSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On lines and on the whole bill together."
+          },
+          "dueSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grossSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isTakeaway": {
+            "type": "boolean",
+            "description": "The label is a name to call, not a table."
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillLineBody"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartBody"
+            },
+            "description": "At least one. A bill that isn't divided has exactly one."
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentBody"
+            }
+          },
+          "pricesIncludeTax": {
+            "type": "boolean"
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundBody"
+            }
+          },
+          "roundedMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "description": "Methods whose last payment is rounded to 5 sen."
+          },
+          "roundingSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Only once it is settled."
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "settledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillState"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsBody"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BillLineBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderNumber",
+          "name",
+          "choices",
+          "quantity",
+          "unitPriceSen",
+          "grossSen",
+          "discountSen"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineChoiceBody"
+            }
+          },
+          "discount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscountBody",
+                "description": "The one given on this line. The bill's own discount is not in here."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grossSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "At the menu price."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unitPriceSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BillPickInput": {
+        "type": "object",
+        "required": [
+          "lineId",
+          "quantity"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "BillSplitInput": {
+        "type": "object",
+        "required": [
+          "version",
+          "split"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/BillPickInput"
+              }
+            },
+            "description": "Only with `by_item`: which dishes each person pays. Together they must\nbe the whole bill."
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Only with `equally`: from 2 to 20.",
+            "minimum": 0
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BillState": {
+        "type": "string",
+        "enum": [
+          "issued",
+          "settled",
+          "reopened"
+        ]
+      },
       "BoardBody": {
         "type": "object",
         "required": [
@@ -3626,6 +4802,63 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CashDirection": {
+        "type": "string",
+        "enum": [
+          "in",
+          "out"
+        ]
+      },
+      "CashInput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "amountSen",
+          "reason"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CashDirection"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CashMoveBody": {
+        "type": "object",
+        "required": [
+          "kind",
+          "amountSen",
+          "reason",
+          "byId",
+          "at"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CashDirection"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -3769,6 +5002,111 @@
           }
         }
       },
+      "CorrectionBody": {
+        "type": "object",
+        "required": [
+          "countedSen",
+          "differenceSen",
+          "reason",
+          "byId",
+          "at"
+        ],
+        "properties": {
+          "approvedById": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countedSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "differenceSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CorrectionInput": {
+        "type": "object",
+        "required": [
+          "countedSen",
+          "reason"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "countedSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CountBody": {
+        "type": "object",
+        "required": [
+          "countedSen",
+          "differenceSen",
+          "byId",
+          "at",
+          "report"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countedSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "differenceSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Below zero when money is missing."
+          },
+          "report": {
+            "$ref": "#/components/schemas/ReportBody"
+          }
+        }
+      },
+      "CountInput": {
+        "type": "object",
+        "required": [
+          "countedSen"
+        ],
+        "properties": {
+          "countedSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Created": {
         "type": "object",
         "required": [
@@ -3778,6 +5116,38 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "CurrentShiftBody": {
+        "type": "object",
+        "properties": {
+          "shift": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShiftBody",
+                "description": "`null` when no shift is open."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DayBody": {
+        "type": "object",
+        "required": [
+          "day",
+          "sales"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "example": "2026-12-31"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/SalesBody"
           }
         }
       },
@@ -3838,6 +5208,143 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "DinerBillBody": {
+        "type": "object",
+        "description": "What a phone shows. Without payments: how a friend paid is theirs.",
+        "required": [
+          "number",
+          "status",
+          "lines",
+          "grossSen",
+          "discountSen",
+          "totals",
+          "pricesIncludeTax",
+          "split",
+          "parts",
+          "roundingSen",
+          "dueSen"
+        ],
+        "properties": {
+          "discountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grossSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillLineBody"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartBody"
+            }
+          },
+          "pricesIncludeTax": {
+            "type": "boolean"
+          },
+          "roundingSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillState"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsBody"
+          }
+        }
+      },
+      "DiscountBody": {
+        "type": "object",
+        "description": "One of the two has a value.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "percentBp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Hundredths of a percent: 1000 is 10%.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscountInput": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "lineId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` for the whole bill."
+          },
+          "percentBp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Hundredths of a percent. Without this and without an amount, the\ndiscount is taken off again.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4360,17 +5867,17 @@
           "active",
           "waiting",
           "served",
-          "orderValueSen"
+          "netSalesSen"
         ],
         "properties": {
           "active": {
             "type": "integer",
             "minimum": 0
           },
-          "orderValueSen": {
+          "netSalesSen": {
             "type": "integer",
             "format": "int64",
-            "description": "Ordered today and not cancelled, before tax and service charge. Not\nsales: nobody has recorded a payment."
+            "description": "Bills settled today, after discounts, before tax and service charge."
           },
           "served": {
             "type": "integer",
@@ -4426,6 +5933,32 @@
           "cleaning"
         ]
       },
+      "GuestBillBody": {
+        "type": "object",
+        "required": [
+          "bills"
+        ],
+        "properties": {
+          "bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DinerBillBody"
+            },
+            "description": "Made by the cashier, paid ones too. Oldest first."
+          },
+          "estimate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TotalsBody",
+                "description": "Orders that are not on a bill yet, at today's rates. Call it an\nestimate: discounts and rounding come later."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "GuestBody": {
         "type": "object",
         "required": [
@@ -4461,6 +5994,29 @@
           "non_halal",
           "unspecified"
         ]
+      },
+      "ItemBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "quantity",
+          "netSen"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Empty when the dish has left the menu and nobody knows its category."
+          },
+          "netSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "JoinInput": {
         "type": "object",
@@ -4692,6 +6248,43 @@
         },
         "additionalProperties": false
       },
+      "Method": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "card",
+          "duitnow_qr",
+          "e_wallet",
+          "legacy_unknown"
+        ]
+      },
+      "MethodBody": {
+        "type": "object",
+        "required": [
+          "method",
+          "count",
+          "takenSen",
+          "refundedSen"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "refundedSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "takenSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Mode": {
         "type": "string",
         "enum": [
@@ -4794,6 +6387,19 @@
           "nickname": {
             "type": "string",
             "maxLength": 20
+          }
+        }
+      },
+      "OpenShiftInput": {
+        "type": "object",
+        "required": [
+          "floatSen"
+        ],
+        "properties": {
+          "floatSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The change already in the drawer."
           }
         }
       },
@@ -4909,6 +6515,7 @@
           "openingHours",
           "serviceChargeBp",
           "taxes",
+          "pricesIncludeTax",
           "kitchenUsesScreen",
           "service"
         ],
@@ -4924,6 +6531,10 @@
           },
           "openingHours": {
             "type": "string"
+          },
+          "pricesIncludeTax": {
+            "type": "boolean",
+            "description": "The prices on the menu already hold the tax."
           },
           "service": {
             "$ref": "#/components/schemas/ServiceBody"
@@ -4957,6 +6568,49 @@
           }
         }
       },
+      "PartBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "picks",
+          "amountSen",
+          "dueSen",
+          "roundedDueSen"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "guestNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`null` for shared dishes, and when the bill isn't divided by guest."
+          },
+          "name": {
+            "type": "string",
+            "description": "The nickname of a guest. Often empty."
+          },
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickBody"
+            }
+          },
+          "roundedDueSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is due with a method that rounds to 5 sen."
+          }
+        }
+      },
       "PartyBody": {
         "type": "object",
         "description": "People at one or more tables, or a takeaway.",
@@ -4969,13 +6623,32 @@
           "guests",
           "orders",
           "openOrders",
-          "totalSen"
+          "totalSen",
+          "dueSen",
+          "hasPaid"
         ],
         "properties": {
+          "billId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Waiting to be paid, if there is one."
+          },
+          "dueSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On that bill, and for orders that are not on a bill yet."
+          },
           "guests": {
             "type": "integer",
             "description": "Phones that joined.",
             "minimum": 0
+          },
+          "hasPaid": {
+            "type": "boolean",
+            "description": "It paid at least one bill."
           },
           "id": {
             "type": "string",
@@ -5010,7 +6683,8 @@
           },
           "totalSen": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Every order, as an estimate."
           }
         }
       },
@@ -5021,9 +6695,25 @@
           "label",
           "status",
           "rounds",
-          "totals"
+          "totals",
+          "dueSen",
+          "hasPaid"
         ],
         "properties": {
+          "billId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "dueSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasPaid": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -5042,7 +6732,124 @@
           },
           "totals": {
             "$ref": "#/components/schemas/TotalsBody",
-            "description": "Every order that wasn't cancelled, as one bill."
+            "description": "Every order that wasn't cancelled, as an estimate."
+          }
+        }
+      },
+      "PaymentBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "part",
+          "method",
+          "amountSen",
+          "roundingSen",
+          "changeSen",
+          "reference",
+          "createdAt",
+          "refundableSen"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was kept, after the change."
+          },
+          "changeSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "part": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position in `parts`.",
+            "minimum": 0
+          },
+          "reference": {
+            "type": "string"
+          },
+          "refundableSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much of it can still go back."
+          },
+          "roundingSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "takenById": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tenderedSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "voidReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was taken back, if it was."
+          }
+        }
+      },
+      "PaymentInput": {
+        "type": "object",
+        "required": [
+          "version",
+          "method"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Everything that is due when it is left out."
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "part": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position in `parts`.",
+            "minimum": 0
+          },
+          "reference": {
+            "type": "string",
+            "description": "Needed for DuitNow QR and e-wallets."
+          },
+          "tenderedSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The notes the diner handed over, for cash."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -5138,6 +6945,24 @@
             "type": "integer",
             "format": "int32",
             "description": "Resize the photo to this width in pixels.",
+            "minimum": 0
+          }
+        }
+      },
+      "PickBody": {
+        "type": "object",
+        "required": [
+          "lineId",
+          "quantity"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           }
         }
@@ -5239,6 +7064,69 @@
           }
         }
       },
+      "RefundBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "paymentId",
+          "method",
+          "amountSen",
+          "isUndo",
+          "reason",
+          "createdAt"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isUndo": {
+            "type": "boolean",
+            "description": "A payment that went back before the bill was settled."
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "paymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "RefundInput": {
+        "type": "object",
+        "required": [
+          "amountSen",
+          "reason"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterInput": {
         "type": "object",
         "required": [
@@ -5329,6 +7217,69 @@
           }
         }
       },
+      "ReportBody": {
+        "type": "object",
+        "required": [
+          "sales",
+          "methods",
+          "refunds",
+          "voidedPayments",
+          "voidedOrders",
+          "heldSen",
+          "heldBeforeSen",
+          "floatSen",
+          "cashInSen",
+          "cashOutSen",
+          "expectedCashSen"
+        ],
+        "properties": {
+          "cashInSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cashOutSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expectedCashSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floatSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "heldBeforeSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Taken in an earlier shift for bills settled in this one."
+          },
+          "heldSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Taken for bills that were not settled yet when the shift was counted."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodBody"
+            }
+          },
+          "refunds": {
+            "$ref": "#/components/schemas/TallyBody"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/SalesBody"
+          },
+          "voidedOrders": {
+            "$ref": "#/components/schemas/TallyBody",
+            "description": "Cancelled after the kitchen had them."
+          },
+          "voidedPayments": {
+            "$ref": "#/components/schemas/TallyBody"
+          }
+        }
+      },
       "RequestKind": {
         "type": "string",
         "enum": [
@@ -5355,6 +7306,7 @@
           "id",
           "orderNumber",
           "tableLabel",
+          "isTakeaway",
           "status",
           "source",
           "lines",
@@ -5366,6 +7318,14 @@
           "version"
         ],
         "properties": {
+          "billId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The bill it is on. It can't change while that bill stands."
+          },
           "counterNote": {
             "type": "string"
           },
@@ -5388,6 +7348,10 @@
           "isRush": {
             "type": "boolean",
             "description": "The kitchen makes it first."
+          },
+          "isTakeaway": {
+            "type": "boolean",
+            "description": "The label is a name to call, not a table."
           },
           "lastEdit": {
             "oneOf": [
@@ -5454,6 +7418,106 @@
         "properties": {
           "isRush": {
             "type": "boolean"
+          }
+        }
+      },
+      "SalesBody": {
+        "type": "object",
+        "description": "Settled bills, added up.",
+        "required": [
+          "bills",
+          "grossSen",
+          "discountSen",
+          "netSen",
+          "serviceChargeSen",
+          "taxes",
+          "totalSen",
+          "roundingSen"
+        ],
+        "properties": {
+          "bills": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "discountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grossSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "At menu prices."
+          },
+          "netSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Without service charge and tax."
+          },
+          "roundingSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "From rounding cash to 5 sen."
+          },
+          "serviceChargeSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxBody"
+            },
+            "description": "What to pay to the tax office, by class and rate."
+          },
+          "totalSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SalesReportBody": {
+        "type": "object",
+        "required": [
+          "sales",
+          "days",
+          "categories",
+          "dishes",
+          "methods",
+          "refunds"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemBody"
+            },
+            "description": "Best first."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayBody"
+            },
+            "description": "Only days with sales."
+          },
+          "dishes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemBody"
+            }
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodBody"
+            }
+          },
+          "refunds": {
+            "$ref": "#/components/schemas/TallyBody"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/SalesBody"
           }
         }
       },
@@ -5590,6 +7654,9 @@
           "foodTaxBp",
           "alcoholTaxBp",
           "serviceChargeBp",
+          "serviceChargeOnTakeaway",
+          "pricesIncludeTax",
+          "roundedMethods",
           "kitchenUsesScreen",
           "kitchenLanguage",
           "staffOpenTables",
@@ -5638,13 +7705,27 @@
           "openingHours": {
             "type": "string"
           },
+          "pricesIncludeTax": {
+            "type": "boolean"
+          },
           "receiptNote": {
             "type": "string"
+          },
+          "roundedMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "description": "Whose last payment is rounded to 5 sen."
           },
           "serviceChargeBp": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "serviceChargeOnTakeaway": {
+            "type": "boolean",
+            "description": "Off: only people at a table pay it."
           },
           "sstNumber": {
             "type": "string",
@@ -5660,6 +7741,125 @@
             "description": "The version these settings were read at."
           }
         }
+      },
+      "ShiftBody": {
+        "type": "object",
+        "description": "While `count` is missing nothing here says how much cash is expected.",
+        "required": [
+          "id",
+          "status",
+          "floatSen",
+          "openedById",
+          "openedAt",
+          "payments",
+          "moves",
+          "corrections"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorrectionBody"
+            },
+            "description": "Oldest first. The last one counts."
+          },
+          "count": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CountBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "floatSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashMoveBody"
+            }
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedById": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payments": {
+            "type": "integer",
+            "description": "Payments taken so far.",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftState"
+          }
+        }
+      },
+      "ShiftListBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "openedById",
+          "openedAt"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "netSen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Once it is counted."
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedById": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftState"
+          }
+        }
+      },
+      "ShiftState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "counted",
+          "closed"
+        ]
       },
       "SignIn": {
         "type": "object",
@@ -5724,6 +7924,15 @@
           "ai_waiter",
           "staff",
           "imported"
+        ]
+      },
+      "Split": {
+        "type": "string",
+        "enum": [
+          "whole",
+          "equally",
+          "by_guest",
+          "by_item"
         ]
       },
       "SplitInput": {
@@ -5969,6 +8178,24 @@
           "zoneId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TallyBody": {
+        "type": "object",
+        "required": [
+          "count",
+          "amountSen"
+        ],
+        "properties": {
+          "amountSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -6226,6 +8453,24 @@
           "closed",
           "merged"
         ]
+      },
+      "VoidInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "WaitBody": {
         "type": "object",

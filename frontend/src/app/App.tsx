@@ -12,6 +12,7 @@ const SettingsPage = lazy(() => import('../features/admin/SettingsPage'));
 const TablesPage = lazy(() => import('../features/admin/TablesPage'));
 const QrCardsPage = lazy(() => import('../features/tables/QrCardsPage'));
 const StaffPage = lazy(() => import('../features/admin/StaffPage'));
+const ReportsPage = lazy(() => import('../features/admin/ReportsPage'));
 const AuditPage = lazy(() => import('../features/admin/AuditPage'));
 const StaffGate = lazy(() => import('../features/staff/StaffGate'));
 
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="/counter/qr-cards" element={<QrCardsPage />} />
             <Route path="/admin/tables" element={<TablesPage />} />
             <Route path="/admin/staff" element={<StaffPage />} />
+            <Route path="/admin/reports" element={<ReportsPage />} />
             <Route path="/admin/audit" element={<AuditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/menu" replace />} />

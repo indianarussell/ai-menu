@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Plus } from 'lucide-react';
-import { request, type Category, type Names, type Settings } from '../../api/client';
+import { request, type Category, type Names, type PayMethod, type Settings } from '../../api/client';
 import { useMenu } from '../../api/queries';
 import { problemText, useSettings, useStaffChange } from '../../api/staff';
 import { LANGUAGES, useLanguage, useTexts } from '../../i18n';
 import { kitchenTexts } from '../../i18n/kitchen';
+import { moneyTexts } from '../../i18n/money';
 import { tableTexts } from '../../i18n/tables';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { parseSen } from '../../shared/money';
@@ -15,6 +16,8 @@ import AdminLayout, { Section } from './AdminLayout';
 import Stations from './Stations';
 
 const TABLE_RULES = ['staffOpenTables', 'cleaningStep'] as const;
+const BILL_RULES = ['pricesIncludeTax', 'serviceChargeOnTakeaway'] as const;
+const METHODS: PayMethod[] = ['cash', 'card', 'duitnow_qr', 'e_wallet'];
 
 /** Everything as text while it is being typed. */
 type Draft = Record<TextKey | RateKey | PlaceKey, string>;
@@ -64,12 +67,16 @@ function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify
   const t = useTexts(staffTexts);
   const tables = useTexts(tableTexts);
   const kitchen = useTexts(kitchenTexts);
+  const money = useTexts(moneyTexts);
   const [draft, setDraft] = useState(() => toDraft(settings));
   const [rules, setRules] = useState({
     staffOpenTables: settings.staffOpenTables,
     cleaningStep: settings.cleaningStep,
     kitchenUsesScreen: settings.kitchenUsesScreen,
     kitchenLanguage: settings.kitchenLanguage,
+    pricesIncludeTax: settings.pricesIncludeTax,
+    serviceChargeOnTakeaway: settings.serviceChargeOnTakeaway,
+    roundedMethods: settings.roundedMethods,
   });
   const save = useStaffChange('settings', (input: Settings) =>
     request('/admin/settings', { method: 'PUT', body: input }),
@@ -121,6 +128,46 @@ function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify
           <Field label={t('foodTax')}>{input('foodTaxBp', { inputMode: 'decimal' })}</Field>
           <Field label={t('alcoholTax')}>{input('alcoholTaxBp', { inputMode: 'decimal' })}</Field>
         </div>
+      </Section>
+      <Section title={money('roundingSection')}>
+        {BILL_RULES.map((rule) => (
+          <label key={rule} className="flex cursor-pointer items-start gap-2.5 text-[13px] font-semibold">
+            <input
+              type="checkbox"
+              checked={rules[rule]}
+              onChange={(e) => setRules((before) => ({ ...before, [rule]: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 accent-[#C2532B]"
+            />
+            <span>
+              {money(rule)}
+              <span className="mt-0.5 block text-[12px] font-normal text-muted">{money(`${rule}Hint`)}</span>
+            </span>
+          </label>
+        ))}
+        <fieldset>
+          <legend className="text-[13px] font-semibold">{money('roundedMethods')}</legend>
+          <p className="mt-0.5 text-[12px] text-muted">{money('roundedMethodsHint')}</p>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+            {METHODS.map((method) => (
+              <label key={method} className="flex cursor-pointer items-center gap-2 text-[13px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={rules.roundedMethods.includes(method)}
+                  onChange={(e) =>
+                    setRules((before) => ({
+                      ...before,
+                      roundedMethods: METHODS.filter((other) =>
+                        other === method ? e.target.checked : before.roundedMethods.includes(other),
+                      ),
+                    }))
+                  }
+                  className="h-4 w-4 accent-[#C2532B]"
+                />
+                {money(method)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       </Section>
       <Section title={t('weatherSection')} hint={t('weatherHint')}>
         <div className="grid gap-3 sm:grid-cols-3">

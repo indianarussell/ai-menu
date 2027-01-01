@@ -4,6 +4,8 @@ import type { PersonName, SignedIn } from '../../api/client';
 export type Me = SignedIn & {
   /** Whether to offer something. The server checks every action again. */
   can: (permission: string) => boolean;
+  /** Everyone who can sign in here. */
+  people: PersonName[];
   /** Managers who can approve on this device. */
   managers: PersonName[];
 };

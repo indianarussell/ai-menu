@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useOutlet } from '../../api/queries';
 import { useTexts } from '../../i18n';
+import { moneyTexts } from '../../i18n/money';
 import { peopleTexts } from '../../i18n/people';
 import { staffTexts } from '../../i18n/staff';
 import { useMe } from '../staff/me';
@@ -11,6 +12,7 @@ const PAGES = [
   { to: '/admin/settings', label: 'navSettings' },
   { to: '/admin/tables', label: 'navTables' },
   { to: '/admin/staff', label: 'navStaff' },
+  { to: '/admin/reports', label: 'navReports' },
   { to: '/admin/audit', label: 'navLog' },
 ] as const;
 
@@ -20,6 +22,7 @@ type Props = { title: string; hint: string; toast: string | null; children: Reac
 export default function AdminLayout({ title, hint, toast, children }: Props) {
   const t = useTexts(staffTexts);
   const people = useTexts(peopleTexts);
+  const money = useTexts(moneyTexts);
   const { can } = useMe();
   const { data: outlet } = useOutlet();
 
@@ -57,7 +60,7 @@ export default function AdminLayout({ title, hint, toast, children }: Props) {
                   }`
                 }
               >
-                {people(label)}
+                {label === 'navReports' ? money(label) : people(label)}
               </NavLink>
             ))}
           </nav>

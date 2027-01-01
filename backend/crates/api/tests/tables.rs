@@ -3,7 +3,6 @@
 mod support;
 
 use axum::http::{Request, StatusCode};
-use domain::{Payment, PaymentId, RoundId};
 use serde_json::{Value, json};
 use support::{Cafe, Person, Reply, cafe, cookie_from, finish};
 use uuid::Uuid;
@@ -30,22 +29,6 @@ async fn state_of(cafe: &Cafe, staff: &Person, table: &str) -> Value {
 async fn act(cafe: &Cafe, staff: &Person, party: &Value, action: &str, body: Value) -> Reply {
     let path = format!("/api/sessions/{}/{action}", party["id"].as_str().unwrap());
     cafe.call(staff, "POST", &path, Some(body)).await
-}
-
-async fn serve(cafe: &Cafe, staff: &Person, round: &Value) {
-    let mut version = cafe.get(staff, "/api/rounds").await["rounds"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|other| other["id"] == round["id"])
-        .unwrap()["version"]
-        .clone();
-    for step in ["accept", "ready", "serve"] {
-        let path = format!("/api/rounds/{}/{step}", round["id"].as_str().unwrap());
-        let reply = cafe.call(staff, "POST", &path, Some(json!({ "version": version }))).await;
-        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
-        version = reply.body["version"].clone();
-    }
 }
 
 fn lines(basket: &Value) -> usize {
@@ -178,7 +161,8 @@ async fn a_closed_table_takes_no_more_orders() {
         (&early.body["code"], &early.body["field"]),
         (&json!("rule_violation"), &json!("open_orders"))
     );
-    serve(&cafe, &staff, &round).await;
+    let path = format!("/api/rounds/{}/cancel", round["id"].as_str().unwrap());
+    cafe.call(&staff, "POST", &path, Some(json!({ "version": 1, "reason": "They left" }))).await;
     assert_eq!(act(&cafe, &staff, &there, "close", json!({})).await.status, StatusCode::NO_CONTENT);
 
     // At home, an hour later.
@@ -340,33 +324,6 @@ async fn merged_tables_share_one_bill_and_one_basket() {
     let late = cafe.guest_at("5").await;
     assert_eq!(cafe.get(&late, SEAT).await["tableLabel"], "4 + 5");
     assert_eq!(cafe.get(&staff, FLOOR).await["parties"].as_array().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn a_paid_table_can_not_be_merged() {
-    let cafe = cafe().await;
-    let staff = cafe.staff().await;
-    let round = cafe.order(&cafe.guest_at("4").await).await;
-    cafe.guest_at("5").await;
-    let id: Uuid = serde_json::from_value(round["id"].clone()).unwrap();
-    let session = cafe.db.session().await.unwrap();
-    let paid = Payment {
-        id: PaymentId::generate(),
-        round: Some(RoundId(id)),
-        method: "cash".into(),
-        amount: domain::MoneySen::new(100),
-        business_date: domain::BusinessDate::from_date(chrono::Utc::now().date_naive()),
-        created_at: chrono::Utc::now(),
-    };
-    use application::UnitOfWork;
-    session.payments().insert(cafe.outlet, &paid).await.unwrap();
-    let (four, five) = (party(&cafe, &staff, "4").await, party(&cafe, &staff, "5").await);
-    let reply = act(&cafe, &staff, &five, "merge", json!({ "fromId": four["id"] })).await;
-    assert_eq!(
-        (reply.status, &reply.body["field"]),
-        (StatusCode::UNPROCESSABLE_ENTITY, &json!("already_paid"))
-    );
-    assert_eq!(party(&cafe, &staff, "4").await["label"], "4");
 }
 
 /// The race from the requirements, many times over: whichever comes first,

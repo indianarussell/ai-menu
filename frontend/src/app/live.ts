@@ -29,6 +29,8 @@ const KEYS: Record<string, string[]> = {
   'tables.changed': ['tables', 'rounds'],
   'menu.changed': ['menu', 'basket'],
   'service.changed': ['outlet', 'basket'],
+  'bill.changed': ['bills', 'bill', 'tables', 'rounds', 'reports'],
+  'shift.changed': ['shifts'],
   'staff.changed': ['door', 'people', 'devices'],
   'settings.changed': ['outlet', 'basket', 'settings', 'rounds', 'tables', 'weather', 'kitchen'],
 };

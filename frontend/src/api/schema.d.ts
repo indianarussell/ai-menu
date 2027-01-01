@@ -71,6 +71,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/reports/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sales of up to 100 trading days, both ends included. */
+        get: operations["sales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings": {
         parameters: {
             query?: never;
@@ -254,6 +271,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every unpaid bill, and those settled on one day, newest first. */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bills/{id}/discount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Before anybody paid. Needs a manager's approval for the amount that comes
+         *     off.
+         */
+        put: operations["discount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bills/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records money that came in. The bill is settled with the last payment. */
+        post: operations["pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bills/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Only before anybody paid. The orders can change again, and the next bill
+         *     gets a new number.
+         */
+        post: operations["reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bills/{id}/splits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Before anybody paid. The parts always add up to the bill, to the sen. */
+        put: operations["split"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -337,6 +461,23 @@ export interface paths {
         post?: never;
         /** Takes out everyone's dishes that can no longer be ordered. */
         delete: operations["remove_sold_out"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guest/bill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The bill of the phone's own table. */
+        get: operations["guest"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -724,6 +865,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/payments/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives money back after the bill was settled. */
+        post: operations["refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takes one payment back before the bill is settled. A payment from an
+         *     earlier shift becomes a refund in this one.
+         */
+        post: operations["void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rounds": {
         parameters: {
             query?: never;
@@ -919,6 +1097,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{id}/bill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Puts every accepted order that isn't on a bill yet on a new one. Refused
+         *     while an order is still waiting to be accepted.
+         */
+        post: operations["issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{id}/close": {
         parameters: {
             query?: never;
@@ -929,8 +1127,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The party has paid and left. Its phones can't order any more. Refused while
-         *     orders are not served yet. Settling the bill replaces this in B5.
+         * For a party that left without ordering. Others close by themselves once
+         *     everything is served and paid. Refused while orders are not served or paid.
          */
         post: operations["close"];
         delete?: never;
@@ -1001,6 +1199,126 @@ export interface paths {
         put?: never;
         /** Moves chosen lines to a new party. The two bills add up to the old one. */
         post: operations["split"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 30, newest first. */
+        get: operations["list"];
+        put?: never;
+        post: operations["open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shift that isn't closed yet. */
+        get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts/{id}/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change from the bank, or ice paid from the drawer. */
+        post: operations["cash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A miscount, with a manager's approval. The first count stays in the report. */
+        post: operations["correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shifts/{id}/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What is in the drawer. Only the reply says what should have been there. No
+         *     more money can move in this shift afterwards.
+         */
+        post: operations["count"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1217,7 +1535,7 @@ export interface components {
             newPrices: components["schemas"]["NewPriceBody"][];
         };
         /** @enum {string} */
-        ApprovalActionName: "void_round";
+        ApprovalActionName: "void_round" | "discount" | "refund" | "correct_count";
         ApprovalInput: {
             action: components["schemas"]["ApprovalActionName"];
             /**
@@ -1331,6 +1649,92 @@ export interface components {
             quantity: number;
             wanted?: components["schemas"]["Wanted"];
         };
+        BillBody: {
+            discount?: components["schemas"]["DiscountBody"] | null;
+            /**
+             * Format: int64
+             * @description On lines and on the whole bill together.
+             */
+            discountSen: number;
+            /** Format: int64 */
+            dueSen: number;
+            /** Format: int64 */
+            grossSen: number;
+            /** Format: uuid */
+            id: string;
+            /** @description The label is a name to call, not a table. */
+            isTakeaway: boolean;
+            /** Format: date-time */
+            issuedAt: string;
+            label: string;
+            lines: components["schemas"]["BillLineBody"][];
+            /** Format: int64 */
+            number: number;
+            /** @description At least one. A bill that isn't divided has exactly one. */
+            parts: components["schemas"]["PartBody"][];
+            payments: components["schemas"]["PaymentBody"][];
+            pricesIncludeTax: boolean;
+            refunds: components["schemas"]["RefundBody"][];
+            /** @description Methods whose last payment is rounded to 5 sen. */
+            roundedMethods: components["schemas"]["Method"][];
+            /**
+             * Format: int64
+             * @description Only once it is settled.
+             */
+            roundingSen: number;
+            /** Format: uuid */
+            sessionId: string;
+            /** Format: date-time */
+            settledAt?: string | null;
+            split: components["schemas"]["Split"];
+            status: components["schemas"]["BillState"];
+            totals: components["schemas"]["TotalsBody"];
+            /** Format: int32 */
+            version: number;
+        };
+        BillLineBody: {
+            choices: components["schemas"]["LineChoiceBody"][];
+            discount?: components["schemas"]["DiscountBody"] | null;
+            /** Format: int64 */
+            discountSen: number;
+            /**
+             * Format: int64
+             * @description At the menu price.
+             */
+            grossSen: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            orderNumber: number;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int64 */
+            unitPriceSen: number;
+        };
+        BillPickInput: {
+            /** Format: uuid */
+            lineId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        BillSplitInput: {
+            /**
+             * @description Only with `by_item`: which dishes each person pays. Together they must
+             *     be the whole bill.
+             */
+            parts?: components["schemas"]["BillPickInput"][][];
+            /**
+             * Format: int32
+             * @description Only with `equally`: from 2 to 20.
+             */
+            people?: number;
+            split: components["schemas"]["Split"];
+            /** Format: int32 */
+            version: number;
+        };
+        /** @enum {string} */
+        BillState: "issued" | "settled" | "reopened";
         BoardBody: {
             /** @example 2026-12-31 */
             businessDate: string;
@@ -1346,6 +1750,24 @@ export interface components {
             reason: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @enum {string} */
+        CashDirection: "in" | "out";
+        CashInput: {
+            /** Format: int64 */
+            amountSen: number;
+            kind: components["schemas"]["CashDirection"];
+            reason: string;
+        };
+        CashMoveBody: {
+            /** Format: int64 */
+            amountSen: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            byId: string;
+            kind: components["schemas"]["CashDirection"];
+            reason: string;
         };
         CategoryBody: {
             /** Format: uuid */
@@ -1390,9 +1812,55 @@ export interface components {
             name: string;
             nameIn?: components["schemas"]["Names"];
         };
+        CorrectionBody: {
+            /** Format: uuid */
+            approvedById?: string | null;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            byId: string;
+            /** Format: int64 */
+            countedSen: number;
+            /** Format: int64 */
+            differenceSen: number;
+            reason: string;
+        };
+        CorrectionInput: {
+            /** Format: uuid */
+            approvalId?: string | null;
+            /** Format: int64 */
+            countedSen: number;
+            reason: string;
+        };
+        CountBody: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            byId: string;
+            /** Format: int64 */
+            countedSen: number;
+            /**
+             * Format: int64
+             * @description Below zero when money is missing.
+             */
+            differenceSen: number;
+            report: components["schemas"]["ReportBody"];
+        };
+        CountInput: {
+            /** Format: int64 */
+            countedSen: number;
+        };
         Created: {
             /** Format: uuid */
             id: string;
+        };
+        CurrentShiftBody: {
+            shift?: components["schemas"]["ShiftBody"] | null;
+        };
+        DayBody: {
+            /** @example 2026-12-31 */
+            day: string;
+            sales: components["schemas"]["SalesBody"];
         };
         Dependency: {
             connected: boolean;
@@ -1413,6 +1881,56 @@ export interface components {
             name: string;
             /** Format: uuid */
             signedInStaffId?: string | null;
+        };
+        /** @description What a phone shows. Without payments: how a friend paid is theirs. */
+        DinerBillBody: {
+            /** Format: int64 */
+            discountSen: number;
+            /** Format: int64 */
+            dueSen: number;
+            /** Format: int64 */
+            grossSen: number;
+            lines: components["schemas"]["BillLineBody"][];
+            /** Format: int64 */
+            number: number;
+            parts: components["schemas"]["PartBody"][];
+            pricesIncludeTax: boolean;
+            /** Format: int64 */
+            roundingSen: number;
+            split: components["schemas"]["Split"];
+            status: components["schemas"]["BillState"];
+            totals: components["schemas"]["TotalsBody"];
+        };
+        /** @description One of the two has a value. */
+        DiscountBody: {
+            /** Format: int64 */
+            amountSen?: number | null;
+            /**
+             * Format: int32
+             * @description Hundredths of a percent: 1000 is 10%.
+             */
+            percentBp?: number | null;
+            reason: string;
+        };
+        DiscountInput: {
+            /** Format: int64 */
+            amountSen?: number | null;
+            /** Format: uuid */
+            approvalId?: string | null;
+            /**
+             * Format: uuid
+             * @description `null` for the whole bill.
+             */
+            lineId?: string | null;
+            /**
+             * Format: int32
+             * @description Hundredths of a percent. Without this and without an amount, the
+             *     discount is taken off again.
+             */
+            percentBp?: number | null;
+            reason?: string;
+            /** Format: int32 */
+            version: number;
         };
         DishBody: {
             aliases: string[];
@@ -1586,10 +2104,9 @@ export interface components {
             active: number;
             /**
              * Format: int64
-             * @description Ordered today and not cancelled, before tax and service charge. Not
-             *     sales: nobody has recorded a payment.
+             * @description Bills settled today, after discounts, before tax and service charge.
              */
-            orderValueSen: number;
+            netSalesSen: number;
             /** @description Served or completed. */
             served: number;
             waiting: number;
@@ -1602,6 +2119,11 @@ export interface components {
         };
         /** @enum {string} */
         FreeState: "vacant" | "reserved" | "cleaning";
+        GuestBillBody: {
+            /** @description Made by the cashier, paid ones too. Oldest first. */
+            bills: components["schemas"]["DinerBillBody"][];
+            estimate?: components["schemas"]["TotalsBody"] | null;
+        };
         GuestBody: {
             colour: components["schemas"]["Colour"];
             /** Format: uuid */
@@ -1616,6 +2138,14 @@ export interface components {
         };
         /** @enum {string} */
         Halal: "certified" | "muslim_friendly" | "non_halal" | "unspecified";
+        ItemBody: {
+            /** @description Empty when the dish has left the menu and nobody knows its category. */
+            name: string;
+            /** Format: int64 */
+            netSen: number;
+            /** Format: int32 */
+            quantity: number;
+        };
         JoinInput: {
             /** @description The last part of the address in the table's QR code. */
             qrKey: string;
@@ -1692,6 +2222,17 @@ export interface components {
             mood?: components["schemas"]["MoodName"] | null;
         };
         /** @enum {string} */
+        Method: "cash" | "card" | "duitnow_qr" | "e_wallet" | "legacy_unknown";
+        MethodBody: {
+            /** Format: int32 */
+            count: number;
+            method: components["schemas"]["Method"];
+            /** Format: int64 */
+            refundedSen: number;
+            /** Format: int64 */
+            takenSen: number;
+        };
+        /** @enum {string} */
         Mode: "live" | "basic";
         /** @enum {string} */
         MoodName: "hot" | "rainy" | "evening";
@@ -1722,6 +2263,13 @@ export interface components {
         };
         NicknameInput: {
             nickname: string;
+        };
+        OpenShiftInput: {
+            /**
+             * Format: int64
+             * @description The change already in the drawer.
+             */
+            floatSen: number;
         };
         OpenedBody: {
             /** Format: uuid */
@@ -1765,6 +2313,8 @@ export interface components {
             kitchenUsesScreen: boolean;
             name: string;
             openingHours: string;
+            /** @description The prices on the menu already hold the tax. */
+            pricesIncludeTax: boolean;
             service: components["schemas"]["ServiceBody"];
             /** Format: int32 */
             serviceChargeBp: number;
@@ -1775,10 +2325,41 @@ export interface components {
             name: string;
             pin: string;
         };
+        PartBody: {
+            /** Format: int64 */
+            amountSen: number;
+            /** Format: int64 */
+            dueSen: number;
+            /**
+             * Format: int32
+             * @description `null` for shared dishes, and when the bill isn't divided by guest.
+             */
+            guestNumber?: number | null;
+            /** @description The nickname of a guest. Often empty. */
+            name: string;
+            picks: components["schemas"]["PickBody"][];
+            /**
+             * Format: int64
+             * @description What is due with a method that rounds to 5 sen.
+             */
+            roundedDueSen: number;
+        };
         /** @description People at one or more tables, or a takeaway. */
         PartyBody: {
+            /**
+             * Format: uuid
+             * @description Waiting to be paid, if there is one.
+             */
+            billId?: string | null;
+            /**
+             * Format: int64
+             * @description On that bill, and for orders that are not on a bill yet.
+             */
+            dueSen: number;
             /** @description Phones that joined. */
             guests: number;
+            /** @description It paid at least one bill. */
+            hasPaid: boolean;
             /** Format: uuid */
             id: string;
             label: string;
@@ -1790,17 +2371,80 @@ export interface components {
             status: components["schemas"]["VisitStatus"];
             /** @description Empty for takeaway. */
             tableIds: string[];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Every order, as an estimate.
+             */
             totalSen: number;
         };
         PartyDetailBody: {
+            /** Format: uuid */
+            billId?: string | null;
+            /** Format: int64 */
+            dueSen: number;
+            hasPaid: boolean;
             /** Format: uuid */
             id: string;
             label: string;
             rounds: components["schemas"]["RoundBody"][];
             status: components["schemas"]["VisitStatus"];
-            /** @description Every order that wasn't cancelled, as one bill. */
+            /** @description Every order that wasn't cancelled, as an estimate. */
             totals: components["schemas"]["TotalsBody"];
+        };
+        PaymentBody: {
+            /**
+             * Format: int64
+             * @description What was kept, after the change.
+             */
+            amountSen: number;
+            /** Format: int64 */
+            changeSen: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["Method"];
+            /**
+             * Format: int32
+             * @description Position in `parts`.
+             */
+            part: number;
+            reference: string;
+            /**
+             * Format: int64
+             * @description How much of it can still go back.
+             */
+            refundableSen: number;
+            /** Format: int64 */
+            roundingSen: number;
+            /** Format: uuid */
+            takenById?: string | null;
+            /** Format: int64 */
+            tenderedSen?: number | null;
+            /** @description Why it was taken back, if it was. */
+            voidReason?: string | null;
+        };
+        PaymentInput: {
+            /**
+             * Format: int64
+             * @description Everything that is due when it is left out.
+             */
+            amountSen?: number | null;
+            method: components["schemas"]["Method"];
+            /**
+             * Format: int32
+             * @description Position in `parts`.
+             */
+            part?: number;
+            /** @description Needed for DuitNow QR and e-wallets. */
+            reference?: string;
+            /**
+             * Format: int64
+             * @description The notes the diner handed over, for cash.
+             */
+            tenderedSen?: number | null;
+            /** Format: int32 */
+            version: number;
         };
         PersonBody: {
             /** Format: uuid */
@@ -1834,6 +2478,12 @@ export interface components {
              * @description Resize the photo to this width in pixels.
              */
             width: number;
+        };
+        PickBody: {
+            /** Format: uuid */
+            lineId: string;
+            /** Format: int32 */
+            quantity: number;
         };
         PickInput: {
             /** Format: uuid */
@@ -1876,6 +2526,27 @@ export interface components {
             outletConfigured: boolean;
             ready: boolean;
         };
+        RefundBody: {
+            /** Format: int64 */
+            amountSen: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @description A payment that went back before the bill was settled. */
+            isUndo: boolean;
+            method: components["schemas"]["Method"];
+            /** Format: uuid */
+            paymentId: string;
+            reason: string;
+        };
+        RefundInput: {
+            /** Format: int64 */
+            amountSen: number;
+            /** Format: uuid */
+            approvalId?: string | null;
+            reason: string;
+        };
         RegisterInput: {
             /** @description Eight characters from the owner's screen, or from `posctl setup-code`. */
             code: string;
@@ -1897,11 +2568,42 @@ export interface components {
             suggestedItemIds: string[];
             text: string;
         };
+        ReportBody: {
+            /** Format: int64 */
+            cashInSen: number;
+            /** Format: int64 */
+            cashOutSen: number;
+            /** Format: int64 */
+            expectedCashSen: number;
+            /** Format: int64 */
+            floatSen: number;
+            /**
+             * Format: int64
+             * @description Taken in an earlier shift for bills settled in this one.
+             */
+            heldBeforeSen: number;
+            /**
+             * Format: int64
+             * @description Taken for bills that were not settled yet when the shift was counted.
+             */
+            heldSen: number;
+            methods: components["schemas"]["MethodBody"][];
+            refunds: components["schemas"]["TallyBody"];
+            sales: components["schemas"]["SalesBody"];
+            /** @description Cancelled after the kitchen had them. */
+            voidedOrders: components["schemas"]["TallyBody"];
+            voidedPayments: components["schemas"]["TallyBody"];
+        };
         /** @enum {string} */
         RequestKind: "waiter" | "water" | "cutlery" | "baby_chair" | "clear_table" | "bill";
         /** @enum {string} */
         RoleName: "owner" | "cashier" | "waiter" | "kitchen";
         RoundBody: {
+            /**
+             * Format: uuid
+             * @description The bill it is on. It can't change while that bill stands.
+             */
+            billId?: string | null;
             counterNote: string;
             /** Format: date-time */
             createdAt: string;
@@ -1914,6 +2616,8 @@ export interface components {
             id: string;
             /** @description The kitchen makes it first. */
             isRush: boolean;
+            /** @description The label is a name to call, not a table. */
+            isTakeaway: boolean;
             lastEdit?: components["schemas"]["EditBody"] | null;
             lines: components["schemas"]["LineBody"][];
             /** Format: int64 */
@@ -1935,6 +2639,44 @@ export interface components {
         };
         RushInput: {
             isRush: boolean;
+        };
+        /** @description Settled bills, added up. */
+        SalesBody: {
+            /** Format: int32 */
+            bills: number;
+            /** Format: int64 */
+            discountSen: number;
+            /**
+             * Format: int64
+             * @description At menu prices.
+             */
+            grossSen: number;
+            /**
+             * Format: int64
+             * @description Without service charge and tax.
+             */
+            netSen: number;
+            /**
+             * Format: int64
+             * @description From rounding cash to 5 sen.
+             */
+            roundingSen: number;
+            /** Format: int64 */
+            serviceChargeSen: number;
+            /** @description What to pay to the tax office, by class and rate. */
+            taxes: components["schemas"]["TaxBody"][];
+            /** Format: int64 */
+            totalSen: number;
+        };
+        SalesReportBody: {
+            /** @description Best first. */
+            categories: components["schemas"]["ItemBody"][];
+            /** @description Only days with sales. */
+            days: components["schemas"]["DayBody"][];
+            dishes: components["schemas"]["ItemBody"][];
+            methods: components["schemas"]["MethodBody"][];
+            refunds: components["schemas"]["TallyBody"];
+            sales: components["schemas"]["SalesBody"];
         };
         /** @description The table this phone sits at. */
         SeatBody: {
@@ -2004,9 +2746,14 @@ export interface components {
             longitude: number;
             name: string;
             openingHours: string;
+            pricesIncludeTax: boolean;
             receiptNote: string;
+            /** @description Whose last payment is rounded to 5 sen. */
+            roundedMethods: components["schemas"]["Method"][];
             /** Format: int32 */
             serviceChargeBp: number;
+            /** @description Off: only people at a table pay it. */
+            serviceChargeOnTakeaway: boolean;
             /** @description No tax is charged or shown while this is empty. */
             sstNumber: string;
             /** @description Off: scanning a free table opens it. On: staff open it first. */
@@ -2017,6 +2764,44 @@ export interface components {
              */
             version: number;
         };
+        /** @description While `count` is missing nothing here says how much cash is expected. */
+        ShiftBody: {
+            /** Format: date-time */
+            closedAt?: string | null;
+            /** @description Oldest first. The last one counts. */
+            corrections: components["schemas"]["CorrectionBody"][];
+            count?: components["schemas"]["CountBody"] | null;
+            /** Format: int64 */
+            floatSen: number;
+            /** Format: uuid */
+            id: string;
+            moves: components["schemas"]["CashMoveBody"][];
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: uuid */
+            openedById: string;
+            /** @description Payments taken so far. */
+            payments: number;
+            status: components["schemas"]["ShiftState"];
+        };
+        ShiftListBody: {
+            /** Format: date-time */
+            closedAt?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Once it is counted.
+             */
+            netSen?: number | null;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: uuid */
+            openedById: string;
+            status: components["schemas"]["ShiftState"];
+        };
+        /** @enum {string} */
+        ShiftState: "open" | "counted" | "closed";
         SignIn: {
             pin: string;
             /** Format: uuid */
@@ -2035,6 +2820,8 @@ export interface components {
         };
         /** @enum {string} */
         Source: "qr" | "ai_waiter" | "staff" | "imported";
+        /** @enum {string} */
+        Split: "whole" | "equally" | "by_guest" | "by_item";
         SplitInput: {
             lines: components["schemas"]["PickInput"][];
             to: components["schemas"]["PlaceInput"];
@@ -2119,6 +2906,12 @@ export interface components {
             labels: string[];
             /** Format: uuid */
             zoneId: string;
+        };
+        TallyBody: {
+            /** Format: int64 */
+            amountSen: number;
+            /** Format: int32 */
+            count: number;
         };
         /** @enum {string} */
         Tax: "fnb" | "alcohol_tobacco" | "none";
@@ -2211,6 +3004,11 @@ export interface components {
         };
         /** @enum {string} */
         VisitStatus: "open" | "bill_requested" | "closed" | "merged";
+        VoidInput: {
+            /** Format: uuid */
+            approvalId?: string | null;
+            reason: string;
+        };
         /** @description An estimate, in minutes. Say so wherever it is shown. */
         WaitBody: {
             /** Format: int32 */
@@ -2388,6 +3186,44 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sales: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReportBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2952,6 +3788,238 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: {
+                /** @description Bills settled on this trading day. Today when it is left out. */
+                date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    pay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A new random ID for each payment */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seen"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    split: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillSplitInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listen: {
         parameters: {
             query?: never;
@@ -3147,6 +4215,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BasketBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    guest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestBillBody"];
                 };
             };
             401: {
@@ -3967,6 +5062,91 @@ export interface operations {
             };
         };
     };
+    refund: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A new random ID for each refund */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     board: {
         parameters: {
             query?: never;
@@ -4397,6 +5577,43 @@ export interface operations {
             };
         };
     };
+    issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     close: {
         parameters: {
             query?: never;
@@ -4575,6 +5792,254 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftListBody"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenShiftInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentShiftBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftBody"];
                 };
             };
             422: {

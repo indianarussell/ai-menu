@@ -169,6 +169,8 @@ const texts: Partial<Record<GuestText, string>> = {
   paused: '厨房暂停接单。',
   pausedHint: '您的购物篮已保留。请几分钟后再试，或询问店员。',
   orderAgain: '再点一次',
+  viewBill: '查看账单',
+  billMade: '账单已开出。如需加点，请联系店员。',
   againToast: '已加入，发送前请检查购物篮。',
   againLeftOut: '暂时没有：{names}。',
   againNewPrice: '价格有变：{names}。',

@@ -14,6 +14,7 @@ import type { Round } from '../../api/client';
 import type { RoundStep } from '../../api/staff';
 import { useTexts } from '../../i18n';
 import { kitchenTexts } from '../../i18n/kitchen';
+import { moneyTexts } from '../../i18n/money';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { ChoiceList } from '../../shared/ChoicePicker';
 import { formatElapsed, minutesSince } from '../../shared/elapsed';
@@ -82,6 +83,7 @@ export default memo(function OrderTicket({
 }: Props) {
   const t = useTexts(staffTexts);
   const kitchen = useTexts(kitchenTexts);
+  const money = useTexts(moneyTexts);
   const { status } = order;
   const isAi = order.source === 'ai_waiter';
   const isDone = status === 'served' || status === 'completed';
@@ -89,7 +91,9 @@ export default memo(function OrderTicket({
   const isUrgent = status === 'new' && elapsed >= URGENT_AFTER_MINUTES;
   const { can } = useMe();
   const next = status in NEXT ? NEXT[status as keyof typeof NEXT] : null;
-  const canCancel = can(status === 'new' ? 'cancel_new_round' : 'void_confirmed');
+  // What is on a bill only changes after that bill is taken back.
+  const isOnBill = order.billId != null;
+  const canCancel = !isOnBill && can(status === 'new' ? 'cancel_new_round' : 'void_confirmed');
 
   return (
     <article
@@ -108,7 +112,7 @@ export default memo(function OrderTicket({
             #{order.orderNumber}
           </span>
           <span className="inline-flex items-center rounded-full bg-[#1F1916] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-            {t('table', { table: order.tableLabel })}
+            {order.isTakeaway ? order.tableLabel : t('table', { table: order.tableLabel })}
           </span>
           {order.isRush && next && (
             <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C2532B] px-2 py-0.5 text-[10px] font-bold text-white">
@@ -153,6 +157,11 @@ export default memo(function OrderTicket({
           <span className="inline-flex items-center gap-1 rounded-full border border-[#F0D6A8] bg-[#FFF8EA] px-2 py-0.5 text-[10px] font-semibold text-[#84500B]">
             <Pencil className="h-2.5 w-2.5" />
             {t('editedByCounter')}
+          </span>
+        )}
+        {isOnBill && status !== 'completed' && (
+          <span className="rounded-full border border-[#ECC8B8] bg-[#FFF1E8] px-2 py-0.5 text-[10px] font-semibold text-[#9E3E1D]">
+            {money('onBill')}
           </span>
         )}
       </div>
@@ -265,7 +274,7 @@ export default memo(function OrderTicket({
             )}
           </div>
 
-          {status !== 'ready' && can('edit_round') && (
+          {status !== 'ready' && !isOnBill && can('edit_round') && (
             <button
               type="button"
               onClick={() => onEditOrder(order)}

@@ -255,7 +255,7 @@ impl App {
             let name = dish.details.name.clone();
             entries.push(BasketEntry { name, unit_price, choices, problem, is_mine, line });
         }
-        let pricing = here.settings.pricing();
+        let pricing = here.settings.pricing(seat.visit.is_takeaway());
         let (totals, my_totals) = (pricing.total(all)?, pricing.total(mine)?);
         let wait = if to_make.is_empty() {
             None

@@ -2,7 +2,7 @@
 
 A cafe app being upgraded to a full POS for restaurants in Malaysia. The screens are React; the new server is Rust.
 
-**Current step: B4.** The menu, orders, order board, menu manager and AI Waiter run on the new server, in English, Malay and Chinese. Guests scan a table's QR code and share one basket; staff see a floor plan, take orders, and move, merge, split and close tables. Each staff device is registered, each person has a PIN and a role, managers approve voids, and an activity log records changes. Dishes have sizes, paid options, sets and translations; the kitchen has its own screen per station, portions count down, and a busy kitchen can pause orders. Printing kitchen tickets is a separate step (P1). It isn't ready for real customers yet: payments aren't recorded until B5.
+**Current step: B5.** The menu, orders, order board, menu manager and AI Waiter run on the new server, in English, Malay and Chinese. Guests scan a table's QR code and share one basket; staff see a floor plan, take orders, and move, merge, split and close tables. Each staff device is registered, each person has a PIN and a role, managers approve voids, and an activity log records changes. Dishes have sizes, paid options, sets and translations; the kitchen has its own screen per station, portions count down, and a busy kitchen can pause orders. Cashiers make bills, split them, take cash and e-payments, give approved discounts and refunds, and close their shift with a blind count and a Z-report. Printing kitchen tickets (P1) and receipts (P2) are separate steps.
 
 | Folder | What it is |
 |---|---|

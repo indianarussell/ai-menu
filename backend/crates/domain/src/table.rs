@@ -119,6 +119,10 @@ impl Visit {
         }
     }
 
+    pub fn is_takeaway(&self) -> bool {
+        self.tables.is_empty()
+    }
+
     /// Leaves every table it had.
     pub fn move_to(&mut self, table: &DiningTable) {
         self.tables = vec![table.id];

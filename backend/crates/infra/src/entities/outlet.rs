@@ -1,5 +1,8 @@
 use domain::{DayEndHour, Outlet, OutletCode, OutletId, OutletName, RepoError, Service};
-use sea_orm::{ActiveValue::Set, entity::prelude::*};
+use sea_orm::{
+    ActiveValue::{NotSet, Set},
+    entity::prelude::*,
+};
 
 use super::{corrupt, from_ms, parsed, to_ms};
 
@@ -19,6 +22,7 @@ pub struct Model {
     pub service_mode: String,
     pub extra_minutes: i32,
     pub service_until: Option<i64>,
+    pub last_bill_number: i64,
     pub created_at: i64,
     pub version: i32,
 }
@@ -68,6 +72,8 @@ impl From<&Outlet> for ActiveModel {
             service_mode: Set(outlet.service.mode.as_str().into()),
             extra_minutes: Set(outlet.service.extra_minutes),
             service_until: Set(outlet.service.until.map(to_ms)),
+            // Only the billing code touches it.
+            last_bill_number: NotSet,
             created_at: Set(to_ms(outlet.created_at)),
             version: Set(outlet.version),
         }

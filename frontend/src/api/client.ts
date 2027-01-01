@@ -60,6 +60,19 @@ export type Device = Schemas['DeviceBody'];
 export type DeviceCode = Schemas['CodeBody'];
 export type AuditPage = Schemas['AuditPage'];
 export type AuditEntry = Schemas['AuditBody'];
+export type Bill = Schemas['BillBody'];
+export type BillPart = Schemas['PartBody'];
+export type Payment = Schemas['PaymentBody'];
+export type PayMethod = Schemas['Method'];
+export type SplitKind = Schemas['Split'];
+export type GuestBill = Schemas['GuestBillBody'];
+export type DinerBill = Schemas['DinerBillBody'];
+export type Shift = Schemas['ShiftBody'];
+export type ShiftSummary = Schemas['ShiftListBody'];
+export type ZReport = Schemas['ReportBody'];
+export type Sales = Schemas['SalesBody'];
+export type SalesReport = Schemas['SalesReportBody'];
+export type ApprovalAction = Schemas['ApprovalActionName'];
 type ErrorBody = Schemas['ErrorBody'];
 
 /** The server answered, and said no. */

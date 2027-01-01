@@ -2,6 +2,7 @@
 //! mapping. No business rules.
 
 mod audit;
+mod bills;
 mod choices;
 mod cookies;
 mod error;
@@ -15,6 +16,7 @@ pub mod openapi;
 mod outlet;
 mod photos;
 mod rounds;
+mod shifts;
 mod sse;
 mod staff;
 mod staging;
@@ -110,6 +112,24 @@ pub fn router(state: AppState) -> Router {
         .route("/api/admin/tables", post(tables::add_tables))
         .route("/api/admin/tables/{id}", put(tables::edit_table).delete(tables::remove_table))
         .route("/api/admin/tables/{id}/key", post(tables::new_key))
+        .route("/api/guest/bill", get(bills::guest))
+        .route("/api/sessions/{id}/bill", post(bills::issue))
+        .route("/api/bills", get(bills::list))
+        .route("/api/bills/{id}", get(bills::show))
+        .route("/api/bills/{id}/reopen", post(bills::reopen))
+        .route("/api/bills/{id}/splits", put(bills::split))
+        .route("/api/bills/{id}/discount", put(bills::discount))
+        .route("/api/bills/{id}/payments", post(bills::pay))
+        .route("/api/payments/{id}/void", post(bills::void))
+        .route("/api/payments/{id}/refunds", post(bills::refund))
+        .route("/api/shifts", get(shifts::list).post(shifts::open))
+        .route("/api/shifts/current", get(shifts::current))
+        .route("/api/shifts/{id}", get(shifts::show))
+        .route("/api/shifts/{id}/cash", post(shifts::cash))
+        .route("/api/shifts/{id}/count", post(shifts::count))
+        .route("/api/shifts/{id}/close", post(shifts::close))
+        .route("/api/shifts/{id}/corrections", post(shifts::correct))
+        .route("/api/admin/reports/sales", get(shifts::sales))
         .route("/api/admin/settings", get(outlet::settings).put(outlet::save_settings))
         .layer(DefaultBodyLimit::max(MAX_JSON_BYTES));
     if state.photo_folder.is_some() {

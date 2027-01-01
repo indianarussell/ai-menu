@@ -20,7 +20,11 @@ const share = (sen: number, basisPoints: number) =>
   Math.floor((sen * basisPoints * 2 + 10_000) / 20_000);
 
 type PreviewLine = { unitPriceSen: number; quantity: number; taxClass: string };
-type Rates = Pick<Outlet, 'serviceChargeBp' | 'taxes'>;
+type Rates = Pick<Outlet, 'serviceChargeBp' | 'taxes' | 'pricesIncludeTax'>;
+
+/** The tax inside a price that already holds it. */
+const taxInside = (sen: number, basisPoints: number) =>
+  Math.floor((sen * basisPoints * 2 + 10_000 + basisPoints) / (2 * (10_000 + basisPoints)));
 
 /**
  * What a basket will probably cost, shown until the server answers. The
@@ -29,15 +33,16 @@ type Rates = Pick<Outlet, 'serviceChargeBp' | 'taxes'>;
 export function previewTotals(lines: PreviewLine[], rates: Rates | undefined): Totals {
   const sum = (list: PreviewLine[]) =>
     list.reduce((total, line) => total + line.unitPriceSen * line.quantity, 0);
-  const netSen = sum(lines);
-  const serviceChargeSen = share(netSen, rates?.serviceChargeBp ?? 0);
+  const taxOf = rates?.pricesIncludeTax ? taxInside : share;
   const taxes = (rates?.taxes ?? [])
     .map(({ class: taxClass, rateBp }) => ({
       class: taxClass,
       rateBp,
-      amountSen: share(sum(lines.filter((line) => line.taxClass === taxClass)), rateBp),
+      amountSen: taxOf(sum(lines.filter((line) => line.taxClass === taxClass)), rateBp),
     }))
     .filter((tax) => tax.amountSen > 0);
-  const totalSen = netSen + serviceChargeSen + taxes.reduce((t, tax) => t + tax.amountSen, 0);
-  return { netSen, serviceChargeSen, taxes, totalSen };
+  const taxSen = taxes.reduce((total, tax) => total + tax.amountSen, 0);
+  const netSen = sum(lines) - (rates?.pricesIncludeTax ? taxSen : 0);
+  const serviceChargeSen = share(netSen, rates?.serviceChargeBp ?? 0);
+  return { netSen, serviceChargeSen, taxes, totalSen: netSen + serviceChargeSen + taxSen };
 }

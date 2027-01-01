@@ -243,8 +243,14 @@ impl Device {
 }
 
 text_enum!(
-    /// What a manager can approve. Discounts, refunds and the drawer join in B5.
-    ApprovalAction, "approval_action" { VoidRound => "void_round" }
+    /// What a manager can approve.
+    ApprovalAction, "approval_action" {
+        VoidRound => "void_round",
+        Discount => "discount",
+        /// Money back, before or after a bill was settled.
+        Refund => "refund",
+        CorrectCount => "correct_count",
+    }
 );
 
 /// One permission slip: one action, one thing, one amount, one use, 60 seconds.

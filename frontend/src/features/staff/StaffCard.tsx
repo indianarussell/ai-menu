@@ -62,13 +62,15 @@ type Props = {
   hint: string;
   /** The button in the corner of a pop-up. */
   close?: ReactNode;
+  /** For a report with two columns. */
+  wide?: boolean;
   children: ReactNode;
 };
 
 /** The card of the table QR pop-up, used for everything about people. */
-export default function StaffCard({ icon: Icon, title, hint, close, children }: Props) {
+export default function StaffCard({ icon: Icon, title, hint, close, wide, children }: Props) {
   return (
-    <div className="w-full max-w-md overflow-hidden rounded-3xl bg-cream shadow-2xl">
+    <div className={`w-full ${wide ? 'max-w-3xl' : 'max-w-md'} overflow-hidden rounded-3xl bg-cream shadow-2xl`}>
       <div className="flex items-center gap-2.5 border-b border-line bg-white px-5 py-4">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8EAE3] text-terracotta">
           <Icon className="h-5 w-5" />

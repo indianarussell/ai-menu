@@ -1,6 +1,6 @@
 # User guide: Kopi & Hearth
 
-> **Parts written so far:** staff sign-in, tables and QR codes, ordering, the AI Waiter, the order board, the kitchen screen, dishes with sizes, options and sets, staff and outlet settings. The other parts are listed with the build step that brings them. Payments come in step B5, so don't open to customers yet.
+> **Parts written so far:** staff sign-in, tables and QR codes, ordering, the AI Waiter, the order board, the kitchen screen, bills and payments, the cashier's shift, reports, dishes with sizes, options and sets, staff and outlet settings. The other parts are listed with the build step that brings them. Printed tickets and receipts come in steps P1 and P2.
 
 **Who it is for.** Restaurant owners and staff. No technical words. Each part makes sense by itself, so it can be printed and put on the wall. The pictures use the sample menu.
 
@@ -48,7 +48,7 @@ Do this each time. The activity log records who did what, and it goes by the nam
 1. Tap **+ Add** on a dish. Tap **+** or **−** to change how many.
 2. To ask for something, such as less spicy, tap **Customize / Add Note**. For one plain and one less spicy, use **Add as a separate item**.
 3. Tap **View Basket** and check the total.
-4. Tap **Send Order to Counter**. You can order again at any time, and pay at the counter after your meal.
+4. Tap **Send Order to Counter**. You can order again at any time, and pay after your meal (2.7).
 
 **If the connection drops,** your basket stays on the phone. Tap Send again: your order is only sent once.
 
@@ -96,12 +96,26 @@ Once your food is ready, tap **Order again** on that order. The same dishes go i
 - If a friend was faster, you read "Already sent by someone at your table". Nothing is ordered twice.
 - **To call a waiter, or ask for water, cutlery, a baby chair, clearing or the bill,** tap the weather button at the top right. You see "Asked", then "On the way".
 
+### 2.7 See your bill, and pay
+
+![View Bill, the estimate, and a bill divided between friends](images/diner-bill.png)
+
+1. Tap the weather button at the top right, then **View Bill**.
+2. **Estimate** means: what you have ordered so far. Discounts and rounding come later.
+3. Tap **Ask for the Bill**. Our staff make the bill, and it shows **Ready to pay**.
+4. Pay at the counter, or ask our staff. They can divide the bill between you, and your phones show each part.
+
+Want something more after the bill was made? Ask our staff. They open the order again.
+
+### 2.8 Messages you may see
+
 | You see | Do this |
 |---|---|
 | Please scan the QR on your table | Scan the code. An old link or a bookmark doesn't work |
 | Please ask our staff to open this table | Tell our staff, then tap **Try Again** |
 | Please ask our staff for help | This code was replaced. Our staff will give you the new one |
-| This table has been closed | Your visit has ended. To order again, scan the code |
+| This table has been closed | You have paid, or your visit has ended. To order again, scan the code |
+| Your bill is made. Please ask our staff to add more | Tell our staff what you would like |
 
 ## 3. For waiters
 
@@ -125,7 +139,9 @@ New orders arrive by themselves, with a chime. The orange outline means an order
 2. When the food is ready, tap **Mark Ready**.
 3. When it is on the table, tap **Mark Served**.
 
-The diner's phone follows each step. **Mark Served does not record a payment.** Take payments the way you do today, until step B5.
+The diner's phone follows each step. **Mark Served does not record a payment.** The cashier does that (4). An order is finished when it is both served and paid.
+
+**"On a bill"** on an order means that it can't be changed. Ask the cashier to open the bill and tap **Change Orders** first.
 
 ### 3.3 Change an order
 
@@ -162,7 +178,7 @@ On the order board, tap **Tables**.
 | Colour | Meaning |
 |---|---|
 | White, **Vacant** | Free |
-| Green, **Occupied** | Guests are here. You see the total so far, since when, how many phones, and orders not served yet |
+| Green, **Occupied** | Guests are here. You see what is still to pay, since when, how many phones, and orders not served yet |
 | Orange, **Bill Requested** | They asked for the bill |
 | Blue, **Reserved** | Kept for a booking. A guest who scans is asked to call you |
 | Yellow, **Cleaning** | The last guests have left. Tap it, then **Ready for Guests** |
@@ -177,7 +193,7 @@ A table opens by itself when the first guest scans. For guests without a phone, 
 
 Tap the table, then **Take Order**. Choose the dishes with their sizes and extras, type any request, and tap **Send Order**. It goes to New Orders like any other, marked "Taken by Staff", and still has to be accepted.
 
-### 3.7 Move, merge, split and close
+### 3.7 Move, merge and split
 
 ![A table, moving it, and splitting its bill](images/table-actions.png)
 
@@ -185,21 +201,100 @@ Tap the table, then **Take Order**. Choose the dishes with their sizes and extra
 |---|---|
 | Sit somewhere else | **Move**, and the new table. Their orders, basket and phones go with them. Nobody scans again |
 | Sit together | **Merge**, and the other table. Both tables now share one bill and one basket. **This can't be undone** |
-| Pay apart | **Split**. Choose dishes with **+**, then where they go: a free table or a new takeaway. The two bills always add up to the old one. A guest stays with the first table; if they move, they scan the code there |
-| Leave | **Close Table**, once they have paid. All their orders must be served or cancelled first. Their phones can no longer order |
+| Sit apart | **Split**. Choose dishes with **+**, then where they go: a free table or a new takeaway. A guest stays with the first table; if they move, they scan the code there |
+| Pay apart, at the same table | Don't split the table. The cashier splits the bill (4.4) |
+| Leave without ordering | **Close Table**. It shows only when nothing is owed |
 
-**Close every table when the guests leave.** Otherwise the next guests who scan join the old bill. From step B5, paying closes the table by itself.
+**A table closes by itself** when everything is served and paid. Their phones can then no longer order, and the next guests start with an empty basket.
 
 ## 4. For cashiers
 
-| Topic | Written in |
+You find your work under two tabs on the order board: **Bills** and **Shift**.
+
+### 4.1 Open your shift
+
+1. Count the change in the drawer.
+2. Tap **Shift**, type the amount and tap **Open Shift**.
+
+Do this first. Without an open shift no payment can be taken, also not by card.
+
+![An open shift](images/shift.png)
+
+**Money goes in or out for another reason?** Tap **Cash In** for change from the bank, or **Cash Out** for ice paid from the drawer. Type the amount and why. If you forget, your count will not match.
+
+### 4.2 Make the bill
+
+1. Tap **Tables**, then the table, then **Make Bill**. It works once every order is accepted.
+2. Read the total to your guest.
+
+![Bills waiting to be paid, and bills paid today](images/bills.png)
+
+Every bill waits under **Bills → To Pay** until it is paid. While a bill is open, its orders can't change. **Guests want more food?** Open the bill and tap **Change Orders**. Then take the order, and make a new bill.
+
+### 4.3 Take a payment
+
+Open the bill and tap **Take Payment**.
+
+![The bill, cash with change, and DuitNow QR](images/bill-pay.png)
+
+**Cash.** Type what the guest gives you, or tap a note. The screen shows the change. Cash is rounded to 5 sen:
+
+| The bill | In cash | By card or QR |
+|---|---|---|
+| RM 83.62 | RM 83.60 | RM 83.62 |
+| RM 83.64 | RM 83.65 | RM 83.64 |
+
+**Card, DuitNow QR or e-wallet.** Take the payment on your own terminal or QR code as you do today. **Look in your own bank app or on the terminal that the money has arrived.** A screenshot on the guest's phone is not proof. Then type the reference and tap **Record**.
+
+**Only some of it,** such as a deposit, or part cash and part card: tick **Pay only some of it** and type the amount. The rest stays under To Pay.
+
+When everything is paid you read "Bill 41 is paid". If the food is already served, the table is free again.
+
+### 4.4 Split a bill
+
+Open the bill and tap **Split Bill**.
+
+![Splitting by dish, and a bill divided by phone](images/bill-split.png)
+
+| Choose | When |
 |---|---|
-| Open your shift and count the float | B5 |
-| Take cash, with a worked example of rounding: a bill of RM 83.64 is RM 83.65 in cash | B5 |
-| Take a card, DuitNow QR or e-wallet. Check your own bank app, never the diner's screenshot | B5 |
-| Split a bill | B5 |
-| Discounts, refunds and mistakes | B5 |
-| Close your shift: count first, then see the difference | B5 |
+| **Equally** | Everyone pays the same. Choose how many people |
+| **By phone** | Each pays what they added on their own phone. What staff took down is under "Shared dishes" |
+| **By dish** | You give each dish to a person with **+** |
+
+Then take one payment for each part. The parts always add up to the bill. Splitting is possible until the first payment.
+
+### 4.5 Discounts
+
+Tap **Discount** for the whole bill, or **Give Discount** under one dish. Choose percent or an amount, and say why. A manager enters their PIN. Discounts are possible until the first payment.
+
+**A free meal** is a discount of 100%. Then tap **Take Payment** and record RM 0.00.
+
+### 4.6 Something went wrong with a payment
+
+![A discount, and a paid bill with its Refund button](images/bill-money-back.png)
+
+| What happened | Do this |
+|---|---|
+| Wrong method or amount, and the bill isn't fully paid yet | **Take Back** beside the payment. Then record the right one |
+| The bill is already paid, and the guest gets money back | **Refund** beside the payment. Type how much and why. Give it back the way they paid |
+
+Both need a manager's PIN. Nothing is erased: the report shows every payment that was taken back.
+
+To find an older bill, tap **Bills** and choose the day beside **Paid**.
+
+### 4.7 Close your shift
+
+1. Check **Bills → To Pay**. What is left there stays for the next shift.
+2. **Count the cash first.** Then tap **Shift → Close the Shift** and type what you counted.
+3. Only now you see what should be there, and the difference. This is the **Z-report**. It can't be changed.
+4. Put the cash away and tap **Close Shift**. Now the next person can open theirs.
+
+![The Z-report after counting](images/z-report.png)
+
+**You typed or counted wrong?** Tap **Correct the Count**. A manager approves it, and the report shows both numbers.
+
+Older reports are at the bottom of the same page.
 
 ## 5. For the kitchen
 
@@ -262,10 +357,6 @@ Busy and Paused end by themselves after the time you choose, so nobody can forge
 
 ## 7. For the owner
 
-| Topic | Written in |
-|---|---|
-| Reports | B5 |
-
 ### 7.1 Dishes, prices and photos
 
 On the order board, tap **Menu Manager**. Every change reaches open menus within seconds.
@@ -323,8 +414,10 @@ On the order board, tap **Settings**.
 
 ![Outlet settings](images/settings.png)
 
-- **SST number.** Leave it empty if you aren't registered: no SST is charged or shown. Once it is filled in, SST is added to new orders. **Check the rates with your accountant first.**
-- **Service charge.** 0 means none.
+- **SST number.** Leave it empty if you aren't registered: no SST is charged or shown. Once it is filled in, SST is added to new bills. **Check the rates with your accountant first.**
+- **Service charge.** 0 means none. Guests at a table pay it. For takeaway too, tick **Service charge on takeaway too**.
+- **Menu prices already include SST.** Tick this if your menu says "inclusive of SST". Nothing is added then, and bills show how much SST is inside.
+- **Round to 5 sen.** Cash only, unless you choose more.
 - **Weather.** Your outlet's position, so the menu can suggest hot soup when it rains. To find it, press and hold your outlet on Google Maps.
 - **Only staff open tables.** Off: a guest who scans a free table opens it, and you still accept the first order. On: guests wait until you open the table. Turn it on if strangers order from outside.
 - **Clean a table before the next guests.** On: a closed table shows Cleaning until you tap Ready for Guests.
@@ -343,12 +436,12 @@ On the order board, tap **Settings**, then **Staff & Devices**.
 | Role | Can do |
 |---|---|
 | Owner | Everything |
-| Cashier | Orders, tables, sold out and portions, Busy and Paused. Payments from step B5 |
+| Cashier | Orders, tables, sold out and portions, Busy and Paused. Bills, payments and their shift. Discounts and refunds with a manager's PIN |
 | Waiter | Accept, change, serve and cancel new orders, and mark them Rush. Tables, and what guests ask for |
 | Kitchen | The kitchen screen, sold out and portions, Rush, Busy and Paused |
 
 - **Add a Person:** type a name, choose a role, and let them type their own PIN.
-- **Can approve cancelling accepted orders:** tick this for a supervisor you trust. Owners can always approve.
+- **Can approve discounts, refunds and cancelling accepted orders:** tick this for a supervisor you trust. Owners can always approve.
 - **Remove** someone on their last day. They are signed out everywhere at once. Their name stays in the activity log. There must always be one owner.
 - **Cancel Device** when a phone or tablet is lost. It locks itself.
 
@@ -358,7 +451,7 @@ Tap **Settings**, then **Activity Log**. Choose a day and a person.
 
 ![Activity log](images/activity-log.png)
 
-It shows every cancelled or changed order, price change, setting change, sign-in and wrong PIN, with the old value crossed out beside the new one. Nobody can change or delete it, not even you. Look at it once a week: many voids by one person, or on one shift, are worth a question.
+It shows every cancelled or changed order, bill, payment, discount, refund, cash count, price change, setting change, sign-in and wrong PIN, with the old value crossed out beside the new one. Nobody can change or delete it, not even you. Look at it once a week: many voids by one person, or on one shift, are worth a question.
 
 ### 7.6 Tables and their QR codes
 
@@ -374,12 +467,39 @@ It shows every cancelled or changed order, price change, setting change, sign-in
 - **New Code** (owner only) stops the old print at once. Use it when a card is lost or somebody orders for fun from outside. Print the new card straight away.
 - If your web address changes, print all the cards again.
 
-## 8. Checklists, one page each
+### 7.7 Reports
 
-| Topic | Written in |
-|---|---|
-| Opening: devices on, printer green, sold-out list checked, shift open | B5 |
-| Closing: all bills settled, shift closed, Z-report kept | B5 |
+Tap **Settings**, then **Reports**. Choose Today, 7 Days, or your own dates.
+
+![The sales report](images/reports.png)
+
+- **Net sales** is what you earned: after discounts, without service charge and SST. It counts only bills that were paid.
+- **SST** is the amount to pass on to the tax office, for each rate. Give these numbers to your accountant.
+- **By Dish** shows what sells. Look at the bottom of the list too: it may be time to change something.
+
+The **Net Sales Today** card on the order board is the same number for today.
+
+**Look at every Z-report** (4.7). A difference now and then is normal. One that returns with the same person is worth a question.
+
+## 8. Checklists
+
+### 8.1 Opening
+
+- [ ] The counter and the kitchen screen are on, and say **Live Sync**
+- [ ] The right person is signed in on each
+- [ ] Yesterday's sold-out dishes are back in stock, or marked sold out again
+- [ ] Portions are set for dishes that run out (5.2)
+- [ ] The change is counted and the shift is open (4.1)
+- [ ] One test scan of a table's code shows the menu
+
+### 8.2 Closing
+
+- [ ] No order is waiting under **New Orders** or **Preparing**
+- [ ] **Bills → To Pay** is empty
+- [ ] No table is green or orange. Close tables whose guests left without ordering
+- [ ] The cash is counted and the shift is closed (4.7)
+- [ ] The card terminal's own total matches **Card** in the Z-report
+- [ ] Every device is locked: tap your name, then **Switch Person**
 
 ## 9. When something goes wrong
 
@@ -389,7 +509,6 @@ Each answer starts with what to do first, and ends with who to call.
 |---|---|
 | The internet is down | B6 |
 | The printer isn't printing | P1 |
-| A payment might not have gone through | B5 |
 
 ### 9.1 Someone forgot their PIN
 
@@ -408,6 +527,23 @@ Each answer starts with what to do first, and ends with who to call.
 2. Is the right station chosen on the kitchen's tablet? Tap **All Stations**.
 3. Does it say **Offline** beside the title? Check the Wi-Fi.
 4. Still nothing? Switch off **The kitchen uses a screen** in Settings. The counter can then move orders along, and nothing is lost.
+
+### 9.4 A payment might not have gone through
+
+**The screen said "No connection" when you recorded it.** Open the bill again. If the payment is listed, it was recorded. If not, tap Record again. It is never recorded twice.
+
+**The guest says they paid, but you can't see the money.**
+
+1. Look in your bank app or on the terminal, not on the guest's phone. Refresh it: DuitNow usually takes seconds, sometimes a minute.
+2. Not there after 5 minutes? Ask the guest to open the payment in their bank app and read you the reference and status. "Pending" means it hasn't arrived.
+3. Don't record it. Ask for another way to pay. The bank returns a payment that failed.
+4. Still unsure? Write down the guest's name, number and the reference, and call your bank or terminal provider.
+
+**You recorded a payment that never arrived.** Call a manager. Use **Take Back**, or **Refund** if the bill is already paid (4.6).
+
+### 9.5 "Open a shift before you take or give back money"
+
+Nobody has opened a shift, or the last one is already counted. Tap **Shift** and open one (4.1).
 
 ## 10. Questions and short glossary
 
