@@ -2,12 +2,14 @@
 //! mapping. No business rules.
 
 mod audit;
+mod choices;
 mod cookies;
 mod error;
 mod events;
 mod guard;
 mod guests;
 mod health;
+mod kitchen;
 mod menu;
 pub mod openapi;
 mod outlet;
@@ -88,6 +90,21 @@ pub fn router(state: AppState) -> Router {
         .route("/api/admin/devices/code", post(staff::device_code))
         .route("/api/admin/devices/{id}", delete(staff::cancel_device))
         .route("/api/admin/audit", get(audit::page))
+        .route("/api/kitchen/tickets", get(kitchen::tickets))
+        .route("/api/kitchen/tickets/{id}/start", post(kitchen::start))
+        .route("/api/kitchen/tickets/{id}/ready", post(kitchen::ready))
+        .route("/api/kitchen/tickets/{id}/dismiss", post(kitchen::dismiss))
+        .route("/api/rounds/{id}/rush", post(kitchen::rush))
+        .route("/api/service", put(kitchen::set_service))
+        .route("/api/menu/items/{id}/portions", put(kitchen::portions))
+        .route("/api/menu/options", post(menu::add_options))
+        .route("/api/menu/options/{id}", put(menu::edit_options).delete(menu::remove_options))
+        .route("/api/guest/rounds/{id}/copy", post(guests::order_again))
+        .route("/api/admin/stations", post(kitchen::add_station))
+        .route(
+            "/api/admin/stations/{id}",
+            put(kitchen::rename_station).delete(kitchen::remove_station),
+        )
         .route("/api/admin/zones", post(tables::add_zone))
         .route("/api/admin/zones/{id}", put(tables::rename_zone).delete(tables::remove_zone))
         .route("/api/admin/tables", post(tables::add_tables))

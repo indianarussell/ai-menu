@@ -137,6 +137,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_station"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/stations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["rename_station"];
+        post?: never;
+        /** Its dishes go back to the kitchen. */
+        delete: operations["remove_station"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/tables": {
         parameters: {
             query?: never;
@@ -347,6 +380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/guest/rounds/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copies an earlier order of this table into the basket. Nothing is ordered. */
+        post: operations["order_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/guest/service-requests": {
         parameters: {
             query?: never;
@@ -412,6 +462,73 @@ export interface paths {
         get: operations["ready"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kitchen/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kitchen/tickets/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Seen", on a cancelled ticket. */
+        post: operations["dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kitchen/tickets/{id}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The order is ready with its last ticket. */
+        post: operations["ready"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kitchen/tickets/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The order counts as being cooked from its first ticket. */
+        post: operations["start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -515,6 +632,57 @@ export interface paths {
         /** The sold-out switch. Changes nothing else about the dish. */
         post: operations["availability"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/items/{id}/portions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The count ends with the business day. */
+        put: operations["portions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu/options/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Every dish that uses the group changes with it. */
+        put: operations["edit_options"];
+        post?: never;
+        /** Dishes that used it go on without it. */
+        delete: operations["remove_options"];
         options?: never;
         head?: never;
         patch?: never;
@@ -638,6 +806,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rounds/{id}/rush": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rounds/{id}/serve": {
         parameters: {
             query?: never;
@@ -664,6 +848,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_service"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1010,6 +1210,12 @@ export interface components {
             /** Format: int64 */
             unitPriceSen: number;
         };
+        /** @description What ordering again put in the basket, and what it couldn't. */
+        AgainBody: {
+            added: number;
+            leftOut: components["schemas"]["UnavailableDish"][];
+            newPrices: components["schemas"]["NewPriceBody"][];
+        };
         /** @enum {string} */
         ApprovalActionName: "void_round";
         ApprovalInput: {
@@ -1083,8 +1289,10 @@ export interface components {
             myTotals: components["schemas"]["TotalsBody"];
             /** @description Without the dishes that are sold out. */
             totals: components["schemas"]["TotalsBody"];
+            wait?: components["schemas"]["WaitBody"] | null;
         };
         BasketLineBody: {
+            choices: components["schemas"]["LineChoiceBody"][];
             /** Format: uuid */
             dishId: string;
             /** @description The AI Waiter suggested it. */
@@ -1093,15 +1301,18 @@ export interface components {
             guestId: string;
             /** Format: uuid */
             id: string;
-            /** @description False when it sold out while it was in the basket. */
-            isAvailable: boolean;
             isMine: boolean;
             name: string;
             note: string;
+            problem?: components["schemas"]["LineProblem"] | null;
             /** Format: int32 */
             quantity: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description For one, with everything chosen for it.
+             */
             unitPriceSen: number;
+            wanted: components["schemas"]["Wanted"];
         };
         BasketLineInput: {
             /** Format: uuid */
@@ -1118,6 +1329,7 @@ export interface components {
              * @description How many in the end, not how many more. So a repeat does no harm.
              */
             quantity: number;
+            wanted?: components["schemas"]["Wanted"];
         };
         BoardBody: {
             /** @example 2026-12-31 */
@@ -1139,14 +1351,31 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            nameIn: components["schemas"]["Names"];
         };
         CategoryInput: {
             name: string;
+            nameIn?: components["schemas"]["Names"];
         };
         ChangePin: {
             newPin: string;
             oldPin: string;
         };
+        /** @description A size at its full price, or an option at what it adds. */
+        ChoiceBody: {
+            /**
+             * Format: uuid
+             * @description The editor makes one up for a new choice.
+             */
+            id: string;
+            isAvailable: boolean;
+            name: string;
+            nameIn?: components["schemas"]["Names"];
+            /** Format: int64 */
+            priceSen: number;
+        };
+        /** @enum {string} */
+        ChoiceKind: "size" | "option" | "part";
         CodeBody: {
             /** @example ABCD-2345 */
             code: string;
@@ -1155,6 +1384,12 @@ export interface components {
         };
         /** @enum {string} */
         Colour: "terracotta" | "sage" | "amber" | "sky" | "plum" | "teal" | "rose" | "slate";
+        /** @description One part of a combo. With one dish there is nothing to choose. */
+        ComboSlotBody: {
+            dishIds: string[];
+            name: string;
+            nameIn?: components["schemas"]["Names"];
+        };
         Created: {
             /** Format: uuid */
             id: string;
@@ -1185,26 +1420,45 @@ export interface components {
             allergens?: string[] | null;
             /** Format: uuid */
             categoryId: string;
+            /** @description Not empty for a combo. */
+            combo: components["schemas"]["ComboSlotBody"][];
             description: string;
+            descriptionIn: components["schemas"]["Names"];
             halalStatus: components["schemas"]["Halal"];
             icon: string;
             /** Format: uuid */
             id: string;
+            /** @description False too when no size, option or portion is left to choose. */
             isAvailable: boolean;
             isBestSeller: boolean;
             isTodaySpecial: boolean;
             name: string;
+            nameIn: components["schemas"]["Names"];
             /** @description Free preferences the diner can tap. */
             noteChips: string[];
+            optionGroupIds: string[];
             photoUrl?: string | null;
+            /**
+             * Format: int32
+             * @description Today's count, if somebody set one.
+             */
+            portionsLeft?: number | null;
             /** Format: int32 */
             prepMinutes: number;
             /**
              * Format: int64
+             * @description With sizes, the lowest price in stock.
              * @example 1890
              */
             priceSen: number;
             remarks: string;
+            /** @description Empty when there is only one. */
+            sizes: components["schemas"]["ChoiceBody"][];
+            /**
+             * Format: uuid
+             * @description `null` is the kitchen.
+             */
+            stationId?: string | null;
             tags: string[];
             taxClass: components["schemas"]["Tax"];
             /** @description Two colours behind the photo or icon. */
@@ -1218,7 +1472,9 @@ export interface components {
             allergens?: string[] | null;
             /** Format: uuid */
             categoryId: string;
+            combo?: components["schemas"]["ComboSlotBody"][];
             description: string;
+            descriptionIn?: components["schemas"]["Names"];
             halalStatus: components["schemas"]["Halal"];
             icon: string;
             /**
@@ -1229,13 +1485,21 @@ export interface components {
             isBestSeller: boolean;
             isTodaySpecial: boolean;
             name: string;
+            nameIn?: components["schemas"]["Names"];
             noteChips: string[];
+            optionGroupIds?: string[];
             photoUrl?: string | null;
             /** Format: int32 */
             prepMinutes: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Not used when there are sizes.
+             */
             priceSen: number;
             remarks: string;
+            sizes?: components["schemas"]["ChoiceBody"][];
+            /** Format: uuid */
+            stationId?: string | null;
             tags: string[];
             taxClass: components["schemas"]["Tax"];
             tint: string[];
@@ -1275,7 +1539,7 @@ export interface components {
         EditLineInput: {
             /**
              * Format: uuid
-             * @description A different dish than before swaps it, at today's price.
+             * @description A different dish, size or option than before is charged at today's price.
              */
             dishId: string;
             /**
@@ -1286,6 +1550,7 @@ export interface components {
             note?: string;
             /** Format: int32 */
             quantity: number;
+            wanted?: components["schemas"]["Wanted"];
         };
         EditPerson: {
             isApprover: boolean;
@@ -1355,7 +1620,16 @@ export interface components {
             /** @description The last part of the address in the table's QR code. */
             qrKey: string;
         };
+        KitchenBody: {
+            /** @description Besides the kitchen itself. Empty in a small cafe. */
+            stations: components["schemas"]["StationBody"][];
+            /** @description Still to cook, or cancelled and not seen yet. Rush first, then oldest. */
+            tickets: components["schemas"]["TicketBody"][];
+        };
+        /** @enum {string} */
+        LanguageCode: "en" | "ms" | "zh";
         LineBody: {
+            choices: components["schemas"]["LineChoiceBody"][];
             /** Format: uuid */
             dishId: string;
             /** Format: uuid */
@@ -1367,9 +1641,29 @@ export interface components {
             /** Format: int32 */
             quantity: number;
             swappedFrom?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description For one, with everything chosen for it.
+             */
             unitPriceSen: number;
         };
+        /** @description A choice on a basket or order line, named as it was when it was made. */
+        LineChoiceBody: {
+            /**
+             * Format: uuid
+             * @description The size, the option, or the dish that is part of a combo.
+             */
+            id: string;
+            kind: components["schemas"]["ChoiceKind"];
+            name: string;
+            /**
+             * Format: int64
+             * @description What it added. Already in the line's price.
+             */
+            priceSen: number;
+        };
+        /** @enum {string} */
+        LineProblem: "sold_out" | "not_enough" | "choose_again";
         Live: {
             /** Format: uuid */
             instanceId: string;
@@ -1379,6 +1673,9 @@ export interface components {
             dishes: components["schemas"]["DishBody"][];
             /** Format: int64 */
             menuVersion: number;
+            optionGroups: components["schemas"]["OptionGroupBody"][];
+            /** @description Where dishes are made, besides the kitchen itself. */
+            stations: components["schemas"]["StationBody"][];
         };
         MergeInput: {
             /**
@@ -1389,6 +1686,8 @@ export interface components {
         };
         /** @description Only a message. The server knows the basket and writes the instructions. */
         MessageInput: {
+            /** @description What the diner reads the menu in. */
+            language: components["schemas"]["LanguageCode"];
             message: string;
             mood?: components["schemas"]["MoodName"] | null;
         };
@@ -1400,6 +1699,11 @@ export interface components {
             /** Format: uuid */
             tableId: string;
         };
+        /** @description Empty means nobody has written it. Show the English then. */
+        Names: {
+            ms?: string;
+            zh?: string;
+        };
         NewPerson: {
             isApprover?: boolean;
             name: string;
@@ -1409,6 +1713,13 @@ export interface components {
         NewPin: {
             pin: string;
         };
+        NewPriceBody: {
+            name: string;
+            /** Format: int64 */
+            newSen: number;
+            /** Format: int64 */
+            oldSen: number;
+        };
         NicknameInput: {
             nickname: string;
         };
@@ -1417,12 +1728,44 @@ export interface components {
             id: string;
             label: string;
         };
+        /** @description "Choose your egg" or "Extras". Many dishes can use the same one. */
+        OptionGroupBody: {
+            choices: components["schemas"]["ChoiceBody"][];
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            max: number;
+            /**
+             * Format: int32
+             * @description Above 0, the diner has to choose before adding the dish.
+             */
+            min: number;
+            name: string;
+            nameIn: components["schemas"]["Names"];
+            /** Format: int32 */
+            version: number;
+        };
+        OptionGroupInput: {
+            choices: components["schemas"]["ChoiceBody"][];
+            /** Format: int32 */
+            max: number;
+            /** Format: int32 */
+            min: number;
+            name: string;
+            nameIn?: components["schemas"]["Names"];
+            /**
+             * Format: int32
+             * @description The version the editor was opened with. Not used for a new group.
+             */
+            version?: number | null;
+        };
         /** @description What every screen needs to know about the restaurant. */
         OutletBody: {
             address: string;
             kitchenUsesScreen: boolean;
             name: string;
             openingHours: string;
+            service: components["schemas"]["ServiceBody"];
             /** Format: int32 */
             serviceChargeBp: number;
             /** @description Empty when there is no SST number. Show no tax line then. */
@@ -1517,6 +1860,13 @@ export interface components {
              */
             tableId?: string | null;
         };
+        PortionsInput: {
+            /**
+             * Format: int32
+             * @description How many can still be sold today, or `null` to stop counting.
+             */
+            left?: number | null;
+        };
         Ready: {
             database: components["schemas"]["Dependency"];
             eventBus: components["schemas"]["Dependency"];
@@ -1555,8 +1905,15 @@ export interface components {
             counterNote: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description An estimate from when it was sent. `null` for older orders.
+             */
+            expectedAt?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description The kitchen makes it first. */
+            isRush: boolean;
             lastEdit?: components["schemas"]["EditBody"] | null;
             lines: components["schemas"]["LineBody"][];
             /** Format: int64 */
@@ -1575,6 +1932,9 @@ export interface components {
             /** Format: int32 */
             version: number;
             voidReason?: string | null;
+        };
+        RushInput: {
+            isRush: boolean;
         };
         /** @description The table this phone sits at. */
         SeatBody: {
@@ -1600,6 +1960,32 @@ export interface components {
              */
             lineIds: string[];
         };
+        /** @description Normal, busy or paused. The last two end by themselves. */
+        ServiceBody: {
+            /** Format: int32 */
+            extraMinutes: number;
+            mode: components["schemas"]["ServiceName"];
+            /**
+             * Format: date-time
+             * @description Ask again then. `null` when it is normal.
+             */
+            until?: string | null;
+        };
+        ServiceInput: {
+            /**
+             * Format: int32
+             * @description Added to every estimate while it is busy: 5 to 60.
+             */
+            extraMinutes?: number;
+            /**
+             * Format: int32
+             * @description How long it lasts: 5 to 480.
+             */
+            forMinutes?: number;
+            mode: components["schemas"]["ServiceName"];
+        };
+        /** @enum {string} */
+        ServiceName: "normal" | "busy" | "paused";
         SettingsBody: {
             address: string;
             /** Format: int32 */
@@ -1608,6 +1994,8 @@ export interface components {
             cleaningStep: boolean;
             /** Format: int32 */
             foodTaxBp: number;
+            /** @description What kitchen tickets are written in, whatever the diner reads. */
+            kitchenLanguage: components["schemas"]["LanguageCode"];
             kitchenUsesScreen: boolean;
             /** Format: double */
             latitude: number;
@@ -1657,12 +2045,28 @@ export interface components {
             note?: string;
             /** Format: int32 */
             quantity: number;
+            wanted?: components["schemas"]["Wanted"];
         };
         StaffOrderInput: {
             lines: components["schemas"]["StaffLineInput"][];
         };
         StateInput: {
             state: components["schemas"]["FreeState"];
+        };
+        StationBody: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        StationInput: {
+            name: string;
+            /**
+             * Format: int32
+             * @description The version on screen. Not used for a new station.
+             */
+            version?: number | null;
         };
         /** @enum {string} */
         Status: "new" | "confirmed" | "preparing" | "ready" | "served" | "completed" | "cancelled";
@@ -1733,6 +2137,54 @@ export interface components {
             /** Format: int32 */
             rateBp: number;
         };
+        TicketBody: {
+            counterNote: string;
+            /**
+             * Format: date-time
+             * @description When the kitchen got it.
+             */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            isRush: boolean;
+            lastEdit?: components["schemas"]["EditBody"] | null;
+            lines: components["schemas"]["TicketLineBody"][];
+            /** Format: int64 */
+            orderNumber: number;
+            /**
+             * Format: date-time
+             * @description When the diner sent the order.
+             */
+            orderedAt: string;
+            /** Format: uuid */
+            roundId: string;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /**
+             * Format: uuid
+             * @description `null` is the kitchen.
+             */
+            stationId?: string | null;
+            status: components["schemas"]["TicketState"];
+            tableLabel: string;
+            /** @description Why it was cancelled. */
+            voidReason?: string | null;
+        };
+        /** @description One dish to make. No price: the kitchen doesn't need it. */
+        TicketLineBody: {
+            /** @description The size, the extras, and the combo it belongs to. */
+            details: string[];
+            /** @description Added or changed after the kitchen got the ticket. */
+            isChanged: boolean;
+            /** @description Taken off. Show it crossed out. */
+            isStruck: boolean;
+            name: string;
+            note: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        /** @enum {string} */
+        TicketState: "waiting" | "cooking" | "ready" | "cancelled";
         TotalsBody: {
             /** Format: int64 */
             netSen: number;
@@ -1750,9 +2202,22 @@ export interface components {
             index: number;
             /** @description Empty when the dish has left the menu. */
             name: string;
+            /**
+             * @description `sold_out`, `not_enough` portions left, or `choose_again` when a size
+             *     or option has changed or is missing.
+             * @example sold_out
+             */
+            reason: string;
         };
         /** @enum {string} */
         VisitStatus: "open" | "bill_requested" | "closed" | "merged";
+        /** @description An estimate, in minutes. Say so wherever it is shown. */
+        WaitBody: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
+        };
         WaitingRequestBody: {
             /**
              * Format: date-time
@@ -1765,6 +2230,21 @@ export interface components {
             /** Format: uuid */
             partyId: string;
             tableLabel: string;
+        };
+        /** @description What was picked for one dish. Leave it out when there is nothing to choose. */
+        Wanted: {
+            /** @default [] */
+            optionIds: string[];
+            /**
+             * @description One dish for each part of a combo, in the combo's order.
+             * @default []
+             */
+            partIds: string[];
+            /**
+             * Format: uuid
+             * @default null
+             */
+            sizeId: string | null;
         };
         WeatherBody: {
             condition: string;
@@ -2143,6 +2623,101 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_station: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StationInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rename_station: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StationInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_station: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2690,6 +3265,43 @@ export interface operations {
             };
         };
     };
+    order_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgainBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     ask_for: {
         parameters: {
             query?: never;
@@ -2825,6 +3437,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ready"];
+                };
+            };
+        };
+    };
+    tickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -3020,6 +3764,134 @@ export interface operations {
                 "application/json": components["schemas"]["Availability"];
             };
         };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    portions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortionsInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionGroupInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionGroupInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             204: {
                 headers: {
@@ -3294,6 +4166,39 @@ export interface operations {
             };
         };
     };
+    rush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RushInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     serve: {
         parameters: {
             query?: never;
@@ -3359,6 +4264,43 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,1012 @@
+{
+ "menuVersion": 3,
+ "categories": [
+  {
+   "id": "cat-mains",
+   "name": "Mains",
+   "nameIn": {
+    "ms": "Hidangan Utama",
+    "zh": "主食"
+   }
+  },
+  {
+   "id": "cat-sides",
+   "name": "Sides",
+   "nameIn": {
+    "ms": "Hidangan Sampingan",
+    "zh": "小吃"
+   }
+  },
+  {
+   "id": "cat-drinks",
+   "name": "Drinks",
+   "nameIn": {
+    "ms": "Minuman",
+    "zh": "饮料"
+   }
+  },
+  {
+   "id": "cat-desserts",
+   "name": "Desserts",
+   "nameIn": {
+    "ms": "Pencuci Mulut",
+    "zh": "甜点"
+   }
+  }
+ ],
+ "dishes": [
+  {
+   "id": "dish-nasi-lemak-ayam-berempah",
+   "categoryId": "cat-mains",
+   "name": "Nasi Lemak Ayam Berempah",
+   "nameIn": {
+    "ms": "Nasi Lemak Ayam Berempah",
+    "zh": "香料炸鸡椰浆饭"
+   },
+   "description": "Fragrant coconut pandan rice, crispy spiced chicken leg with aromatic crumbs, house-cooked sambal, ikan bilis, peanuts, cucumber, and a jammy soft-boiled egg.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1890,
+   "sizes": [],
+   "optionGroupIds": [
+    "options-extras"
+   ],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 12,
+   "tags": [
+    "Spicy"
+   ],
+   "aliases": [
+    "nasi lemak",
+    "chicken rice",
+    "ayam berempah",
+    "spicy chicken"
+   ],
+   "noteChips": [
+    "Less spicy",
+    "Extra sambal",
+    "Sambal on side"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "evening"
+   ],
+   "photoUrl": "/images/nasi-lemak-640.webp",
+   "icon": "fries",
+   "tint": [
+    "#F6E1C8",
+    "#E9B996"
+   ],
+   "isBestSeller": true,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-heritage-sarawak-laksa",
+   "categoryId": "cat-mains",
+   "name": "Heritage Sarawak Laksa",
+   "nameIn": {
+    "ms": "Laksa Sarawak Warisan",
+    "zh": "传统砂拉越叻沙"
+   },
+   "description": "Rich prawn-and-lemongrass coconut broth over silky rice vermicelli, topped with tiger prawns, shredded chicken, omelette ribbons, lime, and sambal belacan.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1650,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 10,
+   "tags": [
+    "Chef's Special",
+    "Spicy"
+   ],
+   "aliases": [
+    "laksa",
+    "sarawak laksa",
+    "soup noodles",
+    "noodles",
+    "broth"
+   ],
+   "noteChips": [
+    "No belacan",
+    "Less spicy",
+    "Extra lime"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": "/images/sarawak-laksa-640.webp",
+   "icon": "fries",
+   "tint": [
+    "#F8DEC2",
+    "#E5A76E"
+   ],
+   "isBestSeller": true,
+   "isTodaySpecial": true,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-smoked-duck-aglio-olio",
+   "categoryId": "cat-mains",
+   "name": "Smoked Duck Aglio Olio",
+   "nameIn": {
+    "ms": "Aglio Olio Itik Salai",
+    "zh": "烟熏鸭蒜香意面"
+   },
+   "description": "Al dente spaghetti tossed in garlic confit oil with crispy smoked duck breast, bird’s eye chilli flakes, sautéed wild mushrooms, and fresh parsley.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 2490,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 14,
+   "tags": [
+    "Chef's Special",
+    "Spicy"
+   ],
+   "aliases": [
+    "pasta",
+    "spaghetti",
+    "smoked duck",
+    "aglio olio",
+    "duck"
+   ],
+   "noteChips": [
+    "Less spicy",
+    "No chilli flakes",
+    "Extra garlic"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "evening"
+   ],
+   "photoUrl": "/images/smoked-duck-pasta-640.webp",
+   "icon": "fries",
+   "tint": [
+    "#F3E2CF",
+    "#DFB997"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-salted-egg-buttermilk-chicken",
+   "categoryId": "cat-mains",
+   "name": "Salted Egg Buttermilk Chicken",
+   "nameIn": {
+    "ms": "Ayam Buttermilk Telur Masin",
+    "zh": "咸蛋奶油鸡"
+   },
+   "description": "Crisp golden chicken tossed in velvety curry-leaf buttermilk and salted egg yolk glaze over warm jasmine rice, finished with a crispy-edged fried egg.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1990,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 12,
+   "tags": [],
+   "aliases": [
+    "buttermilk",
+    "buttermilk chicken",
+    "salted egg",
+    "rice bowl"
+   ],
+   "noteChips": [
+    "No chilli",
+    "Extra sauce",
+    "Well-done egg"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": "/images/buttermilk-chicken-640.webp",
+   "icon": "fries",
+   "tint": [
+    "#FAE8C3",
+    "#ECC478"
+   ],
+   "isBestSeller": true,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-wild-mushroom-truffle-risotto",
+   "categoryId": "cat-mains",
+   "name": "Wild Mushroom Truffle Risotto",
+   "nameIn": {
+    "ms": "Risotto Trufel Cendawan Liar",
+    "zh": "野菌松露炖饭"
+   },
+   "description": "Slow-simmered Arborio rice with roasted shiitake and oyster mushrooms, aged parmesan, fragrant herb oil, and toasted crushed hazelnuts.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 2350,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 16,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "risotto",
+    "mushroom",
+    "truffle",
+    "vegetarian main"
+   ],
+   "noteChips": [
+    "Extra parmesan",
+    "No nuts",
+    "Light truffle"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": "/images/mushroom-risotto-640.webp",
+   "icon": "fries",
+   "tint": [
+    "#ECE4D6",
+    "#D4C3A8"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": true,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-roasted-chicken---pesto-melt",
+   "categoryId": "cat-mains",
+   "name": "Roasted Chicken & Pesto Melt",
+   "nameIn": {
+    "ms": "Sandwic Ayam Panggang & Pesto",
+    "zh": "烤鸡青酱芝士三明治"
+   },
+   "description": "Crisp artisan sourdough filled with herb-roasted chicken, basil pesto, caramelised onions, melted mozzarella, and a refreshing apple-cabbage slaw.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 2090,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 10,
+   "tags": [
+    "Chef's Special"
+   ],
+   "aliases": [
+    "sandwich",
+    "sourdough",
+    "melt",
+    "pesto",
+    "chicken melt"
+   ],
+   "noteChips": [
+    "No onion",
+    "Extra toasted",
+    "Cut in half"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "hot"
+   ],
+   "photoUrl": "/images/sourdough-melt-640.webp",
+   "icon": "fries",
+   "tint": [
+    "#EFE6D2",
+    "#C8CFAF"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-truffle-parmesan-fries",
+   "categoryId": "cat-sides",
+   "name": "Truffle Parmesan Fries",
+   "nameIn": {
+    "ms": "Kentang Goreng Trufel Parmesan",
+    "zh": "松露帕玛森薯条"
+   },
+   "description": "Twice-cooked skin-on potato fries tossed in white truffle oil, shaved parmesan, and cracked black pepper. Served with roasted garlic aioli.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1290,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 8,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "fries",
+    "truffle fries",
+    "side",
+    "potato"
+   ],
+   "noteChips": [
+    "Sauce on side",
+    "Light salt",
+    "Extra crispy"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "fries",
+   "tint": [
+    "#F7E8C9",
+    "#E3C184"
+   ],
+   "isBestSeller": true,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-crispy-sambal-cauliflower",
+   "categoryId": "cat-sides",
+   "name": "Crispy Sambal Cauliflower",
+   "nameIn": {
+    "ms": "Kubis Bunga Sambal Rangup",
+    "zh": "香脆叁巴花椰菜"
+   },
+   "description": "Light tempura cauliflower florets glazed in sweet-spicy sambal caramel, toasted sesame seeds, and charred spring onions.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1350,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 9,
+   "tags": [
+    "Vegetarian",
+    "Spicy"
+   ],
+   "aliases": [
+    "cauliflower",
+    "sambal bites",
+    "veggie side",
+    "bites"
+   ],
+   "noteChips": [
+    "Less spicy",
+    "Glaze on side",
+    "No sesame"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "hot",
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "spicy",
+   "tint": [
+    "#F7DCCB",
+    "#E29F7E"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-spiced-pumpkin---coconut-soup",
+   "categoryId": "cat-sides",
+   "name": "Spiced Pumpkin & Coconut Soup",
+   "nameIn": {
+    "ms": "Sup Labu & Santan Berempah",
+    "zh": "香料南瓜椰奶汤"
+   },
+   "description": "Velvety roasted butternut pumpkin soup swirled with Sarawak coconut cream, toasted pepitas, and warm garlic sourdough soldiers.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1400,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 7,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "soup",
+    "pumpkin soup",
+    "warm soup",
+    "coconut soup"
+   ],
+   "noteChips": [
+    "Extra bread",
+    "No cream swirl",
+    "Served piping hot"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "soup",
+   "tint": [
+    "#FAE0C0",
+    "#E6A665"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": true,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-iced-teh-tarik-gula-apong",
+   "categoryId": "cat-drinks",
+   "name": "Iced Teh Tarik Gula Apong",
+   "nameIn": {
+    "ms": "Teh Tarik Ais Gula Apong",
+    "zh": "冰亚答糖拉茶"
+   },
+   "description": "Hand-pulled Sarawak black tea layered over silky condensed milk, smoky nipah palm sugar, and chilled soft grass jelly.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 890,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": "station-bar",
+   "portionsLeft": null,
+   "prepMinutes": 4,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "iced tea",
+    "teh tarik",
+    "tea",
+    "gula apong",
+    "cincau",
+    "milk tea"
+   ],
+   "noteChips": [
+    "Less sweet",
+    "Less ice",
+    "No grass jelly"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "hot"
+   ],
+   "photoUrl": null,
+   "icon": "iced-tea",
+   "tint": [
+    "#F2E0CC",
+    "#CFA478"
+   ],
+   "isBestSeller": true,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-iced-yuzu-espresso-tonic",
+   "categoryId": "cat-drinks",
+   "name": "Iced Yuzu Espresso Tonic",
+   "nameIn": {
+    "ms": "Tonik Espresso Yuzu Ais",
+    "zh": "冰柚子浓缩汤力"
+   },
+   "description": "Double-shot house espresso layered over sparkling botanical tonic, bright Japanese yuzu citrus, and a sprig of fresh rosemary.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1190,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": "station-bar",
+   "portionsLeft": null,
+   "prepMinutes": 4,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "yuzu",
+    "espresso tonic",
+    "iced coffee",
+    "coffee",
+    "cold drink",
+    "tonic"
+   ],
+   "noteChips": [
+    "Less ice",
+    "No sugar syrup",
+    "Single shot"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "hot"
+   ],
+   "photoUrl": null,
+   "icon": "espresso",
+   "tint": [
+    "#FBF0D1",
+    "#E6C574"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": true,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-hot-ginger-lemongrass-tea",
+   "categoryId": "cat-drinks",
+   "name": "Hot Ginger Lemongrass Tea",
+   "nameIn": {
+    "ms": "Teh Halia Serai Panas",
+    "zh": "热姜香茅茶"
+   },
+   "description": "Soothing freshly bruised lemongrass, young Bentong ginger slices, and raw wildflower honey steeped piping hot in a glass teapot.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 790,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": "station-bar",
+   "portionsLeft": null,
+   "prepMinutes": 4,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "hot tea",
+    "ginger tea",
+    "lemongrass",
+    "warm tea",
+    "herbal tea"
+   ],
+   "noteChips": [
+    "Less honey",
+    "No honey",
+    "Extra ginger"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "hot-tea",
+   "tint": [
+    "#F5EDCF",
+    "#D9CC8E"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-gula-melaka-pandan-latte",
+   "categoryId": "cat-drinks",
+   "name": "Gula Melaka Pandan Latte",
+   "nameIn": {
+    "ms": "Latte Pandan Gula Melaka",
+    "zh": "椰糖班兰拿铁"
+   },
+   "description": "Velvety house espresso paired with creamy oat milk, natural pandan reduction, palm sugar caramel, and toasted coconut flakes.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1250,
+   "sizes": [
+    {
+     "id": "size-regular",
+     "name": "Regular",
+     "nameIn": {
+      "ms": "Biasa",
+      "zh": "中杯"
+     },
+     "priceSen": 1250,
+     "isAvailable": true
+    },
+    {
+     "id": "size-large",
+     "name": "Large",
+     "nameIn": {
+      "ms": "Besar",
+      "zh": "大杯"
+     },
+     "priceSen": 1450,
+     "isAvailable": true
+    }
+   ],
+   "optionGroupIds": [
+    "options-hot-or-iced"
+   ],
+   "combo": [],
+   "stationId": "station-bar",
+   "portionsLeft": null,
+   "prepMinutes": 5,
+   "tags": [
+    "Chef's Special",
+    "Vegetarian"
+   ],
+   "aliases": [
+    "latte",
+    "pandan latte",
+    "gula melaka",
+    "oat latte",
+    "coffee"
+   ],
+   "noteChips": [
+    "Less sweet"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "hot",
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "coffee",
+   "tint": [
+    "#E3ECD8",
+    "#AFC29B"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-basque-burnt-cheesecake",
+   "categoryId": "cat-desserts",
+   "name": "Basque Burnt Cheesecake",
+   "nameIn": {
+    "ms": "Kek Keju Hangus Basque",
+    "zh": "巴斯克焦香芝士蛋糕"
+   },
+   "description": "Deeply caramelised crust giving way to a custardy Madagascar vanilla centre, served chilled with tart mixed berry compote.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1590,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 3,
+   "tags": [
+    "Vegetarian"
+   ],
+   "aliases": [
+    "cheesecake",
+    "burnt cheesecake",
+    "dessert",
+    "cake"
+   ],
+   "noteChips": [
+    "No berry compote",
+    "Extra fork",
+    "Serve with main"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "hot",
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "cake",
+   "tint": [
+    "#F5E0C9",
+    "#D9A77A"
+   ],
+   "isBestSeller": true,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-warm-pandan-kaya-croissant",
+   "categoryId": "cat-desserts",
+   "name": "Warm Pandan Kaya Croissant",
+   "nameIn": {
+    "ms": "Croissant Kaya Pandan Hangat",
+    "zh": "暖班兰咖椰牛角包"
+   },
+   "description": "Flaky French-butter croissant baked crisp, split warm with house-made pandan coconut kaya jam and cold salted butter slabs.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 1150,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 5,
+   "tags": [
+    "Chef's Special",
+    "Vegetarian"
+   ],
+   "aliases": [
+    "croissant",
+    "kaya",
+    "pandan croissant",
+    "pastry",
+    "dessert"
+   ],
+   "noteChips": [
+    "Cut in half",
+    "Less kaya",
+    "Extra butter"
+   ],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [
+    "rainy",
+    "evening"
+   ],
+   "photoUrl": null,
+   "icon": "pastry",
+   "tint": [
+    "#EFE6CC",
+    "#CDBD88"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 2
+  },
+  {
+   "id": "dish-hearth-lunch-set",
+   "categoryId": "cat-mains",
+   "name": "Hearth Lunch Set",
+   "nameIn": {
+    "ms": "Set Tengah Hari Hearth",
+    "zh": "Hearth 午间套餐"
+   },
+   "description": "One main and one drink, for less than ordering them apart.",
+   "descriptionIn": {
+    "ms": "",
+    "zh": ""
+   },
+   "priceSen": 2490,
+   "sizes": [],
+   "optionGroupIds": [],
+   "combo": [
+    {
+     "name": "Main",
+     "nameIn": {
+      "ms": "Hidangan utama",
+      "zh": "主食"
+     },
+     "dishIds": [
+      "dish-nasi-lemak-ayam-berempah",
+      "dish-heritage-sarawak-laksa"
+     ]
+    },
+    {
+     "name": "Drink",
+     "nameIn": {
+      "ms": "Minuman",
+      "zh": "饮料"
+     },
+     "dishIds": [
+      "dish-iced-teh-tarik-gula-apong",
+      "dish-hot-ginger-lemongrass-tea"
+     ]
+    }
+   ],
+   "stationId": null,
+   "portionsLeft": null,
+   "prepMinutes": 10,
+   "tags": [],
+   "aliases": [],
+   "noteChips": [],
+   "remarks": "",
+   "allergens": null,
+   "halalStatus": "unspecified",
+   "taxClass": "fnb",
+   "weatherMoods": [],
+   "photoUrl": null,
+   "icon": "fries",
+   "tint": [
+    "#F6E1C8",
+    "#E9B996"
+   ],
+   "isBestSeller": false,
+   "isTodaySpecial": false,
+   "isAvailable": true,
+   "version": 1
+  }
+ ],
+ "optionGroups": [
+  {
+   "id": "options-extras",
+   "name": "Extras",
+   "nameIn": {
+    "ms": "Tambahan",
+    "zh": "加料"
+   },
+   "min": 0,
+   "max": 3,
+   "choices": [
+    {
+     "id": "option-fried-egg",
+     "name": "Fried egg",
+     "nameIn": {
+      "ms": "Telur mata",
+      "zh": "煎蛋"
+     },
+     "priceSen": 200,
+     "isAvailable": true
+    },
+    {
+     "id": "option-extra-sambal",
+     "name": "Extra sambal",
+     "nameIn": {
+      "ms": "Sambal lebih",
+      "zh": "加叁巴"
+     },
+     "priceSen": 100,
+     "isAvailable": true
+    },
+    {
+     "id": "option-extra-rice",
+     "name": "Extra rice",
+     "nameIn": {
+      "ms": "Nasi tambah",
+      "zh": "加饭"
+     },
+     "priceSen": 250,
+     "isAvailable": true
+    }
+   ],
+   "version": 1
+  },
+  {
+   "id": "options-hot-or-iced",
+   "name": "Hot or iced",
+   "nameIn": {
+    "ms": "Panas atau ais",
+    "zh": "冷热"
+   },
+   "min": 1,
+   "max": 1,
+   "choices": [
+    {
+     "id": "option-hot",
+     "name": "Hot",
+     "nameIn": {
+      "ms": "Panas",
+      "zh": "热"
+     },
+     "priceSen": 0,
+     "isAvailable": true
+    },
+    {
+     "id": "option-iced",
+     "name": "Iced",
+     "nameIn": {
+      "ms": "Ais",
+      "zh": "冰"
+     },
+     "priceSen": 100,
+     "isAvailable": true
+    }
+   ],
+   "version": 1
+  }
+ ],
+ "stations": [
+  {
+   "id": "station-bar",
+   "name": "Bar",
+   "version": 1
+  }
+ ]
+}

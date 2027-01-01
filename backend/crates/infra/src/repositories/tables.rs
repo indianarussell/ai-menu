@@ -17,8 +17,9 @@ use super::SeaRepositories;
 use crate::{
     dialect::classify,
     entities::{
-        basket_line, corrupt, dining_table, from_ms, guest, parsed, service_request, session_table,
-        table_session, to_ms, zone,
+        basket_line, corrupt, dining_table, from_ms, guest,
+        json::{self, WantedRow},
+        parsed, service_request, session_table, table_session, to_ms, zone,
     },
 };
 
@@ -415,6 +416,11 @@ impl<C: ConnectionTrait + Send + Sync> VisitRepository for SeaRepositories<C> {
                     dish: DishId(row.menu_item_id),
                     quantity: u32::try_from(row.quantity)
                         .map_err(|_| corrupt("basket_lines.quantity", row.quantity))?,
+                    wanted: json::read_or_default::<WantedRow>(
+                        "basket_lines.wanted",
+                        row.wanted.as_deref(),
+                    )?
+                    .into(),
                     note: row.note,
                     from_ai: row.from_ai,
                     added_at: from_ms(row.added_at)?,
@@ -433,6 +439,7 @@ impl<C: ConnectionTrait + Send + Sync> VisitRepository for SeaRepositories<C> {
             note: Set(line.note.clone()),
             from_ai: Set(line.from_ai),
             added_at: Set(to_ms(line.added_at)),
+            wanted: Set(Some(json::write(&WantedRow::from(&line.wanted)))),
         };
         basket_line::Entity::insert(row).exec_without_returning(&self.0).await.map_err(classify)?;
         Ok(())
@@ -443,6 +450,10 @@ impl<C: ConnectionTrait + Send + Sync> VisitRepository for SeaRepositories<C> {
         basket_line::Entity::update_many()
             .col_expr(basket_line::Column::Quantity, Expr::value(quantity))
             .col_expr(basket_line::Column::Note, Expr::value(line.note.as_str()))
+            .col_expr(
+                basket_line::Column::Wanted,
+                Expr::value(json::write(&WantedRow::from(&line.wanted))),
+            )
             .col_expr(basket_line::Column::FromAi, Expr::value(line.from_ai))
             .filter(basket_line::Column::Id.eq(line.id))
             .exec(&self.0)

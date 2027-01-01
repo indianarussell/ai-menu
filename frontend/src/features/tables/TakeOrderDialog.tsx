@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Minus, NotebookPen, Plus } from 'lucide-react';
-import type { Dish, Round } from '../../api/client';
+import type { Dish, Round, Wanted } from '../../api/client';
 import { useMenu } from '../../api/queries';
 import { problemText } from '../../api/staff';
 import { useTableChange } from '../../api/tables';
 import { useTexts } from '../../i18n';
 import { tableTexts } from '../../i18n/tables';
+import { describe, firstWanted, priceOf, stillOpen } from '../../shared/choices';
 import { formatSen } from '../../shared/money';
 import { newId } from '../../shared/newId';
+import StaffChoices from '../../shared/StaffChoices';
 import { INPUT, PLAIN, PRIMARY, StaffDialog } from '../staff/StaffCard';
 
-type Line = { key: string; dish: Dish; quantity: number; note: string };
+type Line = { key: string; dish: Dish; wanted: Wanted; quantity: number; note: string };
 type Props = {
   partyId: string;
   name: string;
@@ -29,11 +31,17 @@ export default function TakeOrderDialog({ partyId, name, onNotify, onClose }: Pr
     setOrder((order) => ({ lines: next(order.lines), sendKey: newId() }));
   const [error, setError] = useState('');
   const send = useTableChange<Round>();
-  const totalSen = lines.reduce((sum, line) => sum + line.dish.priceSen * line.quantity, 0);
+  const priceSen = ({ dish, wanted }: Line) => (menu ? priceOf(dish, wanted, menu) : 0);
+  const totalSen = lines.reduce((sum, line) => sum + priceSen(line) * line.quantity, 0);
+  const isUnfinished = lines.some(
+    ({ dish, wanted }) => menu && stillOpen(dish, wanted, menu, '').length > 0,
+  );
 
   function handleAdd(dishId: string) {
     const dish = dishes.find((other) => other.id === dishId);
-    if (dish) setLines((before) => [...before, { key: newId(), dish, quantity: 1, note: '' }]);
+    if (!dish || !menu) return;
+    const line = { key: newId(), dish, wanted: firstWanted(dish, menu), quantity: 1, note: '' };
+    setLines((before) => [...before, line]);
   }
 
   const change = (key: string, next: Partial<Line>) =>
@@ -46,7 +54,9 @@ export default function TakeOrderDialog({ partyId, name, onNotify, onClose }: Pr
   function handleSend() {
     setError('');
     const body = {
-      lines: lines.map(({ dish, quantity, note }) => ({ dishId: dish.id, quantity, note })),
+      lines: lines.map(({ dish, wanted, quantity, note }) => ({
+        ...{ dishId: dish.id, wanted, quantity, note },
+      })),
     };
     send.mutate(
       { path: `/sessions/${partyId}/rounds`, body, sendKey },
@@ -88,7 +98,7 @@ export default function TakeOrderDialog({ partyId, name, onNotify, onClose }: Pr
         ))}
       </select>
       <ul className="space-y-2.5">
-        {lines.map(({ key, dish, quantity, note }) => (
+        {lines.map(({ key, dish, wanted, quantity, note }) => (
           <li key={key} className="space-y-2 rounded-2xl border border-line bg-white p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="min-w-0 text-[14px] font-semibold">{dish.name}</span>
@@ -114,6 +124,15 @@ export default function TakeOrderDialog({ partyId, name, onNotify, onClose }: Pr
                 </button>
               </span>
             </div>
+            {menu && (
+              <StaffChoices
+                dish={dish}
+                book={menu}
+                wanted={wanted}
+                choices={describe(dish, wanted, menu)}
+                onChange={(next) => change(key, { wanted: next })}
+              />
+            )}
             <input
               type="text"
               maxLength={200}
@@ -133,7 +152,7 @@ export default function TakeOrderDialog({ partyId, name, onNotify, onClose }: Pr
       )}
       <button
         type="button"
-        disabled={lines.length === 0 || send.isPending}
+        disabled={lines.length === 0 || isUnfinished || send.isPending}
         onClick={handleSend}
         className={`w-full ${PRIMARY}`}
       >

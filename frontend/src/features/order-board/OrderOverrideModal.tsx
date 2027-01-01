@@ -8,11 +8,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ApiProblem, type Dish, type Outlet, type Round } from '../../api/client';
+import { ApiProblem, type Dish, type LineChoice, type Menu, type Outlet, type Round, type Wanted } from '../../api/client';
 import { problemText, useChangeRound } from '../../api/staff';
 import { useMe } from '../staff/me';
 import { useTexts } from '../../i18n';
+import { guestTexts } from '../../i18n/guest';
+import { kitchenTexts } from '../../i18n/kitchen';
 import { staffTexts } from '../../i18n/staff';
+import { describe, firstWanted, priceOf, sameWanted, stillOpen, wantedOf } from '../../shared/choices';
+import StaffChoices from '../../shared/StaffChoices';
 import { formatRate, formatSen, previewTotals } from '../../shared/money';
 import { newId } from '../../shared/newId';
 
@@ -25,6 +29,8 @@ type DraftLine = {
   dishId: string;
   name: string;
   unitPriceSen: number;
+  wanted: Wanted;
+  choices: LineChoice[];
   quantity: number;
   note: string;
   swappedFrom: string | null;
@@ -32,7 +38,7 @@ type DraftLine = {
 
 type Props = {
   order: Round;
-  dishes: Dish[];
+  menu: Menu;
   outlet: Outlet | undefined;
   onClose: () => void;
   onSaved: (updated: Round, accepted: boolean) => void;
@@ -40,17 +46,22 @@ type Props = {
   onStale: () => void;
 };
 
-export default function OrderOverrideModal({ order, dishes, outlet, onClose, onSaved, onStale }: Props) {
+export default function OrderOverrideModal({ order, menu, outlet, onClose, onSaved, onStale }: Props) {
   const t = useTexts(staffTexts);
+  const kitchen = useTexts(kitchenTexts);
+  const guest = useTexts(guestTexts);
+  const { dishes } = menu;
   const { changeRound, isPending: saving } = useChangeRound();
   const { can } = useMe();
   const [items, setItems] = useState<DraftLine[]>(() =>
-    order.lines.map(({ id, dishId, name, unitPriceSen, quantity, note, swappedFrom }) => ({
+    order.lines.map(({ id, dishId, name, unitPriceSen, choices, quantity, note, swappedFrom }) => ({
       key: id,
       id,
       dishId,
       name,
       unitPriceSen,
+      wanted: wantedOf(choices),
+      choices,
       quantity,
       note,
       swappedFrom: swappedFrom ?? null,
@@ -76,6 +87,24 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
   const change = (key: string, update: (item: DraftLine) => Partial<DraftLine>) =>
     setItems((prev) => prev.map((item) => (item.key === key ? { ...item, ...update(item) } : item)));
 
+  const made = (dish: Dish, wanted: Wanted) => ({
+    wanted,
+    choices: describe(dish, wanted, menu),
+    unitPriceSen: priceOf(dish, wanted, menu),
+  });
+
+  function changeChoices(item: DraftLine, dish: Dish, wanted: Wanted) {
+    // Made as it was ordered, it also keeps the price it was ordered at.
+    const old = order.lines.find((line) => line.id === item.id);
+    const isAsOrdered =
+      old?.dishId === dish.id && sameWanted(wantedOf(old.choices), wanted);
+    change(item.key, () =>
+      isAsOrdered
+        ? { wanted, choices: old.choices, unitPriceSen: old.unitPriceSen }
+        : made(dish, wanted),
+    );
+  }
+
   function swapLine(key: string, dishId: string) {
     const replacement = dishes.find((dish) => dish.id === dishId);
     if (!replacement) return;
@@ -84,7 +113,7 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
       return {
         dishId: replacement.id,
         name: replacement.name,
-        unitPriceSen: replacement.priceSen,
+        ...made(replacement, firstWanted(replacement, menu)),
         swappedFrom: oldName,
         note: item.note || t('swapNote', { name: oldName }),
       };
@@ -102,7 +131,7 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
         id: null,
         dishId: dish.id,
         name: dish.name,
-        unitPriceSen: dish.priceSen,
+        ...made(dish, firstWanted(dish, menu)),
         quantity: 1,
         note: t('addedByCounter'),
         swappedFrom: null,
@@ -116,8 +145,20 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
       setError(t('keepOne'));
       return;
     }
+    const unfinished = items.filter(({ id, dishId, wanted }) => {
+      const dish = dishes.find((other) => other.id === dishId);
+      const old = order.lines.find((line) => line.id === id);
+      const isAsOrdered = old?.dishId === dishId && sameWanted(wantedOf(old.choices), wanted);
+      return dish && !isAsOrdered && stillOpen(dish, wanted, menu, guest('size')).length > 0;
+    });
+    if (unfinished.length > 0) {
+      setError(kitchen('stillToChoose', { names: unfinished.map(({ name }) => name).join(', ') }));
+      return;
+    }
     setError('');
-    const lines = items.map(({ id, dishId, quantity, note }) => ({ id, dishId, quantity, note }));
+    const lines = items.map(({ id, dishId, wanted, quantity, note }) => ({
+      ...{ id, dishId, wanted, quantity, note },
+    }));
     changeRound(
       { round: order, edit: { lines, counterNote, accept } },
       {
@@ -197,6 +238,18 @@ export default function OrderOverrideModal({ order, dishes, outlet, onClose, onS
                         </span>
                       )}
                     </p>
+                    <StaffChoices
+                      // A swapped dish starts with its own choices open.
+                      key={item.dishId}
+                      dish={dishes.find((dish) => dish.id === item.dishId)}
+                      book={menu}
+                      wanted={item.wanted}
+                      choices={item.choices}
+                      onChange={(wanted) => {
+                        const dish = dishes.find((other) => other.id === item.dishId);
+                        if (dish) changeChoices(item, dish, wanted);
+                      }}
+                    />
                   </div>
                   <span className="tabular-nums text-[14px] font-bold text-[#1F1916]">
                     {formatSen(item.unitPriceSen * item.quantity)}

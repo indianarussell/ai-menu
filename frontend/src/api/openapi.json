@@ -424,6 +424,116 @@
         }
       }
     },
+    "/api/admin/stations": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "add_station",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/stations/{id}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "rename_station",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Its dishes go back to the kitchen.",
+        "operationId": "remove_station",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/tables": {
       "post": {
         "tags": [
@@ -1063,6 +1173,55 @@
         }
       }
     },
+    "/api/guest/rounds/{id}/copy": {
+      "post": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Copies an earlier order of this table into the basket. Nothing is ordered.",
+        "operationId": "order_again",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgainBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/guest/service-requests": {
       "post": {
         "tags": [
@@ -1202,6 +1361,157 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kitchen/tickets": {
+      "get": {
+        "tags": [
+          "kitchen"
+        ],
+        "operationId": "tickets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KitchenBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kitchen/tickets/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "\"Seen\", on a cancelled ticket.",
+        "operationId": "dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kitchen/tickets/{id}/ready": {
+      "post": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "The order is ready with its last ticket.",
+        "operationId": "ready",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kitchen/tickets/{id}/start": {
+      "post": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "The order counts as being cooked from its first ticket.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -1448,6 +1758,167 @@
           },
           "required": true
         },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/items/{id}/portions": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The count ends with the business day.",
+        "operationId": "portions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortionsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/options": {
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "add_options",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionGroupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu/options/{id}": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Every dish that uses the group changes with it.",
+        "operationId": "edit_options",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionGroupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Dishes that used it go on without it.",
+        "operationId": "remove_options",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "204": {},
           "404": {
@@ -1803,6 +2274,55 @@
         }
       }
     },
+    "/api/rounds/{id}/rush": {
+      "post": {
+        "tags": [
+          "counter"
+        ],
+        "operationId": "rush",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RushInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rounds/{id}/serve": {
       "post": {
         "tags": [
@@ -1899,6 +2419,45 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/service": {
+      "put": {
+        "tags": [
+          "kitchen"
+        ],
+        "operationId": "set_service",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2681,6 +3240,33 @@
           }
         }
       },
+      "AgainBody": {
+        "type": "object",
+        "description": "What ordering again put in the basket, and what it couldn't.",
+        "required": [
+          "added",
+          "leftOut",
+          "newPrices"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnavailableDish"
+            }
+          },
+          "newPrices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewPriceBody"
+            }
+          }
+        }
+      },
       "ApprovalActionName": {
         "type": "string",
         "enum": [
@@ -2876,6 +3462,17 @@
           "totals": {
             "$ref": "#/components/schemas/TotalsBody",
             "description": "Without the dishes that are sold out."
+          },
+          "wait": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitBody",
+                "description": "If everything in it were sent now. `null` when there is nothing to send."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -2889,11 +3486,18 @@
           "name",
           "unitPriceSen",
           "quantity",
+          "wanted",
+          "choices",
           "note",
-          "fromAi",
-          "isAvailable"
+          "fromAi"
         ],
         "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineChoiceBody"
+            }
+          },
           "dishId": {
             "type": "string",
             "format": "uuid"
@@ -2910,10 +3514,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "isAvailable": {
-            "type": "boolean",
-            "description": "False when it sold out while it was in the basket."
-          },
           "isMine": {
             "type": "boolean"
           },
@@ -2923,6 +3523,17 @@
           "note": {
             "type": "string"
           },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LineProblem",
+                "description": "Why it can't be ordered any more, if it can't."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quantity": {
             "type": "integer",
             "format": "int32",
@@ -2930,7 +3541,11 @@
           },
           "unitPriceSen": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "For one, with everything chosen for it."
+          },
+          "wanted": {
+            "$ref": "#/components/schemas/Wanted"
           }
         }
       },
@@ -2961,6 +3576,9 @@
             "format": "int32",
             "description": "How many in the end, not how many more. So a repeat does no harm.",
             "minimum": 0
+          },
+          "wanted": {
+            "$ref": "#/components/schemas/Wanted"
           }
         }
       },
@@ -3015,7 +3633,8 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "nameIn"
         ],
         "properties": {
           "id": {
@@ -3024,6 +3643,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
           }
         }
       },
@@ -3035,6 +3657,9 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
           }
         }
       },
@@ -3052,6 +3677,44 @@
             "type": "string"
           }
         }
+      },
+      "ChoiceBody": {
+        "type": "object",
+        "description": "A size at its full price, or an option at what it adds.",
+        "required": [
+          "id",
+          "name",
+          "priceSen",
+          "isAvailable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The editor makes one up for a new choice."
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
+          },
+          "priceSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ChoiceKind": {
+        "type": "string",
+        "enum": [
+          "size",
+          "option",
+          "part"
+        ]
       },
       "CodeBody": {
         "type": "object",
@@ -3082,6 +3745,29 @@
           "rose",
           "slate"
         ]
+      },
+      "ComboSlotBody": {
+        "type": "object",
+        "description": "One part of a combo. With one dish there is nothing to choose.",
+        "required": [
+          "name",
+          "dishIds"
+        ],
+        "properties": {
+          "dishIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
+          }
+        }
       },
       "Created": {
         "type": "object",
@@ -3161,8 +3847,13 @@
           "id",
           "categoryId",
           "name",
+          "nameIn",
           "description",
+          "descriptionIn",
           "priceSen",
+          "sizes",
+          "optionGroupIds",
+          "combo",
           "prepMinutes",
           "tags",
           "aliases",
@@ -3199,8 +3890,18 @@
             "type": "string",
             "format": "uuid"
           },
+          "combo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComboSlotBody"
+            },
+            "description": "Not empty for a combo."
+          },
           "description": {
             "type": "string"
+          },
+          "descriptionIn": {
+            "$ref": "#/components/schemas/Names"
           },
           "halalStatus": {
             "$ref": "#/components/schemas/Halal"
@@ -3213,7 +3914,8 @@
             "format": "uuid"
           },
           "isAvailable": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False too when no size, option or portion is left to choose."
           },
           "isBestSeller": {
             "type": "boolean"
@@ -3224,6 +3926,9 @@
           "name": {
             "type": "string"
           },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
+          },
           "noteChips": {
             "type": "array",
             "items": {
@@ -3231,11 +3936,27 @@
             },
             "description": "Free preferences the diner can tap."
           },
+          "optionGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "photoUrl": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "portionsLeft": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Today's count, if somebody set one.",
+            "minimum": 0
           },
           "prepMinutes": {
             "type": "integer",
@@ -3244,10 +3965,26 @@
           "priceSen": {
             "type": "integer",
             "format": "int64",
+            "description": "With sizes, the lowest price in stock.",
             "example": 1890
           },
           "remarks": {
             "type": "string"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceBody"
+            },
+            "description": "Empty when there is only one."
+          },
+          "stationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` is the kitchen."
           },
           "tags": {
             "type": "array",
@@ -3317,8 +4054,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "combo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComboSlotBody"
+            }
+          },
           "description": {
             "type": "string"
+          },
+          "descriptionIn": {
+            "$ref": "#/components/schemas/Names"
           },
           "halalStatus": {
             "$ref": "#/components/schemas/Halal"
@@ -3342,10 +4088,20 @@
           "name": {
             "type": "string"
           },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
+          },
           "noteChips": {
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "optionGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           "photoUrl": {
@@ -3360,10 +4116,24 @@
           },
           "priceSen": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Not used when there are sizes."
           },
           "remarks": {
             "type": "string"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceBody"
+            }
+          },
+          "stationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "tags": {
             "type": "array",
@@ -3487,7 +4257,7 @@
           "dishId": {
             "type": "string",
             "format": "uuid",
-            "description": "A different dish than before swaps it, at today's price."
+            "description": "A different dish, size or option than before is charged at today's price."
           },
           "id": {
             "type": [
@@ -3504,6 +4274,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "wanted": {
+            "$ref": "#/components/schemas/Wanted"
           }
         }
       },
@@ -3701,6 +4474,37 @@
           }
         }
       },
+      "KitchenBody": {
+        "type": "object",
+        "required": [
+          "stations",
+          "tickets"
+        ],
+        "properties": {
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationBody"
+            },
+            "description": "Besides the kitchen itself. Empty in a small cafe."
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketBody"
+            },
+            "description": "Still to cook, or cancelled and not seen yet. Rush first, then oldest."
+          }
+        }
+      },
+      "LanguageCode": {
+        "type": "string",
+        "enum": [
+          "en",
+          "ms",
+          "zh"
+        ]
+      },
       "LineBody": {
         "type": "object",
         "required": [
@@ -3710,9 +4514,16 @@
           "quantity",
           "unitPriceSen",
           "lineTotalSen",
+          "choices",
           "note"
         ],
         "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineChoiceBody"
+            }
+          },
           "dishId": {
             "type": "string",
             "format": "uuid"
@@ -3744,9 +4555,46 @@
           },
           "unitPriceSen": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "For one, with everything chosen for it."
           }
         }
+      },
+      "LineChoiceBody": {
+        "type": "object",
+        "description": "A choice on a basket or order line, named as it was when it was made.",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "priceSen"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The size, the option, or the dish that is part of a combo."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChoiceKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceSen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What it added. Already in the line's price."
+          }
+        }
+      },
+      "LineProblem": {
+        "type": "string",
+        "enum": [
+          "sold_out",
+          "not_enough",
+          "choose_again"
+        ]
       },
       "Live": {
         "type": "object",
@@ -3765,7 +4613,9 @@
         "required": [
           "menuVersion",
           "categories",
-          "dishes"
+          "dishes",
+          "optionGroups",
+          "stations"
         ],
         "properties": {
           "categories": {
@@ -3783,6 +4633,19 @@
           "menuVersion": {
             "type": "integer",
             "format": "int64"
+          },
+          "optionGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionGroupBody"
+            }
+          },
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationBody"
+            },
+            "description": "Where dishes are made, besides the kitchen itself."
           }
         }
       },
@@ -3803,9 +4666,14 @@
         "type": "object",
         "description": "Only a message. The server knows the basket and writes the instructions.",
         "required": [
-          "message"
+          "message",
+          "language"
         ],
         "properties": {
+          "language": {
+            "$ref": "#/components/schemas/LanguageCode",
+            "description": "What the diner reads the menu in."
+          },
           "message": {
             "type": "string",
             "maxLength": 500
@@ -3851,6 +4719,18 @@
           }
         }
       },
+      "Names": {
+        "type": "object",
+        "description": "Empty means nobody has written it. Show the English then.",
+        "properties": {
+          "ms": {
+            "type": "string"
+          },
+          "zh": {
+            "type": "string"
+          }
+        }
+      },
       "NewPerson": {
         "type": "object",
         "required": [
@@ -3884,6 +4764,27 @@
           }
         }
       },
+      "NewPriceBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "oldSen",
+          "newSen"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "newSen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "oldSen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "NicknameInput": {
         "type": "object",
         "required": [
@@ -3912,6 +4813,93 @@
           }
         }
       },
+      "OptionGroupBody": {
+        "type": "object",
+        "description": "\"Choose your egg\" or \"Extras\". Many dishes can use the same one.",
+        "required": [
+          "id",
+          "name",
+          "nameIn",
+          "min",
+          "max",
+          "choices",
+          "version"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceBody"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "min": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Above 0, the diner has to choose before adding the dish.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OptionGroupInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "min",
+          "max",
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceBody"
+            }
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameIn": {
+            "$ref": "#/components/schemas/Names"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version the editor was opened with. Not used for a new group."
+          }
+        }
+      },
       "OutletBody": {
         "type": "object",
         "description": "What every screen needs to know about the restaurant.",
@@ -3921,7 +4909,8 @@
           "openingHours",
           "serviceChargeBp",
           "taxes",
-          "kitchenUsesScreen"
+          "kitchenUsesScreen",
+          "service"
         ],
         "properties": {
           "address": {
@@ -3935,6 +4924,9 @@
           },
           "openingHours": {
             "type": "string"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceBody"
           },
           "serviceChargeBp": {
             "type": "integer",
@@ -4204,6 +5196,20 @@
           }
         }
       },
+      "PortionsInput": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many can still be sold today, or `null` to stop counting.",
+            "minimum": 0
+          }
+        }
+      },
       "Ready": {
         "type": "object",
         "required": [
@@ -4354,6 +5360,7 @@
           "lines",
           "totals",
           "counterNote",
+          "isRush",
           "createdAt",
           "updatedAt",
           "version"
@@ -4366,9 +5373,21 @@
             "type": "string",
             "format": "date-time"
           },
+          "expectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "An estimate from when it was sent. `null` for older orders."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "isRush": {
+            "type": "boolean",
+            "description": "The kitchen makes it first."
           },
           "lastEdit": {
             "oneOf": [
@@ -4424,6 +5443,17 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "RushInput": {
+        "type": "object",
+        "required": [
+          "isRush"
+        ],
+        "properties": {
+          "isRush": {
+            "type": "boolean"
           }
         }
       },
@@ -4492,6 +5522,60 @@
           }
         }
       },
+      "ServiceBody": {
+        "type": "object",
+        "description": "Normal, busy or paused. The last two end by themselves.",
+        "required": [
+          "mode",
+          "extraMinutes"
+        ],
+        "properties": {
+          "extraMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ServiceName"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Ask again then. `null` when it is normal."
+          }
+        }
+      },
+      "ServiceInput": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "extraMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Added to every estimate while it is busy: 5 to 60."
+          },
+          "forMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long it lasts: 5 to 480."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ServiceName"
+          }
+        }
+      },
+      "ServiceName": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "busy",
+          "paused"
+        ]
+      },
       "SettingsBody": {
         "type": "object",
         "required": [
@@ -4507,6 +5591,7 @@
           "alcoholTaxBp",
           "serviceChargeBp",
           "kitchenUsesScreen",
+          "kitchenLanguage",
           "staffOpenTables",
           "cleaningStep",
           "version"
@@ -4528,6 +5613,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "kitchenLanguage": {
+            "$ref": "#/components/schemas/LanguageCode",
+            "description": "What kitchen tickets are written in, whatever the diner reads."
           },
           "kitchenUsesScreen": {
             "type": "boolean"
@@ -4673,6 +5762,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "wanted": {
+            "$ref": "#/components/schemas/Wanted"
           }
         }
       },
@@ -4698,6 +5790,47 @@
         "properties": {
           "state": {
             "$ref": "#/components/schemas/FreeState"
+          }
+        }
+      },
+      "StationBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StationInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version on screen. Not used for a new station."
           }
         }
       },
@@ -4887,6 +6020,145 @@
           }
         }
       },
+      "TicketBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "roundId",
+          "orderNumber",
+          "tableLabel",
+          "status",
+          "isRush",
+          "lines",
+          "counterNote",
+          "orderedAt",
+          "createdAt"
+        ],
+        "properties": {
+          "counterNote": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the kitchen got it."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isRush": {
+            "type": "boolean"
+          },
+          "lastEdit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditBody",
+                "description": "The counter's latest change to the order."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketLineBody"
+            }
+          },
+          "orderNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the diner sent the order."
+          },
+          "roundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` is the kitchen."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketState"
+          },
+          "tableLabel": {
+            "type": "string"
+          },
+          "voidReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was cancelled."
+          }
+        }
+      },
+      "TicketLineBody": {
+        "type": "object",
+        "description": "One dish to make. No price: the kitchen doesn't need it.",
+        "required": [
+          "name",
+          "details",
+          "note",
+          "quantity",
+          "isChanged",
+          "isStruck"
+        ],
+        "properties": {
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The size, the extras, and the combo it belongs to."
+          },
+          "isChanged": {
+            "type": "boolean",
+            "description": "Added or changed after the kitchen got the ticket."
+          },
+          "isStruck": {
+            "type": "boolean",
+            "description": "Taken off. Show it crossed out."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TicketState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "cooking",
+          "ready",
+          "cancelled"
+        ]
+      },
       "TotalsBody": {
         "type": "object",
         "required": [
@@ -4922,7 +6194,8 @@
         "required": [
           "index",
           "dishId",
-          "name"
+          "name",
+          "reason"
         ],
         "properties": {
           "dishId": {
@@ -4937,6 +6210,11 @@
           "name": {
             "type": "string",
             "description": "Empty when the dish has left the menu."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`sold_out`, `not_enough` portions left, or `choose_again` when a size\nor option has changed or is missing.",
+            "example": "sold_out"
           }
         }
       },
@@ -4948,6 +6226,24 @@
           "closed",
           "merged"
         ]
+      },
+      "WaitBody": {
+        "type": "object",
+        "description": "An estimate, in minutes. Say so wherever it is shown.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "to": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "WaitingRequestBody": {
         "type": "object",
@@ -4977,6 +6273,37 @@
           },
           "tableLabel": {
             "type": "string"
+          }
+        }
+      },
+      "Wanted": {
+        "type": "object",
+        "description": "What was picked for one dish. Leave it out when there is nothing to choose.",
+        "properties": {
+          "optionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "default": []
+          },
+          "partIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "One dish for each part of a combo, in the combo's order.",
+            "default": []
+          },
+          "sizeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "default": null
           }
         }
       },

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X, type LucideIcon } from 'lucide-react';
 
 export const INPUT =
@@ -92,16 +93,22 @@ export function StaffDialog({
   // Otherwise a PIN typed on a keyboard would also land in the box behind.
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => dialog.current?.focus(), []);
-  return (
+  // On the page, not on the card: the button that had the focus may be gone.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  // Outside the page's header, whose blur would otherwise hold it in.
+  return createPortal(
     <div
       ref={dialog}
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={card.title}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
       className="fixed inset-0 z-[60] flex items-center outline-none justify-center bg-[#1F1916]/50 p-4 backdrop-blur-[2px]"
     >
       <div onClick={onClose} className="absolute inset-0" />
@@ -120,6 +127,7 @@ export function StaffDialog({
           }
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

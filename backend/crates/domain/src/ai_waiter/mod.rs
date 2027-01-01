@@ -4,8 +4,9 @@
 mod prompt;
 mod rules;
 mod safety;
+mod words;
 
-use crate::{Dish, DishId, MoneySen, Mood};
+use crate::{Dish, DishId, Language, MoneySen, Mood};
 
 pub use prompt::build as build_prompt;
 pub use rules::answer as answer_by_rules;
@@ -36,11 +37,13 @@ pub struct BasketItem {
 }
 
 pub struct Context<'a> {
+    /// What the diner reads the menu in.
+    pub language: Language,
     pub outlet_name: &'a str,
     pub table_label: &'a str,
     pub local_time: &'a str,
     pub weather: &'a Weather,
-    /// The whole live menu, sold-out dishes included.
+    /// The whole live menu as diners see it, sold-out dishes included.
     pub menu: &'a [Dish],
     pub basket: &'a [BasketItem],
     /// Dishes this phone was shown in the last few minutes, newest first.
@@ -79,6 +82,35 @@ pub struct Reply {
     pub added: Vec<Added>,
     pub removed: Vec<Removed>,
     pub suggested: Vec<DishId>,
+    /// Asked for, but the diner has to choose a size or an option first. Shown
+    /// as cards, never put in the basket.
+    pub to_choose: Vec<DishId>,
+}
+
+impl Reply {
+    fn add(&mut self, dish: &Dish, quantity: u32, note: &str, context: &Context<'_>) {
+        if !dish.needs_a_choice(context.menu) {
+            self.added.push(added(dish, quantity, note, context));
+        } else if !self.to_choose.contains(&dish.id) {
+            self.to_choose.push(dish.id);
+        }
+    }
+
+    /// Dishes that need a choice come first among the cards.
+    fn finish(&mut self, context: &Context<'_>) {
+        let picked = std::mem::take(&mut self.suggested);
+        self.suggested.clone_from(&self.to_choose);
+        let others = picked.into_iter().filter(|dish| !self.to_choose.contains(dish));
+        self.suggested.extend(others);
+        self.suggested.retain(|id| context.menu.iter().any(|dish| dish.id == *id));
+        self.suggested.truncate(MAX_SUGGESTIONS);
+    }
+
+    fn ask_to_choose(&self, context: &Context<'_>) -> Option<String> {
+        let dishes = context.menu.iter().filter(|dish| self.to_choose.contains(&dish.id));
+        let names: Vec<&str> = dishes.map(|dish| words::name(dish, context.language)).collect();
+        (!names.is_empty()).then(|| words::choose_first(&names.join(", "), context.language))
+    }
 }
 
 /// Turns the model's answer into one we stand behind. Unknown, sold-out and
@@ -96,7 +128,7 @@ pub fn accept_proposals(text: &str, proposals: &[Proposal], context: &Context<'_
                     && let Ok(quantity) = u32::try_from(*quantity)
                     && (1..=MAX_QUANTITY).contains(&quantity)
                 {
-                    reply.added.push(added(dish, quantity, note));
+                    reply.add(dish, quantity, note, context);
                 }
             }
             Proposal::Remove { code, quantity } => {
@@ -114,26 +146,31 @@ pub fn accept_proposals(text: &str, proposals: &[Proposal], context: &Context<'_
             }
         }
     }
-    reply.suggested.truncate(MAX_SUGGESTIONS);
     if !reply.added.is_empty() {
         reply.suggested.clear();
     }
+    reply.finish(context);
 
-    let text: String = text.trim().chars().take(600).collect();
+    let mut text: String = text.trim().chars().take(600).collect();
     // The model is told not to talk about halal or allergies. If it does
     // anyway, its words are thrown away, whatever they say.
     reply.text = if text.is_empty() || safety::mentions_safety(&text) {
-        rules::confirmation(&reply, context.table_label)
+        rules::confirmation(&reply, context)
     } else {
+        // The model may say it added something that still needs a choice.
+        if let Some(ask) = reply.ask_to_choose(context) {
+            text.push_str("\n\n");
+            text.push_str(&ask);
+        }
         text
     };
     reply
 }
 
-fn added(dish: &Dish, quantity: u32, note: &str) -> Added {
+fn added(dish: &Dish, quantity: u32, note: &str, context: &Context<'_>) -> Added {
     Added {
         dish: dish.id,
-        name: dish.details.name.clone(),
+        name: words::name(dish, context.language).to_owned(),
         unit_price: dish.details.price,
         quantity,
         note: note.trim().chars().take(100).collect(),
@@ -151,7 +188,7 @@ fn take_out(removed: &mut Vec<Removed>, context: &Context<'_>, dish: &Dish, limi
         left -= quantity;
         removed.push(Removed {
             line_id: line.line_id.clone(),
-            name: dish.details.name.clone(),
+            name: words::name(dish, context.language).to_owned(),
             unit_price: dish.details.price,
             quantity,
         });

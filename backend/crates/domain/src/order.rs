@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::{
     BusinessDate, Dish, DishId, DomainError, GuestId, LineId, MoneySen, OutletId, PricingPolicy,
     RepoError, RoundId, SessionId, TaxClass, Totals,
+    choices::{ChoiceKind, Chosen, LineChoice},
     menu::text_enum,
     text::{limited, required},
 };
@@ -63,7 +66,10 @@ pub struct OrderLine {
     /// Kept for reports. The dish may have been archived since.
     pub dish: DishId,
     pub name: String,
+    /// For one, with everything chosen for it.
     pub unit_price: MoneySen,
+    /// The size, the extras and the parts of a combo.
+    pub choices: Vec<LineChoice>,
     pub quantity: u32,
     pub note: String,
     pub tax_class: TaxClass,
@@ -76,12 +82,18 @@ impl OrderLine {
     pub const MAX_QUANTITY: u32 = 50;
     pub const MAX_NOTE: usize = 200;
 
-    pub fn from_dish(dish: &Dish, quantity: u32, note: &str) -> Result<Self, DomainError> {
+    pub fn from_dish(
+        dish: &Dish,
+        chosen: Chosen,
+        quantity: u32,
+        note: &str,
+    ) -> Result<Self, DomainError> {
         Ok(Self {
             id: LineId::generate(),
             dish: dish.id,
             name: dish.details.name.clone(),
-            unit_price: dish.details.price,
+            unit_price: chosen.unit_price,
+            choices: chosen.choices,
             quantity: checked_quantity(quantity)?,
             note: limited("note", note, Self::MAX_NOTE)?,
             tax_class: dish.details.tax_class,
@@ -105,24 +117,21 @@ fn checked_quantity(quantity: u32) -> Result<u32, DomainError> {
 
 /// One line of a counter edit.
 #[derive(Clone, Debug)]
-pub enum LineEdit<'a> {
+pub enum LineEdit {
     /// Keeps the price and name it was ordered at.
     Keep {
         line: LineId,
         quantity: u32,
         note: String,
     },
-    /// A different dish at today's price, in the same place.
+    /// A different dish, or the same one with other choices, at today's price
+    /// and in the same place.
     Swap {
         line: LineId,
-        dish: &'a Dish,
-        quantity: u32,
-        note: String,
+        new: OrderLine,
     },
     Add {
-        dish: &'a Dish,
-        quantity: u32,
-        note: String,
+        new: OrderLine,
     },
 }
 
@@ -131,6 +140,9 @@ pub struct RoundEdit {
     pub at: DateTime<Utc>,
     pub summary: String,
 }
+
+/// How many of which dish.
+pub type Servings = Vec<(DishId, u32)>;
 
 /// One batch sent to the kitchen.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,6 +162,10 @@ pub struct OrderRound {
     pub counter_note: String,
     pub last_edit: Option<RoundEdit>,
     pub void_reason: Option<String>,
+    /// The kitchen makes it first.
+    pub is_rush: bool,
+    /// How long it was expected to take when it was sent.
+    pub estimate_minutes: Option<i32>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub version: i32,
@@ -181,6 +197,7 @@ pub struct NewRound {
     pub guest_hash: Option<String>,
     pub source: OrderSource,
     pub lines: Vec<OrderLine>,
+    pub estimate_minutes: Option<i32>,
 }
 
 impl OrderRound {
@@ -201,6 +218,8 @@ impl OrderRound {
             counter_note: String::new(),
             last_edit: None,
             void_reason: None,
+            is_rush: false,
+            estimate_minutes: new.estimate_minutes,
             created_at: now,
             updated_at: now,
             version: 1,
@@ -238,7 +257,7 @@ impl OrderRound {
     /// Replaces the lines. Returns nothing changed as "Counter reviewed order".
     pub fn edit(
         &mut self,
-        edits: Vec<LineEdit<'_>>,
+        edits: Vec<LineEdit>,
         counter_note: &str,
         now: DateTime<Utc>,
     ) -> Result<(), DomainError> {
@@ -263,15 +282,20 @@ impl OrderRound {
                     }
                     OrderLine { quantity, note, ..old.clone() }
                 }
-                LineEdit::Swap { line, dish, quantity, note } => {
+                LineEdit::Swap { line, new } => {
                     let old = self.line(line)?;
-                    let new = OrderLine::from_dish(dish, quantity, &note)?;
-                    changes.push(format!("Swapped {} → {}", old.name, new.name));
-                    let first = old.swapped_from.clone().unwrap_or_else(|| old.name.clone());
-                    OrderLine { id: old.id, swapped_from: Some(first), guest: old.guest, ..new }
+                    let guest = old.guest;
+                    if old.dish == new.dish {
+                        changes.push(format!("Changed the choices of {}", old.name));
+                        let swapped_from = old.swapped_from.clone();
+                        OrderLine { id: old.id, swapped_from, guest, ..new }
+                    } else {
+                        changes.push(format!("Swapped {} → {}", old.name, new.name));
+                        let first = old.swapped_from.clone().unwrap_or_else(|| old.name.clone());
+                        OrderLine { id: old.id, swapped_from: Some(first), guest, ..new }
+                    }
                 }
-                LineEdit::Add { dish, quantity, note } => {
-                    let new = OrderLine::from_dish(dish, quantity, &note)?;
+                LineEdit::Add { new } => {
                     changes.push(format!("Added {}× {}", new.quantity, new.name));
                     new
                 }
@@ -295,6 +319,51 @@ impl OrderRound {
         self.last_edit = Some(RoundEdit { at: now, summary });
         self.updated_at = now;
         Ok(())
+    }
+
+    /// "This one first", for the kitchen. Food that is ready can't hurry.
+    pub fn set_rush(&mut self, is_rush: bool, now: DateTime<Utc>) -> Result<(), DomainError> {
+        if !self.status.is_editable() {
+            return Err(DomainError::Transition { from: self.status.as_str(), to: "rush" });
+        }
+        self.is_rush = is_rush;
+        self.updated_at = now;
+        Ok(())
+    }
+
+    /// Whether the food on it could still be sold to somebody else.
+    const fn is_uncooked(&self) -> bool {
+        matches!(self.status, RoundStatus::New | RoundStatus::Confirmed)
+    }
+
+    /// How many of each dish it needs. A combo counts for itself and for each
+    /// of its parts. In ID order, so parallel orders never deadlock.
+    pub fn servings(&self) -> BTreeMap<DishId, u32> {
+        let mut servings = BTreeMap::new();
+        if self.status == RoundStatus::Cancelled {
+            return servings;
+        }
+        for line in &self.lines {
+            let parts = line.choices.iter().filter(|choice| choice.kind == ChoiceKind::Part);
+            for dish in std::iter::once(line.dish).chain(parts.map(|part| DishId(part.id))) {
+                *servings.entry(dish).or_default() += line.quantity;
+            }
+        }
+        servings
+    }
+
+    /// Portions this change needs, and portions it gives back. What is being
+    /// cooked already is never given back.
+    pub fn portions_since(&self, before: &Self) -> (Servings, Servings) {
+        let (old, new) = (before.servings(), self.servings());
+        let more = |a: &BTreeMap<DishId, u32>, b: &BTreeMap<DishId, u32>| -> Servings {
+            let extra = |(dish, count): (&DishId, &u32)| {
+                (*dish, count.saturating_sub(b.get(dish).copied().unwrap_or(0)))
+            };
+            a.iter().map(extra).filter(|(_, count)| *count > 0).collect()
+        };
+        let returned = if before.is_uncooked() { more(&old, &new) } else { vec![] };
+        (more(&new, &old), returned)
     }
 
     fn net(&self) -> Result<MoneySen, DomainError> {
@@ -399,6 +468,8 @@ fn check_line_count(count: usize) -> Result<(), DomainError> {
 pub trait RoundRepository: Send + Sync {
     async fn insert(&self, outlet: OutletId, round: &OrderRound) -> Result<(), RepoError>;
     async fn find(&self, outlet: OutletId, id: RoundId) -> Result<Option<OrderRound>, RepoError>;
+    async fn by_ids(&self, outlet: OutletId, ids: &[RoundId])
+    -> Result<Vec<OrderRound>, RepoError>;
     /// Version-checked. Replaces the lines.
     async fn save(&self, round: &OrderRound) -> Result<OrderRound, RepoError>;
     /// Everything from one trading day, and older rounds still open. Newest first.
@@ -406,6 +477,10 @@ pub trait RoundRepository: Send + Sync {
     -> Result<Vec<OrderRound>, RepoError>;
     /// Every order of these visits, newest first.
     async fn by_sessions(&self, sessions: &[SessionId]) -> Result<Vec<OrderRound>, RepoError>;
+    /// Holds the order until the transaction ends, so two stations that finish
+    /// at the same moment see each other. Do it before reading. False when
+    /// there is no such order.
+    async fn lock(&self, outlet: OutletId, id: RoundId) -> Result<bool, RepoError>;
     /// After a move or a merge. Everybody's copy of these orders is then old.
     async fn hand_over(&self, from: SessionId, to: SessionId, label: &str)
     -> Result<(), RepoError>;
@@ -432,11 +507,17 @@ mod tests {
             guest_hash: None,
             source: OrderSource::Qr,
             lines,
+            estimate_minutes: None,
         };
         OrderRound::open(new, now()).unwrap()
     }
 
-    fn keep(line: &OrderLine) -> LineEdit<'static> {
+    fn plain(dish: &Dish, quantity: u32) -> OrderLine {
+        let chosen = dish.choose(&dish.plain(&[]), &[]).unwrap();
+        OrderLine::from_dish(dish, chosen, quantity, "").unwrap()
+    }
+
+    fn keep(line: &OrderLine) -> LineEdit {
         LineEdit::Keep { line: line.id, quantity: line.quantity, note: line.note.clone() }
     }
 
@@ -468,7 +549,7 @@ mod tests {
 
     #[test]
     fn accepting_depends_on_the_kitchen_screen() {
-        let laksa = OrderLine::from_dish(&dish("Laksa", 1650), 1, "").unwrap();
+        let laksa = plain(&dish("Laksa", 1650), 1);
         for (screen, expected) in [(false, RoundStatus::Preparing), (true, RoundStatus::Confirmed)]
         {
             let mut order = round(vec![laksa.clone()]);
@@ -480,7 +561,7 @@ mod tests {
 
     #[test]
     fn cancelling_needs_a_reason_and_closes_the_round() {
-        let mut order = round(vec![OrderLine::from_dish(&dish("Laksa", 1650), 1, "").unwrap()]);
+        let mut order = round(vec![plain(&dish("Laksa", 1650), 1)]);
         assert_eq!(order.cancel(" ", now()), Err(DomainError::Required { field: "reason" }));
         assert_eq!(order.status, RoundStatus::New);
         order.cancel("Guest left", now()).unwrap();
@@ -493,10 +574,7 @@ mod tests {
     fn editing_keeps_the_price_each_line_was_ordered_at() {
         let mut nasi = dish("Nasi Lemak", 1890);
         let laksa = dish("Laksa", 1650);
-        let mut order = round(vec![
-            OrderLine::from_dish(&nasi, 1, "").unwrap(),
-            OrderLine::from_dish(&laksa, 1, "").unwrap(),
-        ]);
+        let mut order = round(vec![plain(&nasi, 1), plain(&laksa, 1)]);
         nasi.details.price = MoneySen::new(9999);
         let (first, second) = (order.lines[0].clone(), order.lines[1].clone());
         order
@@ -504,7 +582,7 @@ mod tests {
                 vec![
                     LineEdit::Keep { line: first.id, quantity: 2, note: "Less spicy".into() },
                     keep(&second),
-                    LineEdit::Add { dish: &nasi, quantity: 1, note: String::new() },
+                    LineEdit::Add { new: plain(&nasi, 1) },
                 ],
                 "Extra plate",
                 now(),
@@ -519,16 +597,10 @@ mod tests {
     fn a_swap_remembers_the_first_dish() {
         let (nasi, laksa, soup) =
             (dish("Nasi Lemak", 1890), dish("Laksa", 1650), dish("Soup", 1400));
-        let mut order = round(vec![OrderLine::from_dish(&nasi, 1, "").unwrap()]);
+        let mut order = round(vec![plain(&nasi, 1)]);
         for next in [&laksa, &soup] {
             let line = order.lines[0].id;
-            order
-                .edit(
-                    vec![LineEdit::Swap { line, dish: next, quantity: 1, note: String::new() }],
-                    "",
-                    now(),
-                )
-                .unwrap();
+            order.edit(vec![LineEdit::Swap { line, new: plain(next, 1) }], "", now()).unwrap();
         }
         assert_eq!(order.lines[0].name, "Soup");
         assert_eq!(order.lines[0].unit_price, MoneySen::new(1400));
@@ -539,7 +611,7 @@ mod tests {
     #[test]
     fn only_cancelling_an_accepted_order_is_a_void() {
         let (nasi, laksa) = (dish("Nasi Lemak", 1890), dish("Laksa", 1650));
-        let line = |d| OrderLine::from_dish(d, 1, "").unwrap();
+        let line = |d| plain(d, 1);
         let mut order = round(vec![line(&nasi), line(&laksa)]);
         let new = order.clone();
         order.cancel("Changed their mind", now()).unwrap();
@@ -557,8 +629,35 @@ mod tests {
     }
 
     #[test]
+    fn portions_come_back_only_before_the_cooking() {
+        let (nasi, laksa) = (dish("Nasi Lemak", 1890), dish("Laksa", 1650));
+        let new = round(vec![plain(&nasi, 3), plain(&laksa, 1)]);
+        let line = &new.lines[0];
+        let mut fewer = new.clone();
+        let edits = vec![
+            LineEdit::Keep { line: line.id, quantity: 1, note: String::new() },
+            LineEdit::Add { new: plain(&laksa, 2) },
+        ];
+        fewer.edit(edits, "", now()).unwrap();
+        // One laksa line went and two came.
+        assert_eq!(fewer.portions_since(&new), (vec![(laksa.id, 1)], vec![(nasi.id, 2)]));
+
+        for (screen, returned) in [(true, vec![(nasi.id, 3), (laksa.id, 1)]), (false, vec![])] {
+            let mut accepted = new.clone();
+            accepted.accept(screen, now()).unwrap();
+            let mut cancelled = accepted.clone();
+            cancelled.cancel("Guest left", now()).unwrap();
+            let (taken, mut back) = cancelled.portions_since(&accepted);
+            back.sort_unstable();
+            let mut returned = returned;
+            returned.sort_unstable();
+            assert_eq!((taken, back), (vec![], returned), "with a kitchen screen: {screen}");
+        }
+    }
+
+    #[test]
     fn a_split_always_adds_up() {
-        let line = |d, q| OrderLine::from_dish(d, q, "").unwrap();
+        let line = |d, q| plain(d, q);
         let (nasi, laksa) = (dish("Nasi Lemak", 1890), dish("Laksa", 1650));
         let mut order = round(vec![line(&nasi, 3), line(&laksa, 1)]);
         order.accept(false, now()).unwrap();
@@ -598,13 +697,14 @@ mod tests {
     #[test]
     fn impossible_orders_are_refused() {
         let laksa = dish("Laksa", 1650);
-        assert!(OrderLine::from_dish(&laksa, 0, "").is_err());
-        assert!(OrderLine::from_dish(&laksa, 51, "").is_err());
-        let mut order = round(vec![OrderLine::from_dish(&laksa, 1, "").unwrap()]);
+        let chosen = laksa.choose(&laksa.plain(&[]), &[]).unwrap();
+        assert!(OrderLine::from_dish(&laksa, chosen.clone(), 0, "").is_err());
+        assert!(OrderLine::from_dish(&laksa, chosen, 51, "").is_err());
+        let mut order = round(vec![plain(&laksa, 1)]);
         assert!(order.edit(vec![], "", now()).is_err(), "no lines left");
         let line = order.lines[0].clone();
         assert!(order.edit(vec![keep(&line), keep(&line)], "", now()).is_err(), "same line twice");
-        let stranger = OrderLine::from_dish(&laksa, 1, "").unwrap();
+        let stranger = plain(&laksa, 1);
         assert!(order.edit(vec![keep(&stranger)], "", now()).is_err(), "someone else's line");
     }
 }

@@ -26,6 +26,9 @@ pub struct Model {
     pub is_available: bool,
     pub position: i64,
     pub archived_at: Option<i64>,
+    pub station_id: Option<Uuid>,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub extras: Option<String>,
     pub version: i32,
 }
 

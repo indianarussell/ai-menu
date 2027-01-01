@@ -1,6 +1,6 @@
 # Developer setup guide
 
-From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B3**. Design decisions are in [02-SDD.md](02-SDD.md).
+From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B4**. Design decisions are in [02-SDD.md](02-SDD.md).
 
 **What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. For 5.9 the same programs were run without Docker, and backup and restore were tried on them; CI runs the containers. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
 
@@ -29,7 +29,7 @@ cargo run -p posctl -- setup-code
 cargo run -p server
 ```
 
-The first build takes several minutes. `seed-demo` adds the 15 sample dishes and 12 tables. `setup-code` prints a code for the first staff device; it works once, for an hour. In a second terminal:
+The first build takes several minutes. `seed-demo` adds 16 sample dishes and 12 tables. Nasi Lemak has paid extras, the Pandan Latte has sizes, the Lunch Set is a set, and the drinks belong to a Bar station. The kitchen screen is off until you switch it on in **Settings**. `setup-code` prints a code for the first staff device; it works once, for an hour. In a second terminal:
 
 ```bash
 cd frontend
@@ -45,6 +45,8 @@ npm run dev
 **To see the diner's menu**, open a table's own address, as a phone does after scanning: on the order board, tap **Table QRs**, choose a table, tap **Copy Link**, and paste it in a **private window**. Every private window or other browser is one more phone at that table. `/menu?table=4` no longer works, on purpose.
 
 `curl http://localhost:3001/api/health/ready` should show `"ready":true` with `sqlite` and `memory`.
+
+**Coming from an earlier step?** Stop the server, run `cargo run -p posctl -- migrate`, and start it again. Your dishes, orders and staff stay. `seed-demo` refuses a database that already has dishes, so to see the sample sizes and sets, delete the SQLite file and start this section again.
 
 If the backend isn't on port 3001, copy `frontend/.env.example` to `frontend/.env`, change `BACKEND_URL`, and restart `npm run dev`.
 

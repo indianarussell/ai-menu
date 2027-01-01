@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::Utc;
 use domain::{
-    Category, CategoryId, Dish, DishDraft, DishId, MenuRepository, MoneySen, Mood, OutletId,
-    RepoError,
+    BusinessDate, Category, CategoryId, Dish, DishDraft, DishId, GroupId, MenuRepository, MoneySen,
+    Mood, OptionGroup, OutletId, RepoError, StationId, Translated,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, QueryOrder, entity::prelude::*,
@@ -14,7 +14,11 @@ use sea_orm::{
 use super::SeaRepositories;
 use crate::{
     dialect::classify,
-    entities::{item_label, menu_category, menu_item, outlet, parsed, to_ms},
+    entities::{
+        corrupt, daily_portion, item_label,
+        json::{self, DishExtras, GroupBody, Names},
+        menu_category, menu_item, option_group, outlet, parsed, to_ms,
+    },
 };
 
 const TAG: &str = "tag";
@@ -25,6 +29,13 @@ const MOOD: &str = "mood";
 
 fn row(outlet: OutletId, dish: &Dish) -> menu_item::ActiveModel {
     let d = &dish.details;
+    let extras = DishExtras {
+        name_in: (&d.name_in).into(),
+        description_in: (&d.description_in).into(),
+        sizes: d.sizes.iter().map(Into::into).collect(),
+        groups: d.groups.iter().map(|group| group.0).collect(),
+        combo: d.combo.iter().map(Into::into).collect(),
+    };
     menu_item::ActiveModel {
         id: Set(dish.id.0),
         outlet_id: Set(outlet.0),
@@ -47,6 +58,8 @@ fn row(outlet: OutletId, dish: &Dish) -> menu_item::ActiveModel {
         is_available: Set(d.is_available),
         position: Set(dish.position),
         archived_at: Set(None),
+        station_id: Set(d.station.map(|station| station.0)),
+        extras: Set(Some(json::write(&extras))),
         version: Set(dish.version),
     }
 }
@@ -74,7 +87,50 @@ fn labels(dish: &Dish) -> Vec<item_label::ActiveModel> {
     .collect()
 }
 
-fn dish(row: menu_item::Model, labels: Vec<item_label::Model>) -> Result<Dish, RepoError> {
+fn group(row: option_group::Model) -> Result<OptionGroup, RepoError> {
+    let body: GroupBody = json::read("option_groups.choices", &row.choices)?;
+    let count = |column, value: i32| u32::try_from(value).map_err(|_| corrupt(column, value));
+    Ok(OptionGroup {
+        id: GroupId(row.id),
+        name: row.name,
+        name_in: body.name_in.into(),
+        min: count("option_groups.min_choices", row.min_choices)?,
+        max: count("option_groups.max_choices", row.max_choices)?,
+        choices: body.choices.into_iter().map(Into::into).collect(),
+        version: row.version,
+    })
+}
+
+fn group_row(outlet: OutletId, group: &OptionGroup) -> option_group::ActiveModel {
+    let body = GroupBody {
+        name_in: (&group.name_in).into(),
+        choices: group.choices.iter().map(Into::into).collect(),
+    };
+    let count = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+    option_group::ActiveModel {
+        id: Set(group.id.0),
+        outlet_id: Set(outlet.0),
+        name: Set(group.name.clone()),
+        min_choices: Set(count(group.min)),
+        max_choices: Set(count(group.max)),
+        choices: Set(json::write(&body)),
+        archived_at: Set(None),
+        version: Set(group.version),
+    }
+}
+
+/// `groups` may hold more than this dish uses.
+fn dish(
+    row: menu_item::Model,
+    extras: DishExtras,
+    labels: Vec<item_label::Model>,
+    groups: &[OptionGroup],
+) -> Result<Dish, RepoError> {
+    // A group that was removed is simply not there any more.
+    let groups: Vec<OptionGroup> = json::group_ids(extras.groups)
+        .into_iter()
+        .filter_map(|id| groups.iter().find(|group| group.id == id).cloned())
+        .collect();
     let mut lists: HashMap<String, Vec<String>> = HashMap::new();
     for label in labels {
         lists.entry(label.kind).or_default().push(label.value);
@@ -89,8 +145,14 @@ fn dish(row: menu_item::Model, labels: Vec<item_label::Model>) -> Result<Dish, R
         details: DishDraft {
             category: CategoryId(row.category_id),
             name: row.name,
+            name_in: extras.name_in.into(),
             description: row.description,
+            description_in: extras.description_in.into(),
             price: MoneySen::new(row.price_sen),
+            sizes: extras.sizes.into_iter().map(Into::into).collect(),
+            groups: groups.iter().map(|group| group.id).collect(),
+            combo: extras.combo.into_iter().map(Into::into).collect(),
+            station: row.station_id.map(StationId),
             prep_minutes: row.prep_minutes,
             tags: take(TAG),
             aliases: take(ALIAS),
@@ -107,9 +169,15 @@ fn dish(row: menu_item::Model, labels: Vec<item_label::Model>) -> Result<Dish, R
             is_today_special: row.is_today_special,
             is_available: row.is_available,
         },
+        groups,
+        portions_left: None,
         position: row.position,
         version: row.version,
     })
+}
+
+fn stored(count: u32) -> i32 {
+    i32::try_from(count).unwrap_or(i32::MAX)
 }
 
 impl<C: ConnectionTrait + Send + Sync> SeaRepositories<C> {
@@ -127,10 +195,25 @@ impl<C: ConnectionTrait + Send + Sync> SeaRepositories<C> {
         for label in found {
             by_item.entry(label.item_id).or_default().push(label);
         }
-        rows.into_iter()
+        let outlet = rows.first().map(|row| OutletId(row.outlet_id));
+        let rows: Vec<(menu_item::Model, DishExtras)> = rows
+            .into_iter()
             .map(|row| {
+                let extras = json::read_or_default("menu_items.extras", row.extras.as_deref())?;
+                Ok((row, extras))
+            })
+            .collect::<Result<_, RepoError>>()?;
+        // Most dishes have no options, and then there is nothing to look up.
+        let groups = match outlet {
+            Some(outlet) if rows.iter().any(|(_, extras)| !extras.groups.is_empty()) => {
+                self.groups(outlet).await?
+            }
+            _ => vec![],
+        };
+        rows.into_iter()
+            .map(|(row, extras)| {
                 let labels = by_item.remove(&row.id).unwrap_or_default();
-                dish(row, labels)
+                dish(row, extras, labels, &groups)
             })
             .collect()
     }
@@ -156,10 +239,18 @@ impl<C: ConnectionTrait + Send + Sync> MenuRepository for SeaRepositories<C> {
             .all(&self.0)
             .await
             .map_err(classify)?;
-        Ok(rows
-            .into_iter()
-            .map(|r| Category { id: CategoryId(r.id), name: r.name, position: r.position })
-            .collect())
+        rows.into_iter()
+            .map(|r| {
+                let names: Names =
+                    json::read_or_default("menu_categories.name_in", r.name_in.as_deref())?;
+                Ok(Category {
+                    id: CategoryId(r.id),
+                    name: r.name,
+                    name_in: names.into(),
+                    position: r.position,
+                })
+            })
+            .collect()
     }
 
     async fn insert_category(
@@ -172,6 +263,7 @@ impl<C: ConnectionTrait + Send + Sync> MenuRepository for SeaRepositories<C> {
             outlet_id: Set(outlet.0),
             name: Set(category.name.clone()),
             position: Set(category.position),
+            name_in: Set(Some(json::write(&Names::from(&category.name_in)))),
         };
         menu_category::Entity::insert(row)
             .exec_without_returning(&self.0)
@@ -185,9 +277,14 @@ impl<C: ConnectionTrait + Send + Sync> MenuRepository for SeaRepositories<C> {
         outlet: OutletId,
         id: CategoryId,
         name: &str,
+        name_in: &Translated,
     ) -> Result<(), RepoError> {
         let result = menu_category::Entity::update_many()
             .col_expr(menu_category::Column::Name, Expr::value(name))
+            .col_expr(
+                menu_category::Column::NameIn,
+                Expr::value(json::write(&Names::from(name_in))),
+            )
             .filter(menu_category::Column::Id.eq(id.0))
             .filter(menu_category::Column::OutletId.eq(outlet.0))
             .exec(&self.0)
@@ -297,6 +394,171 @@ impl<C: ConnectionTrait + Send + Sync> MenuRepository for SeaRepositories<C> {
             .await
             .map_err(classify)?;
         if result.rows_affected == 1 { Ok(()) } else { Err(RepoError::NotFound) }
+    }
+
+    async fn leave_station(&self, outlet: OutletId, station: StationId) -> Result<(), RepoError> {
+        menu_item::Entity::update_many()
+            .col_expr(menu_item::Column::StationId, Expr::value(Option::<Uuid>::None))
+            .filter(menu_item::Column::OutletId.eq(outlet.0))
+            .filter(menu_item::Column::StationId.eq(station.0))
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(())
+    }
+
+    async fn groups(&self, outlet: OutletId) -> Result<Vec<OptionGroup>, RepoError> {
+        option_group::Entity::find()
+            .filter(option_group::Column::OutletId.eq(outlet.0))
+            .filter(option_group::Column::ArchivedAt.is_null())
+            .order_by_asc(option_group::Column::Name)
+            .all(&self.0)
+            .await
+            .map_err(classify)?
+            .into_iter()
+            .map(group)
+            .collect()
+    }
+
+    async fn insert_group(&self, outlet: OutletId, group: &OptionGroup) -> Result<(), RepoError> {
+        option_group::Entity::insert(group_row(outlet, group))
+            .exec_without_returning(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(())
+    }
+
+    async fn save_group(&self, changed: &OptionGroup) -> Result<(), RepoError> {
+        let next = OptionGroup { version: changed.version + 1, ..changed.clone() };
+        let mut row = group_row(OutletId(Uuid::nil()), &next);
+        for fixed in [
+            option_group::Column::Id,
+            option_group::Column::OutletId,
+            option_group::Column::ArchivedAt,
+        ] {
+            row.not_set(fixed);
+        }
+        let result = option_group::Entity::update_many()
+            .set(row)
+            .filter(option_group::Column::Id.eq(changed.id.0))
+            .filter(option_group::Column::Version.eq(changed.version))
+            .filter(option_group::Column::ArchivedAt.is_null())
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        if result.rows_affected == 1 { Ok(()) } else { Err(RepoError::VersionConflict) }
+    }
+
+    async fn archive_group(&self, outlet: OutletId, id: GroupId) -> Result<(), RepoError> {
+        let result = option_group::Entity::update_many()
+            .col_expr(option_group::Column::ArchivedAt, Expr::value(to_ms(Utc::now())))
+            .filter(option_group::Column::Id.eq(id.0))
+            .filter(option_group::Column::OutletId.eq(outlet.0))
+            .filter(option_group::Column::ArchivedAt.is_null())
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        if result.rows_affected == 1 { Ok(()) } else { Err(RepoError::NotFound) }
+    }
+
+    async fn portions(
+        &self,
+        outlet: OutletId,
+        on: BusinessDate,
+    ) -> Result<Vec<(DishId, u32)>, RepoError> {
+        let rows = daily_portion::Entity::find()
+            .filter(daily_portion::Column::OutletId.eq(outlet.0))
+            .filter(daily_portion::Column::BusinessDate.eq(on.date()))
+            .all(&self.0)
+            .await
+            .map_err(classify)?;
+        rows.into_iter()
+            .map(|row| {
+                let left = u32::try_from(row.portions_left)
+                    .map_err(|_| corrupt("daily_portions.portions_left", row.portions_left))?;
+                Ok((DishId(row.menu_item_id), left))
+            })
+            .collect()
+    }
+
+    async fn set_portions(
+        &self,
+        outlet: OutletId,
+        dish: DishId,
+        on: BusinessDate,
+        left: Option<u32>,
+    ) -> Result<(), RepoError> {
+        let changed = match left {
+            None => 0,
+            // Changed in place when it is there, so an order that waits for
+            // this row still finds it.
+            Some(left) => {
+                daily_portion::Entity::update_many()
+                    .col_expr(daily_portion::Column::PortionsLeft, Expr::value(stored(left)))
+                    .filter(daily_portion::Column::MenuItemId.eq(dish.0))
+                    .filter(daily_portion::Column::BusinessDate.eq(on.date()))
+                    .exec(&self.0)
+                    .await
+                    .map_err(classify)?
+                    .rows_affected
+            }
+        };
+        if changed > 0 {
+            return Ok(());
+        }
+        let Some(left) = left else {
+            daily_portion::Entity::delete_by_id((dish.0, on.date()))
+                .exec(&self.0)
+                .await
+                .map_err(classify)?;
+            return Ok(());
+        };
+        let row = daily_portion::ActiveModel {
+            menu_item_id: Set(dish.0),
+            business_date: Set(on.date()),
+            outlet_id: Set(outlet.0),
+            portions_left: Set(stored(left)),
+        };
+        daily_portion::Entity::insert(row)
+            .exec_without_returning(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(())
+    }
+
+    async fn take_portions(
+        &self,
+        dish: DishId,
+        on: BusinessDate,
+        quantity: u32,
+    ) -> Result<bool, RepoError> {
+        let column = daily_portion::Column::PortionsLeft;
+        let result = daily_portion::Entity::update_many()
+            .col_expr(column, Expr::col(column).sub(stored(quantity)))
+            .filter(daily_portion::Column::MenuItemId.eq(dish.0))
+            .filter(daily_portion::Column::BusinessDate.eq(on.date()))
+            .filter(column.gte(stored(quantity)))
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(result.rows_affected == 1)
+    }
+
+    async fn return_portions(
+        &self,
+        dish: DishId,
+        on: BusinessDate,
+        quantity: u32,
+    ) -> Result<(), RepoError> {
+        let column = daily_portion::Column::PortionsLeft;
+        daily_portion::Entity::update_many()
+            .col_expr(column, Expr::col(column).add(stored(quantity)))
+            .filter(daily_portion::Column::MenuItemId.eq(dish.0))
+            .filter(daily_portion::Column::BusinessDate.eq(on.date()))
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(())
     }
 
     async fn bump_version(&self, id: OutletId) -> Result<i64, RepoError> {

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 
-use crate::{BusinessDate, DayEndHour, DomainError, OutletId, RepoError};
+use crate::{BusinessDate, DayEndHour, DomainError, OutletId, RepoError, Service};
 
 /// Short stable name used in Redis keys and URLs, such as `kopi-hearth`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +63,8 @@ pub struct Outlet {
     pub day_end: DayEndHour,
     /// Goes up with every menu change. Cached menus are keyed by it.
     pub menu_version: i64,
+    /// As it was set. `Service::at` says whether it is still in force.
+    pub service: Service,
     pub created_at: DateTime<Utc>,
     /// Optimistic lock: the version this copy was read at.
     pub version: i32,
@@ -81,6 +83,8 @@ pub trait OutletRepository: Send + Sync {
     /// Saves only if the stored version still matches `outlet.version`, and
     /// returns the outlet with its new version.
     async fn update(&self, outlet: &Outlet) -> Result<Outlet, RepoError>;
+    /// Changes nothing else, so it can't get in the way of the settings page.
+    async fn set_service(&self, id: OutletId, service: Service) -> Result<(), RepoError>;
 }
 
 /// Order numbers that restart each trading day.

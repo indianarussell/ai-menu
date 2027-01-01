@@ -2,8 +2,9 @@ use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
 use domain::{
-    BusinessDate, Category, Channel, Dish, DishId, DomainError, DomainEvent, EventEnvelope, Outlet,
-    OutletCode, OutletSettings, RepoError,
+    BusinessDate, Category, Channel, Dish, DishId, DomainError, DomainEvent, EventEnvelope,
+    OptionGroup, Outlet, OutletCode, OutletSettings, Refusal, RepoError, Service, Station,
+    choices::as_shown,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -49,6 +50,8 @@ pub enum AppError {
     AskStaff,
     #[error("somebody sits at that table")]
     TableTaken,
+    #[error("the kitchen takes no orders from phones right now")]
+    Paused,
     #[error("somebody at the table already sent this")]
     AlreadySent,
     #[error("no outlet has been set up")]
@@ -64,13 +67,17 @@ pub struct UnavailableLine {
     pub dish: DishId,
     /// Empty when the dish no longer exists.
     pub name: String,
+    pub reason: Refusal,
 }
 
 #[derive(Debug)]
 pub struct Menu {
     pub version: i64,
     pub categories: Vec<Category>,
+    /// As diners see them; see `as_shown`.
     pub dishes: Vec<Dish>,
+    pub groups: Vec<OptionGroup>,
+    pub stations: Vec<Station>,
 }
 
 /// The outlet, its settings and its trading day, as one request sees them.
@@ -80,6 +87,13 @@ pub struct Here {
     pub settings: Arc<OutletSettings>,
     pub date: BusinessDate,
     pub now: DateTime<Utc>,
+}
+
+impl Here {
+    /// Normal, busy or paused, at this moment.
+    pub fn service(&self) -> Service {
+        self.outlet.service.at(self.now)
+    }
 }
 
 /// A copy that is only good for one version number. Every request reads the
@@ -118,7 +132,8 @@ pub struct App {
     pub pins: Arc<dyn PinHasher>,
     pub outlet_code: OutletCode,
     pub ai_daily_limit: u64,
-    menu_copy: Versioned<i64, Menu>,
+    /// By day too, because portions are counted by day.
+    menu_copy: Versioned<(i64, BusinessDate), Menu>,
     settings_copy: Versioned<(i32, BusinessDate), OutletSettings>,
 }
 
@@ -168,14 +183,24 @@ impl App {
     }
 
     pub async fn menu(&self, here: &Here) -> Result<Arc<Menu>, AppError> {
-        let version = here.outlet.menu_version;
-        if let Some(copy) = self.menu_copy.get(&version) {
+        let key = (here.outlet.menu_version, here.date);
+        if let Some(copy) = self.menu_copy.get(&key) {
             return Ok(copy);
         }
         let session = self.uow.session().await?;
-        let categories = session.menu().categories(here.outlet.id).await?;
-        let dishes = session.menu().dishes(here.outlet.id).await?;
-        Ok(self.menu_copy.put(version, Menu { version, categories, dishes }))
+        let outlet = here.outlet.id;
+        let categories = session.menu().categories(outlet).await?;
+        let mut dishes = session.menu().dishes(outlet).await?;
+        let groups = session.menu().groups(outlet).await?;
+        let stations = session.kitchen().stations(outlet).await?;
+        for (id, left) in session.menu().portions(outlet, here.date).await? {
+            if let Some(dish) = dishes.iter_mut().find(|dish| dish.id == id) {
+                dish.portions_left = Some(left);
+            }
+        }
+        let dishes = as_shown(dishes);
+        let menu = Menu { version: key.0, categories, dishes, groups, stations };
+        Ok(self.menu_copy.put(key, menu))
     }
 
     /// Saves the events with the change, commits, then tells the other screens.

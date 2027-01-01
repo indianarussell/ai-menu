@@ -72,6 +72,8 @@ text_enum!(
         TablesChanged => "tables.changed",
         MenuChanged => "menu.changed",
         SettingsChanged => "settings.changed",
+        /// Normal, busy or paused.
+        ServiceChanged => "service.changed",
         StaffChanged => "staff.changed",
         ProbeSent => "probe.sent",
     }

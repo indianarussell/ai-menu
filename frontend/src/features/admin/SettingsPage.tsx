@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Plus } from 'lucide-react';
-import { request, type Category, type Settings } from '../../api/client';
+import { request, type Category, type Names, type Settings } from '../../api/client';
 import { useMenu } from '../../api/queries';
 import { problemText, useSettings, useStaffChange } from '../../api/staff';
 import { LANGUAGES, useLanguage, useTexts } from '../../i18n';
+import { kitchenTexts } from '../../i18n/kitchen';
 import { tableTexts } from '../../i18n/tables';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { parseSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
 import { Field, INPUT, PRIMARY } from '../staff/StaffCard';
 import AdminLayout, { Section } from './AdminLayout';
+import Stations from './Stations';
 
 const TABLE_RULES = ['staffOpenTables', 'cleaningStep'] as const;
 
@@ -61,10 +63,13 @@ type Notify = (message: string) => void;
 function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify }) {
   const t = useTexts(staffTexts);
   const tables = useTexts(tableTexts);
+  const kitchen = useTexts(kitchenTexts);
   const [draft, setDraft] = useState(() => toDraft(settings));
   const [rules, setRules] = useState({
     staffOpenTables: settings.staffOpenTables,
     cleaningStep: settings.cleaningStep,
+    kitchenUsesScreen: settings.kitchenUsesScreen,
+    kitchenLanguage: settings.kitchenLanguage,
   });
   const save = useStaffChange('settings', (input: Settings) =>
     request('/admin/settings', { method: 'PUT', body: input }),
@@ -142,6 +147,40 @@ function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify
           </label>
         ))}
       </Section>
+      <Section title={kitchen('settingsSection')}>
+        <label className="flex cursor-pointer items-start gap-2.5 text-[13px] font-semibold">
+          <input
+            type="checkbox"
+            checked={rules.kitchenUsesScreen}
+            onChange={(e) => setRules((before) => ({ ...before, kitchenUsesScreen: e.target.checked }))}
+            className="mt-0.5 h-4 w-4 accent-[#C2532B]"
+          />
+          <span>
+            {kitchen('usesScreen')}
+            <span className="mt-0.5 block text-[12px] font-normal text-muted">
+              {kitchen('usesScreenHint')}
+            </span>
+          </span>
+        </label>
+        <Field label={kitchen('ticketLanguage')} hint={kitchen('ticketLanguageHint')}>
+          <select
+            value={rules.kitchenLanguage}
+            onChange={(e) =>
+              setRules((before) => ({
+                ...before,
+                kitchenLanguage: e.target.value as Settings['kitchenLanguage'],
+              }))
+            }
+            className={INPUT}
+          >
+            {LANGUAGES.map(({ code, label }) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </Section>
       <div className="flex justify-end">
         <button type="submit" disabled={save.isPending} className={PRIMARY}>
           <Check className="h-4 w-4" />
@@ -155,8 +194,14 @@ function SettingsForm({ settings, notify }: { settings: Settings; notify: Notify
 /** One name with its button: an existing category, or a new one. */
 function CategoryRow({ category, notify }: { category?: Category; notify: Notify }) {
   const t = useTexts(staffTexts);
+  const kitchen = useTexts(kitchenTexts);
   const [name, setName] = useState(category?.name ?? '');
-  const save = useStaffChange('menu', (body: { name: string }) =>
+  const [nameIn, setNameIn] = useState({ ms: '', zh: '', ...category?.nameIn });
+  const isSame =
+    name === category?.name &&
+    nameIn.ms === (category.nameIn?.ms ?? '') &&
+    nameIn.zh === (category.nameIn?.zh ?? '');
+  const save = useStaffChange('menu', (body: { name: string; nameIn: Names }) =>
     category
       ? request(`/menu/categories/${category.id}`, { method: 'PUT', body })
       : request('/menu/categories', { method: 'POST', body }),
@@ -165,7 +210,7 @@ function CategoryRow({ category, notify }: { category?: Category; notify: Notify
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     save.mutate(
-      { name },
+      { name, nameIn },
       {
         onSuccess: () => {
           notify(t('categorySaved'));
@@ -177,7 +222,8 @@ function CategoryRow({ category, notify }: { category?: Category; notify: Notify
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex gap-2">
+    <form onSubmit={handleSubmit} className="space-y-2">
+      <div className="flex gap-2">
       <input
         type="text"
         required
@@ -190,12 +236,30 @@ function CategoryRow({ category, notify }: { category?: Category; notify: Notify
       />
       <button
         type="submit"
-        disabled={save.isPending || !name.trim() || name === category?.name}
+        disabled={save.isPending || !name.trim() || isSame}
         className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-line bg-cream px-4 text-[12px] font-semibold hover:bg-sand disabled:opacity-50"
       >
         {!category && <Plus className="h-3.5 w-3.5" />}
         {t(category ? 'saveName' : 'addCategory')}
       </button>
+      </div>
+      {category && (
+        <div className="grid grid-cols-2 gap-2">
+          {(['ms', 'zh'] as const).map((code) => (
+            <input
+              key={code}
+              type="text"
+              lang={code}
+              maxLength={60}
+              value={nameIn[code]}
+              onChange={(e) => setNameIn({ ...nameIn, [code]: e.target.value })}
+              aria-label={`${category.name}: ${kitchen(code === 'ms' ? 'nameMs' : 'nameZh')}`}
+              placeholder={kitchen(code === 'ms' ? 'nameMs' : 'nameZh')}
+              className={INPUT}
+            />
+          ))}
+        </div>
+      )}
     </form>
   );
 }
@@ -224,13 +288,15 @@ export default function SettingsPage() {
       <Section title={t('categoriesSection')}>
         {menu?.categories.map((category) => (
           <CategoryRow
-            key={`${category.id} ${category.name}`}
+            key={`${category.id} ${category.name} ${JSON.stringify(category.nameIn)}`}
             category={category}
             notify={notify}
           />
         ))}
         <CategoryRow notify={notify} />
       </Section>
+
+      <Stations stations={menu?.stations ?? []} notify={notify} />
 
       <Section title={t('languageSection')}>
         <div className="flex flex-wrap gap-2">

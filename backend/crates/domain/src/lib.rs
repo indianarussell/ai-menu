@@ -4,9 +4,11 @@
 pub mod ai_waiter;
 pub mod audit;
 pub mod business_date;
+pub mod choices;
 pub mod error;
 pub mod event;
 pub mod ids;
+pub mod kitchen;
 pub mod menu;
 pub mod money;
 pub mod order;
@@ -20,11 +22,19 @@ pub mod text;
 
 pub use audit::{AuditAction, AuditEntry, AuditLog};
 pub use business_date::{BusinessDate, DayEndHour};
+pub use choices::{
+    Choice, ChoiceKind, ComboSlot, Language, LineChoice, OptionGroup, Refusal, Selection,
+    Translated,
+};
 pub use error::{DomainError, RepoError};
 pub use event::{Channel, DomainEvent, EventEnvelope, OutboxRepository};
 pub use ids::{
-    CategoryId, DeviceId, DishId, GrantId, GuestId, LineId, OutletId, PaymentId, RequestId,
-    RoundId, SessionId, StaffId, TableId, ZoneId,
+    CategoryId, ChoiceId, DeviceId, DishId, GrantId, GroupId, GuestId, LineId, OutletId, PaymentId,
+    RequestId, RoundId, SessionId, StaffId, StationId, TableId, TicketId, ZoneId,
+};
+pub use kitchen::{
+    KitchenRepository, Service, ServiceMode, Station, StationWork, Ticket, TicketLine,
+    TicketStatus, WaitRange,
 };
 pub use menu::{Category, Dish, DishDraft, HalalStatus, MenuRepository, Mood, TaxClass};
 pub use money::MoneySen;

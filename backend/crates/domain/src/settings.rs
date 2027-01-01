@@ -2,7 +2,7 @@ use async_trait::async_trait;
 
 use crate::{
     BasisPoints, BusinessDate, DomainError, OutletId, PricingPolicy, RepoError, TaxClass,
-    text::limited,
+    choices::Language, text::limited,
 };
 
 /// Everything about the restaurant that used to be typed into the code.
@@ -21,6 +21,8 @@ pub struct OutletSettings {
     pub alcohol_tax: BasisPoints,
     pub service_charge: BasisPoints,
     pub kitchen_uses_screen: bool,
+    /// Kitchen tickets are in one language, whatever the diner reads.
+    pub kitchen_language: Language,
     /// Off: scanning a free table opens it. On: staff open it first.
     pub staff_open_tables: bool,
     /// A closed table waits for staff to say it is clean.
@@ -51,6 +53,7 @@ impl Default for OutletSettings {
             alcohol_tax: BasisPoints::new(800).unwrap_or_default(),
             service_charge: BasisPoints::default(),
             kitchen_uses_screen: false,
+            kitchen_language: Language::En,
             staff_open_tables: false,
             cleaning_step: true,
         }
@@ -102,6 +105,7 @@ impl OutletSettings {
             row("alcohol_tax_bp", self.alcohol_tax.get().to_string()),
             row("service_charge_bp", self.service_charge.get().to_string()),
             row("kitchen_uses_screen", self.kitchen_uses_screen.to_string()),
+            row("kitchen_language", self.kitchen_language.as_str().into()),
             row("staff_open_tables", self.staff_open_tables.to_string()),
             row("cleaning_step", self.cleaning_step.to_string()),
         ]
@@ -125,6 +129,7 @@ impl OutletSettings {
             "kitchen_uses_screen" => {
                 self.kitchen_uses_screen = parse("kitchen_uses_screen", value)?;
             }
+            "kitchen_language" => self.kitchen_language = value.parse()?,
             "staff_open_tables" => self.staff_open_tables = parse("staff_open_tables", value)?,
             "cleaning_step" => self.cleaning_step = parse("cleaning_step", value)?,
             _ => {}

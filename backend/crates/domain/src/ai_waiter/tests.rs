@@ -1,5 +1,12 @@
 use super::*;
-use crate::{HalalStatus, menu::tests::dish};
+use crate::{
+    HalalStatus,
+    choices::{
+        Translated,
+        tests::{choice, group},
+    },
+    menu::tests::dish,
+};
 
 struct Cafe {
     menu: Vec<Dish>,
@@ -34,6 +41,7 @@ fn cafe() -> Cafe {
 impl Cafe {
     fn context<'a>(&'a self, basket: &'a [BasketItem], recent: &'a [DishId]) -> Context<'a> {
         Context {
+            language: Language::En,
             outlet_name: "Test Cafe",
             table_label: "4",
             local_time: "19:30",
@@ -202,4 +210,42 @@ fn the_prompt_lists_only_real_facts() {
     assert!(prompt.contains("SOLD OUT, never add: D4 Smoked Honey Cake"));
     assert!(prompt.contains("2x D2 Oxtail Stew"));
     assert!(!prompt.contains("halal-friendly") && !prompt.contains("6%"));
+}
+
+#[test]
+fn a_dish_that_needs_a_choice_becomes_a_card() {
+    let mut cafe = cafe();
+    cafe.menu[2].details.sizes = vec![choice("Small", 900), choice("Large", 1200)];
+    cafe.menu[1].groups = vec![group("Rice", 1, 1, vec![choice("White", 0)])];
+    let reply = cafe.ask("add 2 iced lychee tea and a nasi kerabu biru");
+    assert_eq!(names(&reply), [(1, "Nasi Kerabu Biru", "")]);
+    assert_eq!(reply.suggested, [cafe.menu[2].id]);
+    assert!(reply.text.contains("Iced Lychee Tea: please tap it below"), "{}", reply.text);
+
+    let add = |code: &str| Proposal::Add { code: code.into(), quantity: 1, note: String::new() };
+    let context = cafe.context(&[], &[]);
+    let reply = accept_proposals("One stew, coming up!", &[add("D2")], &context);
+    assert!(reply.added.is_empty());
+    assert_eq!(reply.suggested, [cafe.menu[1].id]);
+    assert!(reply.text.contains("choose"), "{}", reply.text);
+    assert!(build_prompt(&context).contains("from RM 9.00 | diner must choose"));
+}
+
+#[test]
+fn it_answers_in_the_diners_language() {
+    let mut cafe = cafe();
+    cafe.menu[1].details.name_in = Translated { ms: "Stew Ekor".into(), zh: "牛尾汤".into() };
+    let ask = |message: &str, language| {
+        answer_by_rules(message, &Context { language, ..cafe.context(&[], &[]) })
+    };
+    let reply = ask("nak dua stew ekor", Language::Ms);
+    assert_eq!(names(&reply), [(2, "Stew Ekor", "")]);
+    assert!(reply.text.contains("ditambah ke bakul"), "{}", reply.text);
+    let reply = ask("牛尾汤会让花生过敏的人不舒服吗", Language::Zh);
+    assert!(reply.text.contains("牛尾汤") && reply.text.contains("店员"), "{}", reply.text);
+    assert_eq!(ask("推荐一下", Language::Zh).suggested, [cafe.menu[1].id]);
+    let context = Context { language: Language::Zh, ..cafe.context(&[], &[]) };
+    let prompt = build_prompt(&context);
+    assert!(prompt.contains("Reply in Simplified Chinese"));
+    assert!(prompt.contains("牛尾汤 | RM 28.00 | in English: Oxtail Stew"));
 }

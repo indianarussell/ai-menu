@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { restartLive } from '../app/live';
 import { translate, useLanguage } from '../i18n';
+import { kitchenTexts, type KitchenText } from '../i18n/kitchen';
 import { peopleTexts, type PeopleText } from '../i18n/people';
 import { staffTexts, type StaffText } from '../i18n/staff';
 import { tableTexts, type TableText } from '../i18n/tables';
@@ -46,6 +47,19 @@ const PEOPLE_FIELDS: Record<string, PeopleText> = {
   last_owner: 'lastOwner',
 };
 
+const KITCHEN_FIELDS: Record<string, KitchenText> = {
+  sizes: 'badChoices',
+  choices: 'badChoices',
+  how_many: 'badGroups',
+  combo: 'badCombo',
+  minutes: 'badMinutes',
+};
+const REASONS: Record<string, KitchenText> = {
+  not_enough: 'notEnough',
+  choose_again: 'chooseAgain',
+  sold_out: 'soldOutLines',
+};
+
 const TABLE_PROBLEMS: Record<string, TableText> = { table_taken: 'tableTaken' };
 const TABLE_FIELDS: Record<string, TableText> = {
   open_orders: 'openOrdersLeft',
@@ -69,7 +83,12 @@ export function problemText(error: unknown): string {
   if (aboutTables) return translate(tableTexts, language, aboutTables);
   const aboutPeople = PEOPLE_PROBLEMS[code] ?? PEOPLE_FIELDS[field];
   if (aboutPeople) return people(aboutPeople);
-  return code === 'rule_violation' || code === 'lines_unavailable' ? error.message : text('failed');
+  const reason = KITCHEN_FIELDS[field] ?? REASONS[error.lines[0]?.reason ?? ''];
+  if (reason) {
+    const names = error.lines.map(({ name }) => name).join(', ');
+    return translate(kitchenTexts, language, reason, { names });
+  }
+  return code === 'rule_violation' ? error.message : text('failed');
 }
 
 /** Whether this device is set up, and who is using it. */
@@ -85,7 +104,7 @@ export function useDoorChange<Input>(send: (input: Input) => Promise<unknown>) {
   return useMutation({
     mutationFn: send,
     onSuccess: async () => {
-      for (const key of ['settings', 'people', 'devices', 'audit', 'tables']) {
+      for (const key of ['settings', 'people', 'devices', 'audit', 'tables', 'kitchen']) {
         client.removeQueries({ queryKey: [key] });
       }
       restartLive();

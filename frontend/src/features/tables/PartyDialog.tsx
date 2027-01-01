@@ -14,6 +14,7 @@ import { problemText } from '../../api/staff';
 import { useParty, useTableChange } from '../../api/tables';
 import { useTexts } from '../../i18n';
 import { tableTexts } from '../../i18n/tables';
+import { ChoiceList } from '../../shared/ChoicePicker';
 import { formatSen } from '../../shared/money';
 import { DANGER, PLAIN, PRIMARY, StaffDialog } from '../staff/StaffCard';
 import { byLabel, freeTables, partyName } from './floor';
@@ -151,6 +152,7 @@ export default function PartyDialog({ party, floor, onGoTo, onNotify, onClose }:
                       <li key={line.id} className="flex items-center justify-between gap-2">
                         <span className="min-w-0">
                           {line.quantity}× {line.name}
+                          <ChoiceList choices={line.choices} />
                           {line.note && <span className="block text-[11px] text-muted">{line.note}</span>}
                         </span>
                         {mode === 'view' ? (

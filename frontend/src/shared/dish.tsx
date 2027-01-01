@@ -36,6 +36,14 @@ export function photoSources(url: string): { src: string; srcSet?: string } {
   return small === url ? { src: url } : { src: url, srcSet: `${small} 320w, ${url} 640w` };
 }
 
+/** Whether the size changes the price, so the card says "from". */
+export const hasPrices = ({ sizes }: Pick<Dish, 'sizes'>) =>
+  new Set(sizes.filter((size) => size.isAvailable).map((size) => size.priceSen)).size > 1;
+
+/** Diners see the count from five down. */
+export const isAlmostGone = ({ portionsLeft, isAvailable }: Pick<Dish, 'portionsLeft' | 'isAvailable'>) =>
+  isAvailable && typeof portionsLeft === 'number' && portionsLeft <= 5;
+
 /** Free preferences offered for every dish, after the dish's own. */
 const COMMON_CHIPS = ['Less Spicy', 'No Ice', 'Less Sweet', 'Extra Sauce', 'No Onions'];
 

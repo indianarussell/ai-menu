@@ -1,13 +1,18 @@
 import { useState } from 'react';
-import { Pencil, Plus, Search, Sparkles, Trash2, UtensilsCrossed } from 'lucide-react';
+import { Hash, ListChecks, Pencil, Plus, Search, Sparkles, Trash2, UtensilsCrossed } from 'lucide-react';
 import { request, type Dish, type Menu } from '../../api/client';
+import { useSetStock } from '../../api/kitchen';
 import { problemText, useStaffChange } from '../../api/staff';
 import { useTexts } from '../../i18n';
+import { guestTexts } from '../../i18n/guest';
+import { kitchenTexts } from '../../i18n/kitchen';
 import { staffTexts } from '../../i18n/staff';
-import { photoSources, tintStyle } from '../../shared/dish';
+import { hasPrices, photoSources, tintStyle } from '../../shared/dish';
 import { formatSen } from '../../shared/money';
 import { useMe } from '../staff/me';
 import DishEditorModal from './DishEditorModal';
+import OptionsDialog from './OptionsDialog';
+import PortionsDialog from './PortionsDialog';
 
 const ALL = 'all';
 
@@ -15,10 +20,14 @@ type Props = { menu: Menu | undefined; onNotify: (message: string) => void };
 
 export default function MenuManagerPanel({ menu, onNotify }: Props) {
   const t = useTexts(staffTexts);
+  const kitchen = useTexts(kitchenTexts);
+  const guest = useTexts(guestTexts);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState(ALL);
   /** `null` is a new dish. */
   const [editing, setEditing] = useState<Dish | null | undefined>(undefined);
+  const [counting, setCounting] = useState<Dish | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const { can } = useMe();
   const canEdit = can('edit_menu');
@@ -40,12 +49,7 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
   const remove = useStaffChange('menu', (dish: Dish) =>
     request(`/menu/items/${dish.id}`, { method: 'DELETE' }),
   );
-  const setStock = useStaffChange('menu', (dish: Dish) =>
-    request(`/menu/items/${dish.id}/availability`, {
-      method: 'POST',
-      body: { isAvailable: !dish.isAvailable },
-    }),
-  );
+  const setStock = useSetStock();
   const onError = (error: Error) => onNotify(problemText(error));
 
   function handleDelete(dish: Dish) {
@@ -57,7 +61,7 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
   }
 
   function handleToggleStock(dish: Dish) {
-    setStock.mutate(dish, {
+    setStock.mutate({ id: dish.id, isAvailable: !dish.isAvailable }, {
       onSuccess: () =>
         onNotify(t(dish.isAvailable ? 'nowSoldOut' : 'nowInStock', { name: dish.name })),
       onError,
@@ -78,6 +82,16 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setOptionsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD1C0] bg-white px-4 py-2 text-[12px] font-semibold text-[#1F1916] hover:border-[#C2532B]/50"
+            >
+              <ListChecks className="h-4 w-4" />
+              {kitchen('options')}
+            </button>
+          )}
           {canEdit && (
             <button
               type="button"
@@ -176,7 +190,9 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
                     </p>
                   </div>
                   <span className="shrink-0 tabular-nums text-[14px] font-bold text-[#1F1916]">
-                    {formatSen(item.priceSen)}
+                    {hasPrices(item)
+                      ? guest('from', { price: formatSen(item.priceSen) })
+                      : formatSen(item.priceSen)}
                   </span>
                 </div>
 
@@ -193,11 +209,11 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
                 )}
 
                 {/* Controls */}
-                <div className="mt-auto flex items-center gap-1.5 pt-2.5">
+                <div className="mt-auto flex flex-wrap items-center gap-1 pt-2.5 sm:gap-1.5">
                   <button
                     type="button"
                     onClick={() => handleToggleStock(item)}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
                       soldOut
                         ? 'border-[#C6DFCF] bg-[#E9F3EC] text-[#26593F]'
                         : 'border-[#F0CFCB] bg-[#FDF5F4] text-[#B42323]'
@@ -205,12 +221,23 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
                   >
                     {t(soldOut ? 'markInStock' : 'markSoldOut')}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setCounting(item)}
+                    aria-label={kitchen('portionsTitle', { name: item.name })}
+                    title={kitchen('portions')}
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-[#DDD1C0] bg-white px-1.5 py-1 tabular-nums text-[11px] font-semibold text-[#3B312A] hover:bg-[#F2ECE1]"
+                  >
+                    <Hash className="h-3 w-3" />
+                    <span className="sr-only">{kitchen('portions')}</span>
+                    {item.portionsLeft}
+                  </button>
                   {canEdit && (
                     <>
                       <button
                         type="button"
                         onClick={() => setEditing(item)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#DDD1C0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3B312A] hover:bg-[#F2ECE1]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#DDD1C0] bg-white px-2 py-1 text-[11px] font-semibold text-[#3B312A] hover:bg-[#F2ECE1]"
                       >
                         <Pencil className="h-3 w-3" />
                         {t('edit')}
@@ -219,7 +246,7 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
                         type="button"
                         onClick={() => handleDelete(item)}
                         aria-label={t('deleteDish', { name: item.name })}
-                        className="ml-auto rounded-lg p-1.5 text-[#9A8E83] hover:bg-[#FDECEC] hover:text-[#B42323]"
+                        className="ml-auto rounded-lg p-1 text-[#9A8E83] hover:bg-[#FDECEC] hover:text-[#B42323]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -233,11 +260,21 @@ export default function MenuManagerPanel({ menu, onNotify }: Props) {
       </div>
 
       {/* Add/Edit Modal */}
-      {editing !== undefined && (
+      {counting && (
+        <PortionsDialog dish={counting} onNotify={onNotify} onClose={() => setCounting(null)} />
+      )}
+      {optionsOpen && menu && (
+        <OptionsDialog
+          groups={menu.optionGroups}
+          onNotify={onNotify}
+          onClose={() => setOptionsOpen(false)}
+        />
+      )}
+      {menu && editing !== undefined && (
         <DishEditorModal
           key={editing?.id ?? 'new'}
           dish={editing}
-          categories={categories}
+          menu={menu}
           onClose={() => setEditing(undefined)}
           onSaved={(name, wasEdit) => onNotify(t(wasEdit ? 'dishUpdated' : 'dishAdded', { name }))}
           onStale={() => {

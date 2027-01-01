@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
-import { ApiProblem, request, type Basket, type BasketLine } from '../../api/client';
+import { ApiProblem, request, type Basket, type BasketLine, type Wanted } from '../../api/client';
+import { sameWanted } from '../../shared/choices';
 import { newId } from '../../shared/newId';
 import { readJson, writeJson } from '../../shared/storage';
 
@@ -8,7 +9,10 @@ import { readJson, writeJson } from '../../shared/storage';
 // phone keeps only its own changes that the server hasn't confirmed yet. They
 // show at once, survive a refresh, and are sent when there is a connection.
 
-type Content = Pick<BasketLine, 'dishId' | 'name' | 'unitPriceSen' | 'quantity' | 'note' | 'fromAi'>;
+type Content = Pick<
+  BasketLine,
+  'dishId' | 'name' | 'unitPriceSen' | 'choices' | 'quantity' | 'note' | 'fromAi'
+> & { wanted: Wanted };
 /** How a line should be in the end. Quantity 0 removes it. */
 export type Edit = Content & { isNew: boolean };
 type Edits = Record<string, Edit>;
@@ -21,7 +25,8 @@ type Unsent = {
   sending: { key: string; lines: string } | null;
 };
 
-const SAVED = 'kopi-unsent';
+// Another name than in B3, whose saved changes know nothing of sizes and extras.
+const SAVED = 'kopi-unsent-2';
 const NOTHING: Unsent = { owner: null, edits: {}, sending: null };
 export const useUnsent = create<Unsent>(() => readJson(SAVED, NOTHING));
 useUnsent.subscribe((state) => writeJson(SAVED, state));
@@ -30,14 +35,17 @@ const MAX = 50;
 const RETRY_MS = 3_000;
 export const BASKET = ['basket'];
 
+/** `wanted` always has all its fields when it comes from the server. */
+type Mine = BasketLine & { wanted: Wanted };
+
 /** The server's basket with this phone's unsent changes on top. */
-export function withEdits(lines: BasketLine[], edits: Edits, me: string): BasketLine[] {
+export function withEdits(lines: BasketLine[], edits: Edits, me: string): Mine[] {
   const known = new Set(lines.map((line) => line.id));
-  const changed = lines.map((line) => {
+  const changed = (lines as Mine[]).map((line) => {
     const edit = edits[line.id];
     if (!edit) return line;
-    const { quantity, note, fromAi } = edit;
-    return { ...line, quantity, note, fromAi };
+    const { quantity, note, fromAi, wanted, choices, unitPriceSen } = edit;
+    return { ...line, quantity, note, fromAi, wanted, choices, unitPriceSen };
   });
   const added = Object.entries(edits)
     .filter(([id, edit]) => edit.isNew && !known.has(id))
@@ -45,16 +53,17 @@ export function withEdits(lines: BasketLine[], edits: Edits, me: string): Basket
       id,
       guestId: me,
       isMine: true,
-      isAvailable: true,
+      problem: null,
       ...content,
     }));
   return [...changed, ...added].filter((line) => line.quantity > 0);
 }
 
-const same = (a: Pick<Content, 'dishId' | 'note'>, b: Pick<Content, 'dishId' | 'note'>) =>
-  a.dishId === b.dishId && a.note.trim() === b.note.trim();
+type Kind = Pick<Content, 'dishId' | 'note' | 'wanted'>;
+const same = (a: Kind, b: Kind) =>
+  a.dishId === b.dishId && a.note.trim() === b.note.trim() && sameWanted(a.wanted, b.wanted);
 
-export type Added = Pick<Content, 'dishId' | 'name' | 'unitPriceSen' | 'quantity'> &
+export type Added = Omit<Content, 'note' | 'fromAi'> &
   Partial<Pick<Content, 'note' | 'fromAi'>>;
 
 /** Everything one phone can do to the basket. Stable, so cards don't redraw. */
@@ -65,17 +74,17 @@ export function basketActions(
 ) {
   if (useUnsent.getState().owner !== me) useUnsent.setState({ ...NOTHING, owner: me });
 
-  const mine = () =>
+  const mine = (): Mine[] =>
     withEdits(client.getQueryData<Basket>(BASKET)?.lines ?? [], useUnsent.getState().edits, me).filter(
       (line) => line.isMine,
     );
   const latest = (dishId: string) => mine().findLast((line) => line.dishId === dishId);
 
   function put(line: Content & { id: string }, change: Partial<Content>, isNew = false) {
-    const { id, dishId, name, unitPriceSen, quantity, note, fromAi } = line;
+    const { id, dishId, name, unitPriceSen, wanted, choices, quantity, note, fromAi } = line;
     useUnsent.setState(({ edits }) => {
       const edit: Edit = {
-        ...{ dishId, name, unitPriceSen, quantity, note, fromAi },
+        ...{ dishId, name, unitPriceSen, wanted, choices, quantity, note, fromAi },
         ...change,
         isNew: isNew || (edits[id]?.isNew ?? false),
       };
@@ -95,7 +104,7 @@ export function basketActions(
     }
   }
 
-  const change = (id: string, make: (line: BasketLine) => Partial<Content>) => {
+  const change = (id: string, make: (line: Mine) => Partial<Content>) => {
     const line = mine().find((other) => other.id === id);
     if (line) put(line, make(line));
   };
@@ -112,11 +121,11 @@ export function basketActions(
     addOne: (dishId: string) => step(dishId, 1),
     removeOne: (dishId: string) => step(dishId, -1),
     changeQuantity,
-    update: (id: string, next: { quantity?: number; note?: string }) => change(id, () => next),
+    update: (id: string, next: Partial<Content>) => change(id, () => next),
     remove: (id: string, quantity = Infinity) => changeQuantity(id, -quantity),
     /** Joins lines that have become the same, once the diner stops typing. */
     tidy: () => {
-      const seen: BasketLine[] = [];
+      const seen: Mine[] = [];
       for (const line of mine()) {
         const twin = seen.find((other) => same(other, line));
         if (twin) {
@@ -171,12 +180,12 @@ async function sendAll(client: QueryClient, onProblem: (problem: ApiProblem) => 
     const next = Object.entries(useUnsent.getState().edits)[0];
     if (!next) return;
     const [id, edit] = next;
-    const { dishId, quantity, note, fromAi, isNew } = edit;
+    const { dishId, quantity, wanted, note, fromAi, isNew } = edit;
     try {
       const basket = await request<Basket>(
         `/guest/basket/lines/${id}`,
         quantity > 0
-          ? { method: 'PUT', body: { dishId, quantity, note, fromAi, isNew } }
+          ? { method: 'PUT', body: { dishId, quantity, wanted, note, fromAi, isNew } }
           : { method: 'DELETE' },
       );
       // A slower answer to an earlier question must not replace this one.

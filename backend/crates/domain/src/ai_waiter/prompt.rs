@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use super::Context;
-use crate::{Dish, MoneySen};
+use crate::{Dish, Language, MoneySen};
 
 /// The instructions for the model, built only from the live menu, basket,
 /// weather and time. The diner's message travels separately, as the user turn.
@@ -19,7 +19,7 @@ pub fn build(context: &Context<'_>) -> String {
         weather.location_label,
     );
     for (index, dish) in numbered(context.menu).filter(|(_, d)| d.details.is_available) {
-        dish_line(&mut text, index, dish);
+        dish_line(&mut text, index, dish, context);
     }
     let sold_out: Vec<String> = numbered(context.menu)
         .filter(|(_, d)| !d.details.is_available)
@@ -54,13 +54,19 @@ pub fn build(context: &Context<'_>) -> String {
     }
 
     text.push_str(RULES);
+    let language = match context.language {
+        Language::En => "English",
+        Language::Ms => "Bahasa Melayu",
+        Language::Zh => "Simplified Chinese",
+    };
+    let _ = writeln!(text, "8. Reply in {language}. Keep dish names as the menu writes them.");
     text
 }
 
 const RULES: &str = "\nRULES:\n\
 1. Two or three short, natural sentences. Quote prices exactly as listed, before any service charge or tax.\n\
 2. Use only the dish codes above. Never invent a dish or a price.\n\
-3. When the diner asks to order, or accepts your suggestion, call add_to_basket. To take something out, call remove_from_basket. When only recommending, call suggest_dishes with 2 or 3 codes.\n\
+3. When the diner asks to order, or accepts your suggestion, call add_to_basket. If the diner must choose a size or option, call it too, and say that they can choose on the card. To take something out, call remove_from_basket. When only recommending, call suggest_dishes with 2 or 3 codes.\n\
 4. You only change the basket. Never say an order was sent to the kitchen.\n\
 5. For weather picks, prefer dishes whose 'suits' matches the weather.\n\
 6. Never say anything about halal, allergies, allergens or whether a dish is safe. Say that our staff will help.\n\
@@ -70,9 +76,17 @@ fn numbered(menu: &[Dish]) -> impl Iterator<Item = (usize, &Dish)> {
     menu.iter().enumerate().map(|(i, dish)| (i + 1, dish))
 }
 
-fn dish_line(text: &mut String, index: usize, dish: &Dish) {
+fn dish_line(text: &mut String, index: usize, dish: &Dish, context: &Context<'_>) {
     let d = &dish.details;
-    let _ = write!(text, "- D{index} {} | {}", d.name, ringgit(d.price));
+    let from = if d.sizes.is_empty() { "" } else { "from " };
+    let name = super::words::name(dish, context.language);
+    let _ = write!(text, "- D{index} {name} | {from}{}", ringgit(d.price));
+    if name != d.name {
+        let _ = write!(text, " | in English: {}", d.name);
+    }
+    if dish.needs_a_choice(context.menu) {
+        text.push_str(" | diner must choose a size or option");
+    }
     let mut flags: Vec<&str> = d.tags.iter().map(String::as_str).collect();
     if d.is_best_seller {
         flags.push("best seller");

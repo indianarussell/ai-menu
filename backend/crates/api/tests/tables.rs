@@ -187,7 +187,7 @@ async fn a_closed_table_takes_no_more_orders() {
         ("GET", BASKET, None),
         ("GET", "/api/guest/rounds", None),
         ("POST", "/api/guest/service-requests", Some(json!({ "kind": "water" }))),
-        ("POST", "/api/guest/ai/messages", Some(json!({ "message": "hi" }))),
+        ("POST", "/api/guest/ai/messages", Some(json!({ "message": "hi", "language": "en" }))),
     ] {
         let reply = cafe.call(&guest, method, path, body).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");

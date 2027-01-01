@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Check, Minus, Plus, X } from 'lucide-react';
-import type { Dish } from '../../api/client';
+import type { BasketLine, Dish, Wanted } from '../../api/client';
+import ChoicePicker from '../../shared/ChoicePicker';
+import { firstWanted, groupsOf, priceOf, stillOpen, type Book } from '../../shared/choices';
 import { guestTexts } from '../../i18n/guest';
 import { useTexts } from '../../i18n';
 import { noteChips } from '../../shared/dish';
@@ -8,18 +10,25 @@ import { formatSen } from '../../shared/money';
 
 type Props = {
   item: Dish;
-  /** 0 when the dish isn't in the basket yet. */
-  quantity: number;
-  note: string;
+  book: Book;
+  /** This phone's latest line of the dish, if it is in the basket. */
+  line: BasketLine | undefined;
   onClose: () => void;
   /** `separate` keeps the line already in the basket and adds another. */
-  onSave: (quantity: number, note: string, separate: boolean) => void;
+  onSave: (quantity: number, note: string, wanted: Wanted, separate: boolean) => void;
 };
 
-export default function CustomizeItemSheet({ item, quantity, note, onClose, onSave }: Props) {
+export default function CustomizeItemSheet({ item, book, line, onClose, onSave }: Props) {
+  const { quantity = 0, note = '' } = line ?? {};
   const t = useTexts(guestTexts);
   const [draftQty, setDraftQty] = useState(Math.max(1, quantity));
   const [draftNote, setDraftNote] = useState(note);
+  const [wanted, setWanted] = useState<Wanted>(() => ({
+    ...firstWanted(item, book),
+    ...(line?.problem !== 'choose_again' && line?.wanted),
+  }));
+  const open = stillOpen(item, wanted, book, t('size'));
+  const priceSen = priceOf(item, wanted, book);
   const modifierChips = noteChips(item.noteChips);
 
   const selectedList = draftNote
@@ -43,12 +52,13 @@ export default function CustomizeItemSheet({ item, quantity, note, onClose, onSa
   }
 
   function handleSave(separate: boolean) {
-    onSave(draftQty, draftNote.trim(), separate);
+    onSave(draftQty, draftNote.trim(), wanted, separate);
     onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1F1916]/45 backdrop-blur-[2px] sm:items-center sm:p-4">
+    // Above the AI Waiter's chat, which can open it.
+    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-[#1F1916]/45 backdrop-blur-[2px] sm:items-center sm:p-4">
       <button
         type="button"
         aria-label={t('closeCustomize')}
@@ -69,7 +79,7 @@ export default function CustomizeItemSheet({ item, quantity, note, onClose, onSa
                 {item.name}
               </h3>
               <p className="tabular-nums text-[13px] font-semibold text-[#6B5E54]">
-                {t('each', { price: formatSen(item.priceSen) })}
+                {t('each', { price: formatSen(priceSen) })}
               </p>
             </div>
             <button
@@ -90,6 +100,8 @@ export default function CustomizeItemSheet({ item, quantity, note, onClose, onSa
               {item.remarks}
             </div>
           )}
+
+          <ChoicePicker dish={item} book={book} wanted={wanted} onChange={setWanted} />
 
           {/* Quick-tap modifier chips (44px min height for easy thumb tapping) */}
           <div>
@@ -143,6 +155,9 @@ export default function CustomizeItemSheet({ item, quantity, note, onClose, onSa
               : item.allergens?.length
                 ? t('allergensListed', { list: item.allergens.join(', ') })
                 : t('allergensNone')}
+            {item.allergens &&
+              (item.combo.length > 0 || groupsOf(item, book).length > 0) &&
+              ` ${t('allergensExtras')}`}
           </p>
 
           {/* Quantity Row */}
@@ -176,13 +191,20 @@ export default function CustomizeItemSheet({ item, quantity, note, onClose, onSa
         <div className="pb-safe border-t border-[#EAE1D4] bg-white px-5 pt-3.5">
           <button
             type="button"
+            disabled={open.length > 0}
             onClick={() => handleSave(false)}
-            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C2532B] px-5 text-[14px] font-bold text-white shadow-[0_6px_18px_rgba(194,83,43,0.28)] transition hover:bg-[#A4421F] active:scale-[0.99]"
+            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C2532B] px-5 text-[14px] font-bold text-white shadow-[0_6px_18px_rgba(194,83,43,0.28)] transition hover:bg-[#A4421F] active:scale-[0.99] disabled:opacity-60"
           >
-            {t(quantity > 0 ? 'updateItem' : 'addToBasket')} ·{' '}
-            <span className="tabular-nums">{formatSen(item.priceSen * draftQty)}</span>
+            {open.length > 0 ? (
+              t('pleaseChoose', { names: open.join(', ') })
+            ) : (
+              <>
+                {t(quantity > 0 ? 'updateItem' : 'addToBasket')} ·{' '}
+                <span className="tabular-nums">{formatSen(priceSen * draftQty)}</span>
+              </>
+            )}
           </button>
-          {quantity > 0 && (
+          {quantity > 0 && open.length === 0 && (
             <button
               type="button"
               onClick={() => handleSave(true)}

@@ -40,11 +40,20 @@ pub struct UnavailableDish {
     pub dish_id: Uuid,
     /// Empty when the dish has left the menu.
     pub name: String,
+    /// `sold_out`, `not_enough` portions left, or `choose_again` when a size
+    /// or option has changed or is missing.
+    #[schema(example = "sold_out")]
+    pub reason: &'static str,
 }
 
 impl From<UnavailableLine> for UnavailableDish {
     fn from(line: UnavailableLine) -> Self {
-        Self { index: line.index, dish_id: line.dish.0, name: line.name }
+        Self {
+            index: line.index,
+            dish_id: line.dish.0,
+            name: line.name,
+            reason: line.reason.as_str(),
+        }
     }
 }
 
@@ -57,6 +66,7 @@ pub enum ApiError {
     AskStaff,
     TableTaken,
     AlreadySent,
+    Paused,
     NotSignedIn,
     NotAllowed,
     ApprovalNeeded(MoneySen),
@@ -120,6 +130,7 @@ impl From<AppError> for ApiError {
             AppError::AskStaff => Self::AskStaff,
             AppError::TableTaken => Self::TableTaken,
             AppError::AlreadySent => Self::AlreadySent,
+            AppError::Paused => Self::Paused,
             AppError::NoOutlet => Self::NoOutlet,
             AppError::Storage(error) => {
                 tracing::warn!(%error, "photo not stored");
@@ -146,6 +157,11 @@ impl IntoResponse for ApiError {
             Self::AlreadySent => {
                 (S::CONFLICT, "basket_already_sent", "Somebody at your table already sent this.")
             }
+            Self::Paused => (
+                S::UNPROCESSABLE_ENTITY,
+                "ordering_paused",
+                "The kitchen is taking a short break. Please ask our staff.",
+            ),
             Self::NotSignedIn => (S::UNAUTHORIZED, "not_signed_in", "Please sign in."),
             Self::NotAllowed => (S::FORBIDDEN, "not_allowed", "Your role can't do this."),
             Self::ApprovalNeeded(_) => {

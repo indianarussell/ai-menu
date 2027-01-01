@@ -13,7 +13,11 @@ use sea_orm::{
 use super::SeaRepositories;
 use crate::{
     dialect::classify,
-    entities::{corrupt, from_ms, order_line_item, order_round, parsed, payment, to_ms},
+    entities::{
+        corrupt, from_ms,
+        json::{self, LineChoiceRow},
+        order_line_item, order_round, parsed, payment, to_ms,
+    },
 };
 
 fn row(outlet: OutletId, round: &OrderRound) -> order_round::ActiveModel {
@@ -31,6 +35,8 @@ fn row(outlet: OutletId, round: &OrderRound) -> order_round::ActiveModel {
         void_reason: Set(round.void_reason.clone()),
         last_edit_summary: Set(round.last_edit.as_ref().map(|e| e.summary.clone())),
         last_edit_at: Set(round.last_edit.as_ref().map(|e| to_ms(e.at))),
+        is_rush: Set(round.is_rush),
+        estimate_minutes: Set(round.estimate_minutes),
         created_at: Set(to_ms(round.created_at)),
         updated_at: Set(to_ms(round.updated_at)),
         version: Set(round.version),
@@ -52,16 +58,22 @@ fn line_rows(round: &OrderRound) -> Vec<order_line_item::ActiveModel> {
             tax_class: Set(line.tax_class.as_str().into()),
             swapped_from: Set(line.swapped_from.clone()),
             guest_id: Set(line.guest.map(|g| g.0)),
+            choices: Set((!line.choices.is_empty()).then(|| {
+                json::write(&line.choices.iter().map(LineChoiceRow::from).collect::<Vec<_>>())
+            })),
         })
         .collect()
 }
 
 fn line(row: order_line_item::Model) -> Result<OrderLine, RepoError> {
+    let choices: Vec<LineChoiceRow> =
+        json::read_or_default("order_line_items.choices", row.choices.as_deref())?;
     Ok(OrderLine {
         id: LineId(row.id),
         dish: DishId(row.menu_item_id),
         name: row.name,
         unit_price: MoneySen::new(row.unit_price_sen),
+        choices: choices.into_iter().map(TryInto::try_into).collect::<Result<_, _>>()?,
         quantity: u32::try_from(row.quantity)
             .map_err(|_| corrupt("order_line_items.quantity", row.quantity))?,
         note: row.note,
@@ -89,6 +101,8 @@ fn round(row: order_round::Model, lines: Vec<OrderLine>) -> Result<OrderRound, R
         counter_note: row.counter_note,
         last_edit,
         void_reason: row.void_reason,
+        is_rush: row.is_rush,
+        estimate_minutes: row.estimate_minutes,
         created_at: from_ms(row.created_at)?,
         updated_at: from_ms(row.updated_at)?,
         version: row.version,
@@ -164,6 +178,20 @@ impl<C: ConnectionTrait + Send + Sync> RoundRepository for SeaRepositories<C> {
         Ok(self.load_rounds(query).await?.pop())
     }
 
+    async fn by_ids(
+        &self,
+        outlet: OutletId,
+        ids: &[RoundId],
+    ) -> Result<Vec<OrderRound>, RepoError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let query = order_round::Entity::find()
+            .filter(order_round::Column::OutletId.eq(outlet.0))
+            .filter(order_round::Column::Id.is_in(ids.iter().map(|id| id.0)));
+        self.load_rounds(query).await
+    }
+
     async fn save(&self, changed: &OrderRound) -> Result<OrderRound, RepoError> {
         let next = OrderRound { version: changed.version + 1, ..changed.clone() };
         let mut row = row(OutletId(Uuid::nil()), &next);
@@ -211,6 +239,18 @@ impl<C: ConnectionTrait + Send + Sync> RoundRepository for SeaRepositories<C> {
         let query =
             order_round::Entity::find().filter(order_round::Column::TableSessionId.is_in(ids));
         self.load_rounds(query).await
+    }
+
+    async fn lock(&self, outlet: OutletId, id: RoundId) -> Result<bool, RepoError> {
+        let version = order_round::Column::Version;
+        let result = order_round::Entity::update_many()
+            .col_expr(version, Expr::col(version).add(1))
+            .filter(order_round::Column::Id.eq(id.0))
+            .filter(order_round::Column::OutletId.eq(outlet.0))
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(result.rows_affected == 1)
     }
 
     async fn hand_over(

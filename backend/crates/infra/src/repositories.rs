@@ -1,3 +1,4 @@
+mod kitchen;
 mod menu;
 mod orders;
 mod staff;
@@ -9,9 +10,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
     ApprovalRepository, AuditLog, BusinessDate, DailyCounterRepository, DeviceRepository,
-    EventEnvelope, MenuRepository, OutboxRepository, Outlet, OutletCode, OutletId,
-    OutletRepository, PaymentRepository, RepoError, RoundRepository, SettingsRepository,
-    StaffRepository, TableRepository, VisitRepository,
+    EventEnvelope, KitchenRepository, MenuRepository, OutboxRepository, Outlet, OutletCode,
+    OutletId, OutletRepository, PaymentRepository, RepoError, RoundRepository, Service,
+    SettingsRepository, StaffRepository, TableRepository, VisitRepository,
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
@@ -74,6 +75,9 @@ impl<C: ConnectionTrait + Send + Sync> Repositories for SeaRepositories<C> {
     fn visits(&self) -> &dyn VisitRepository {
         self
     }
+    fn kitchen(&self) -> &dyn KitchenRepository {
+        self
+    }
 }
 
 #[async_trait]
@@ -117,7 +121,16 @@ impl<C: ConnectionTrait + Send + Sync> OutletRepository for SeaRepositories<C> {
         let seen = changed.version;
         let next = Outlet { version: seen + 1, ..changed.clone() };
         let mut row = outlet::ActiveModel::from(&next);
-        row.not_set(outlet::Column::Id);
+        // The menu and the service mode change on their own, without a version.
+        for own in [
+            outlet::Column::Id,
+            outlet::Column::MenuVersion,
+            outlet::Column::ServiceMode,
+            outlet::Column::ExtraMinutes,
+            outlet::Column::ServiceUntil,
+        ] {
+            row.not_set(own);
+        }
         let result = outlet::Entity::update_many()
             .set(row)
             .filter(outlet::Column::Id.eq(changed.id.0))
@@ -126,6 +139,18 @@ impl<C: ConnectionTrait + Send + Sync> OutletRepository for SeaRepositories<C> {
             .await
             .map_err(classify)?;
         if result.rows_affected == 1 { Ok(next) } else { Err(RepoError::VersionConflict) }
+    }
+
+    async fn set_service(&self, id: OutletId, service: Service) -> Result<(), RepoError> {
+        outlet::Entity::update_many()
+            .col_expr(outlet::Column::ServiceMode, Expr::value(service.mode.as_str()))
+            .col_expr(outlet::Column::ExtraMinutes, Expr::value(service.extra_minutes))
+            .col_expr(outlet::Column::ServiceUntil, Expr::value(service.until.map(to_ms)))
+            .filter(outlet::Column::Id.eq(id.0))
+            .exec(&self.0)
+            .await
+            .map_err(classify)?;
+        Ok(())
     }
 }
 

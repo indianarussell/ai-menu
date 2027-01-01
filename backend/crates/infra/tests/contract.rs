@@ -7,12 +7,13 @@ use application::{RetryRecord, SuggestionStage, UnitOfWork};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use domain::{
     ApprovalAction, ApprovalGrant, Asked, AuditAction, AuditEntry, BasisPoints, BasketLine,
-    BusinessDate, Category, CategoryId, Channel, DayEndHour, Device, DeviceId, DiningTable, Dish,
-    DishDraft, DishId, DomainEvent, EventEnvelope, GrantId, Guest, GuestId, HalalStatus, LineEdit,
-    MoneySen, Mood, NewRound, OrderLine, OrderRound, OrderSource, Outlet, OutletCode, OutletId,
-    OutletName, OutletSettings, Payment, PaymentId, PinAttempts, RepoError, RequestKind, Role,
-    RoundStatus, ServiceRequest, SessionId, SessionStatus, StaffId, StaffMember, TableId,
-    TableState, TaxClass, Visit, Zone, ZoneId,
+    BusinessDate, Category, CategoryId, Channel, Choice, ChoiceId, DayEndHour, Device, DeviceId,
+    DiningTable, Dish, DishDraft, DishId, DomainEvent, EventEnvelope, GrantId, GroupId, Guest,
+    GuestId, HalalStatus, LineEdit, MoneySen, Mood, NewRound, OptionGroup, OrderLine, OrderRound,
+    OrderSource, Outlet, OutletCode, OutletId, OutletName, OutletSettings, Payment, PaymentId,
+    PinAttempts, RepoError, RequestKind, Role, RoundStatus, Selection, Service, ServiceMode,
+    ServiceRequest, SessionId, SessionStatus, StaffId, StaffMember, Station, StationId, TableId,
+    TableState, TaxClass, Ticket, Translated, Visit, Zone, ZoneId,
 };
 use infra::{Database, dialect::Dialect, self_check};
 use sea_orm::{ConnectionTrait, Statement};
@@ -83,6 +84,7 @@ fn outlet(code: &str) -> Outlet {
         timezone: chrono_tz::Asia::Kuala_Lumpur,
         day_end: DayEndHour::new(3).unwrap(),
         menu_version: 1,
+        service: Service::NORMAL,
         created_at: moment(123),
         version: 1,
     }
@@ -302,16 +304,47 @@ fn day(d: u32) -> BusinessDate {
     BusinessDate::from_date(NaiveDate::from_ymd_opt(2026, 12, d).unwrap())
 }
 
+fn names(ms: &str, zh: &str) -> Translated {
+    Translated { ms: ms.into(), zh: zh.into() }
+}
+
+fn choice(name: &str, price: i64) -> Choice {
+    Choice {
+        id: ChoiceId::generate(),
+        name: name.into(),
+        name_in: names("", "大"),
+        price: MoneySen::new(price),
+        is_available: true,
+    }
+}
+
+fn line_of(dish: &Dish, quantity: u32, note: &str) -> OrderLine {
+    let wanted = Selection { size: dish.details.sizes.first().map(|s| s.id), ..Default::default() };
+    let chosen = dish.choose(&wanted, &[]).unwrap();
+    OrderLine::from_dish(dish, chosen, quantity, note).unwrap()
+}
+
 /// An outlet with one category and one dish that uses every column.
 async fn cafe(db: &Database) -> (OutletId, Dish) {
     let cafe = outlet("cafe");
     save(db, &cafe).await;
-    let category = Category { id: CategoryId::generate(), name: "Mains".into(), position: 0 };
+    let category = Category {
+        id: CategoryId::generate(),
+        name: "Mains".into(),
+        name_in: names("Hidangan Utama", "主食"),
+        position: 0,
+    };
     let draft = DishDraft {
         category: category.id,
         name: "Nasi Lemak 椰浆饭".into(),
+        name_in: names("Nasi Lemak", "椰浆饭"),
         description: "x".repeat(1_000),
+        description_in: names("", "香"),
         price: MoneySen::new(1890),
+        sizes: vec![choice("Small", 1890), choice("Large", 2390)],
+        groups: vec![],
+        combo: vec![],
+        station: None,
         prep_minutes: 12,
         tags: vec!["Spicy".into(), "Chef's Special".into()],
         aliases: vec!["nasi".into()],
@@ -337,12 +370,13 @@ async fn cafe(db: &Database) -> (OutletId, Dish) {
 }
 
 fn new_round(dish: &Dish, number: i64, on: BusinessDate) -> OrderRound {
-    let line = OrderLine::from_dish(dish, 2, "No egg 不要蛋").unwrap();
+    let line = line_of(dish, 2, "No egg 不要蛋");
     let new = NewRound {
         number,
         business_date: on,
         session: None,
         table_label: "4".into(),
+        estimate_minutes: Some(15),
         guest_hash: Some("a".repeat(64)),
         source: OrderSource::Qr,
         lines: vec![line],
@@ -379,7 +413,7 @@ async fn sold_out_and_a_price_edit_are_both_kept() {
     menu.set_available(cafe, dish.id, false).await.unwrap();
 
     let mut draft = dish.details.clone();
-    draft.price = MoneySen::new(1990);
+    draft.sizes[0].price = MoneySen::new(1990);
     draft.tags = vec!["Spicy".into()];
     draft.is_available = menu.find_dish(cafe, dish.id).await.unwrap().unwrap().details.is_available;
     let saved = menu.save_dish(&dish.with(draft).unwrap()).await.unwrap();
@@ -422,8 +456,8 @@ async fn an_edited_round_reads_back_identical_and_only_once() {
     edited
         .edit(
             vec![
-                LineEdit::Swap { line, dish: &dish, quantity: 1, note: String::new() },
-                LineEdit::Add { dish: &dish, quantity: 3, note: "Added by counter".into() },
+                LineEdit::Swap { line, new: line_of(&dish, 1, "") },
+                LineEdit::Add { new: line_of(&dish, 3, "Added by counter") },
             ],
             "Out of prawns",
             moment(50),
@@ -712,6 +746,11 @@ fn wanted(guest: GuestId, dish: &Dish, ms: i64) -> BasketLine {
         guest,
         dish: dish.id,
         quantity: 2,
+        wanted: Selection {
+            size: Some(dish.details.sizes[1].id),
+            options: vec![ChoiceId::generate()],
+            parts: vec![dish.id],
+        },
         note: "Less spicy".into(),
         from_ai: true,
         added_at: moment(ms),
@@ -884,6 +923,146 @@ async fn tables_can_be_renamed_and_put_away() {
     let gone = DiningTable { archived_at: Some(moment(1)), ..found };
     repo.save_table(&gone).await.unwrap();
     assert_eq!(repo.tables(cafe).await.unwrap(), tables.split_off(1));
+    drop(session);
+    test.drop().await;
+}
+
+async fn station(db: &Database, cafe: OutletId, name: &str) -> Station {
+    let station =
+        Station { id: StationId::generate(), name: name.into(), archived_at: None, version: 1 };
+    let session = db.session().await.unwrap();
+    session.kitchen().insert_station(cafe, &station).await.unwrap();
+    station
+}
+
+#[tokio::test]
+async fn options_and_stations_belong_to_a_dish_until_they_are_removed() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let bar = station(&test.db, cafe, "Bar").await;
+    let group = OptionGroup {
+        id: GroupId::generate(),
+        name: "Choose your egg".into(),
+        name_in: names("Pilih telur", "选择鸡蛋"),
+        min: 1,
+        max: 2,
+        choices: vec![choice("Soft", 0), choice("Hard", 150)],
+        version: 1,
+    };
+    let session = test.db.session().await.unwrap();
+    let menu = session.menu();
+    menu.insert_group(cafe, &group).await.unwrap();
+    let mut draft = dish.details.clone();
+    draft.groups = vec![group.id];
+    draft.station = Some(bar.id);
+    draft.sizes = vec![];
+    menu.save_dish(&dish.with(draft).unwrap()).await.unwrap();
+    let found = menu.find_dish(cafe, dish.id).await.unwrap().unwrap();
+    assert_eq!(found.groups, std::slice::from_ref(&group));
+    assert_eq!(found.details.station, Some(bar.id));
+
+    let dearer = OptionGroup { max: 1, name: "Egg".into(), ..group.clone() };
+    menu.save_group(&dearer).await.unwrap();
+    assert!(matches!(menu.save_group(&dearer).await, Err(RepoError::VersionConflict)));
+    let found = menu.dishes(cafe).await.unwrap().remove(0);
+    assert_eq!(found.groups, [OptionGroup { version: 2, ..dearer }]);
+
+    menu.archive_group(cafe, group.id).await.unwrap();
+    menu.leave_station(cafe, bar.id).await.unwrap();
+    let gone = Station { archived_at: Some(moment(1)), ..bar };
+    session.kitchen().save_station(&gone).await.unwrap();
+    let found = menu.find_dish(cafe, dish.id).await.unwrap().unwrap();
+    assert!(found.groups.is_empty() && found.details.groups.is_empty());
+    assert_eq!(found.details.station, None);
+    assert!(session.kitchen().stations(cafe).await.unwrap().is_empty());
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn last_portions() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let session = test.db.session().await.unwrap();
+    let left = async || session.menu().portions(cafe, day(30)).await.unwrap();
+    session.menu().set_portions(cafe, dish.id, day(30), Some(9)).await.unwrap();
+    session.menu().set_portions(cafe, dish.id, day(30), Some(5)).await.unwrap();
+    session.menu().set_portions(cafe, dish.id, day(31), Some(80)).await.unwrap();
+    assert_eq!(left().await, [(dish.id, 5)]);
+
+    let take = || async {
+        application::retry::on_busy(|| async {
+            let tx = test.db.begin().await?;
+            // As an order does: it looks first, then takes.
+            tx.menu().portions(cafe, day(30)).await?;
+            let taken = tx.menu().take_portions(dish.id, day(30), 1).await?;
+            tx.commit().await?;
+            Ok::<bool, RepoError>(taken)
+        })
+        .await
+        .unwrap()
+    };
+    let taken = futures::future::join_all((0..20).map(|_| take())).await;
+    assert_eq!(taken.iter().filter(|taken| **taken).count(), 5);
+    assert_eq!(left().await, [(dish.id, 0)]);
+
+    session.menu().return_portions(dish.id, day(30), 2).await.unwrap();
+    assert!(!session.menu().take_portions(dish.id, day(30), 3).await.unwrap());
+    session.menu().set_portions(cafe, dish.id, day(30), None).await.unwrap();
+    session.menu().return_portions(dish.id, day(30), 2).await.unwrap();
+    assert!(left().await.is_empty(), "nobody counts them any more");
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn tickets_read_back_identical_and_leave_the_screen_when_done() {
+    let test = TestDb::migrated().await;
+    let (cafe, dish) = cafe(&test.db).await;
+    let mut round = new_round(&dish, 1, day(30));
+    let session = test.db.session().await.unwrap();
+    session.rounds().insert(cafe, &round).await.unwrap();
+    round.accept(true, moment(5)).unwrap();
+    let settings = OutletSettings::default();
+    let work = domain::kitchen::work_for(&round, std::slice::from_ref(&dish), &settings);
+    let new = Ticket::follow(&round, &[], work, true, moment(5));
+    let kitchen = session.kitchen();
+    kitchen.put_tickets(cafe, &new).await.unwrap();
+    let saved = Ticket { version: 1, ..new[0].clone() };
+    assert_eq!(saved.lines[0].details, ["Small"]);
+    let open = async || kitchen.open_tickets(cafe, moment(0)).await.unwrap();
+    assert_eq!(open().await, std::slice::from_ref(&saved));
+    assert!(kitchen.open_tickets(cafe, moment(6)).await.unwrap().is_empty(), "too old");
+    assert_eq!(kitchen.tickets_of(&[round.id]).await.unwrap(), std::slice::from_ref(&saved));
+
+    let mut done = saved.clone();
+    done.complete(moment(9)).unwrap();
+    kitchen.put_tickets(cafe, &[done.clone()]).await.unwrap();
+    let late = kitchen.put_tickets(cafe, &[done.clone()]).await;
+    assert!(matches!(late, Err(RepoError::VersionConflict)), "{late:?}");
+    assert_eq!(kitchen.ticket(cafe, done.id).await.unwrap(), Some(Ticket { version: 2, ..done }));
+    assert!(open().await.is_empty());
+
+    assert!(session.rounds().lock(cafe, round.id).await.unwrap());
+    let found = session.rounds().by_ids(cafe, &[round.id]).await.unwrap();
+    assert_eq!(found[0].version, 2);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn saving_the_outlet_leaves_the_menu_and_busy_mode_alone() {
+    let test = TestDb::migrated().await;
+    let cafe = outlet("cafe");
+    save(&test.db, &cafe).await;
+    let session = test.db.session().await.unwrap();
+    session.menu().bump_version(cafe.id).await.unwrap();
+    let busy = Service::set(ServiceMode::Busy, 15, 60, moment(0)).unwrap();
+    session.outlets().set_service(cafe.id, busy).await.unwrap();
+    // Someone saves the settings page that was open all along.
+    session.outlets().update(&cafe).await.unwrap();
+    let found = load(&test.db, "cafe").await.unwrap();
+    assert_eq!((found.menu_version, found.service), (cafe.menu_version + 1, busy));
     drop(session);
     test.drop().await;
 }

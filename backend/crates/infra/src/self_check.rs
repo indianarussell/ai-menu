@@ -45,6 +45,7 @@ pub async fn parallel_transactions(db: &Database, tasks: usize) -> Result<Report
         name: OutletName::new("Database check").map_err(|e| RepoError::Other(e.to_string()))?,
         timezone: chrono_tz::Asia::Kuala_Lumpur,
         day_end: DayEndHour::new(0).map_err(|e| RepoError::Other(e.to_string()))?,
+        service: domain::Service::NORMAL,
         menu_version: 0,
         created_at: Utc.timestamp_millis_opt(now.timestamp_millis()).single().unwrap_or(now),
         version: 1,

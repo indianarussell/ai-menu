@@ -5,8 +5,10 @@ use std::collections::HashMap;
 use domain::{
     AuditAction, Channel, DiningTable, DishId, DomainError, DomainEvent, EventEnvelope, Guest,
     LinePick, OrderRound, OrderSource, OutletId, Permission, RepoError, RequestId, RoundId,
-    RoundStatus, ServiceRequest, SessionId, Split, TableId, TableState, Totals, Visit, Zone,
-    ZoneId, text::unique_list,
+    RoundStatus, ServiceRequest, SessionId, Split, TableId, TableState, Ticket, Totals, Visit,
+    Zone, ZoneId,
+    kitchen::{minutes_needed, prep_by_station, work_for},
+    text::unique_list,
 };
 use rand::Rng;
 use uuid::Uuid;
@@ -16,7 +18,7 @@ use crate::{
     app::event,
     audit::Changes,
     fingerprint,
-    orders::{WantedLine, round_events},
+    orders::{WantedLine, count_portions, dishes_in, round_events},
     retry,
     visits::{floor_event, visit_event},
 };
@@ -290,6 +292,7 @@ impl App {
         picks: &[LinePick],
         to: &Place,
     ) -> Result<Visit, AppError> {
+        let menu = self.menu(here).await?;
         let tx = self.uow.begin().await?;
         let old = locked(tx.as_ref(), here, id).await?;
         let rounds = tx.rounds().by_sessions(&[id]).await?;
@@ -307,6 +310,8 @@ impl App {
         }
 
         let new = new_visit(tx.as_ref(), here, to).await?;
+        let tickets = tx.kitchen().tickets_of(&ids).await?;
+        let work = |round: &OrderRound| work_for(round, &menu.dishes, &here.settings);
         let mut moved: Vec<String> = vec![];
         // Oldest first, so new numbers follow the order they were sent in.
         for round in rounds.iter().rev() {
@@ -326,6 +331,10 @@ impl App {
                     tx.rounds().save(&stays).await?;
                     let moves = OrderRound { number, business_date: here.date, ..*moves };
                     tx.rounds().insert(here.outlet.id, &moves).await?;
+                    let old: Vec<Ticket> =
+                        tickets.iter().filter(|t| t.round == round.id).cloned().collect();
+                    let divided = Ticket::divide(&old, work(&stays), work(&moves), moves.id);
+                    tx.kitchen().put_tickets(here.outlet.id, &divided).await?;
                 }
             }
         }
@@ -413,11 +422,11 @@ impl App {
             let record = RetryRecord { body_hash: body_hash.clone(), result_id: round.0 };
             tx.retry_keys().claim(&scope, retry_key, &record, here.now).await?;
             let source = OrderSource::Staff;
-            let round = self.place(tx.as_ref(), here, &visit, round, source, None, lines).await?;
+            let (round, events) =
+                self.place(tx.as_ref(), here, &visit, round, source, None, lines).await?;
             let target = format!("#{} · {}", round.number, round.table_label);
             let entry = here.entry(Some(actor), AuditAction::RoundPlaced, target, Changes::none());
             tx.audit().append(here.outlet.id, &entry).await?;
-            let events = round_events(DomainEvent::RoundSent, &round, here);
             self.commit(tx, events, here.now).await?;
             Ok(round)
         })
@@ -586,7 +595,7 @@ impl App {
     }
 
     /// Prices lines from the menu and saves them as one new order. The visit
-    /// must be locked.
+    /// must be locked. Also returns what to tell the screens.
     #[expect(clippy::too_many_arguments, reason = "each one is a different fact about the order")]
     pub(crate) async fn place(
         &self,
@@ -597,34 +606,52 @@ impl App {
         source: OrderSource,
         guest_hash: Option<String>,
         wanted: &[WantedLine],
-    ) -> Result<OrderRound, AppError> {
+    ) -> Result<(OrderRound, Vec<EventEnvelope>), AppError> {
         // Read inside the transaction, never from the cached menu: a dish may
         // have sold out a second ago.
-        let mut ids: Vec<DishId> = wanted.iter().map(|line| line.dish).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        let found = tx.menu().dishes_by_id(here.outlet.id, &ids).await?;
+        let outlet = here.outlet.id;
+        let ids = dishes_in(wanted.iter().map(|line| (line.dish, &line.wanted)));
+        let found = tx.menu().dishes_by_id(outlet, &ids).await?;
         let lines = crate::orders::price(wanted, &found)?;
-        // The last step before saving, because it makes other orders wait.
-        let number = tx.daily_counters().next(here.outlet.id, here.date).await?;
+        let made = wanted.iter().flat_map(|line| line.wanted.made_of(line.dish));
+        let made: Vec<DishId> = made.collect();
+        let prep = prep_by_station(found.iter().filter(|dish| made.contains(&dish.id)));
+        let queue = queue(tx, here).await?;
         let new = domain::NewRound {
-            number,
+            number: 0,
             business_date: here.date,
             session: Some(visit.id),
             table_label: visit.label.clone(),
             guest_hash,
             source,
             lines,
+            estimate_minutes: Some(minutes_needed(&prep, &queue, here.service().extra_minutes)),
         };
-        let round = OrderRound { id, ..OrderRound::open(new, here.now)? };
-        tx.rounds().insert(here.outlet.id, &round).await?;
+        let mut round = OrderRound { id, ..OrderRound::open(new, here.now)? };
+        let taken: Vec<(DishId, u32)> = round.servings().into_iter().collect();
+        let mut events = count_portions(tx, here, &round, &taken, &[]).await?;
+        // The last step before saving, because it makes other orders wait.
+        round.number = tx.daily_counters().next(outlet, here.date).await?;
+        tx.rounds().insert(outlet, &round).await?;
+        events.extend(round_events(DomainEvent::RoundSent, &round, here));
         if visit.status == domain::SessionStatus::BillRequested {
             // They are hungry after all, so the bill they asked for can wait.
             let status = domain::SessionStatus::Open;
             tx.visits().save(&Visit { status, ..visit.clone() }, here.now).await?;
         }
-        Ok(round)
+        Ok((round, events))
     }
+}
+
+/// What the stations still have to make before a new order.
+pub(crate) async fn queue(
+    tx: &dyn Transaction,
+    here: &Here,
+) -> Result<Vec<(Option<domain::StationId>, i32)>, RepoError> {
+    let since = here.now - chrono::Duration::hours(crate::kitchen::OLDEST_TICKET_HOURS);
+    let tickets = tx.kitchen().open_tickets(here.outlet.id, since).await?;
+    let to_cook = tickets.iter().filter(|t| t.status != domain::TicketStatus::Cancelled);
+    Ok(to_cook.map(|ticket| (ticket.station, ticket.prep_minutes)).collect())
 }
 
 impl Here {

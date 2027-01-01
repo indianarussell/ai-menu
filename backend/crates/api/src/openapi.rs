@@ -1,7 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::{
-    audit, error, events, guests, health, menu, outlet, rounds, sse, staff, staging, tables, waiter,
+    audit, error, events, guests, health, kitchen, menu, outlet, rounds, sse, staff, staging,
+    tables, waiter,
 };
 
 #[derive(OpenApi)]
@@ -25,6 +26,19 @@ use crate::{
         menu::add_category,
         menu::rename_category,
         menu::photo_targets,
+        menu::add_options,
+        menu::edit_options,
+        menu::remove_options,
+        kitchen::tickets,
+        kitchen::start,
+        kitchen::ready,
+        kitchen::dismiss,
+        kitchen::rush,
+        kitchen::set_service,
+        kitchen::portions,
+        kitchen::add_station,
+        kitchen::rename_station,
+        kitchen::remove_station,
         guests::join,
         guests::seat,
         guests::nickname,
@@ -34,6 +48,7 @@ use crate::{
         guests::remove_sold_out,
         guests::send,
         guests::orders,
+        guests::order_again,
         guests::ask_for,
         tables::floor,
         tables::set_state,

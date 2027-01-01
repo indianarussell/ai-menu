@@ -9,15 +9,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
-use domain::DishId;
+use domain::{DishId, RoundId, WaitRange};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
+    choices::{LineChoiceBody, Wanted},
     cookies::{Guest, new_guest},
-    error::{Body, ErrorBody},
+    error::{Body, ErrorBody, UnavailableDish},
     menu::api_enum,
     rounds::{RoundBody, TotalsBody, bodies, retry_key},
 };
@@ -152,13 +153,31 @@ pub struct BasketLineBody {
     pub is_mine: bool,
     pub dish_id: Uuid,
     pub name: String,
+    /// For one, with everything chosen for it.
     pub unit_price_sen: i64,
     pub quantity: u32,
+    pub wanted: Wanted,
+    pub choices: Vec<LineChoiceBody>,
     pub note: String,
     /// The AI Waiter suggested it.
     pub from_ai: bool,
-    /// False when it sold out while it was in the basket.
-    pub is_available: bool,
+    /// Why it can't be ordered any more, if it can't.
+    pub problem: Option<LineProblem>,
+}
+
+api_enum!(LineProblem from domain::Refusal { SoldOut, NotEnough, ChooseAgain });
+
+/// An estimate, in minutes. Say so wherever it is shown.
+#[derive(Serialize, ToSchema)]
+pub struct WaitBody {
+    pub from: i32,
+    pub to: i32,
+}
+
+impl From<WaitRange> for WaitBody {
+    fn from(wait: WaitRange) -> Self {
+        Self { from: wait.from, to: wait.to }
+    }
 }
 
 /// The table's shared basket at today's prices.
@@ -170,6 +189,8 @@ pub struct BasketBody {
     pub totals: TotalsBody,
     /// Only this phone's own lines.
     pub my_totals: TotalsBody,
+    /// If everything in it were sent now. `null` when there is nothing to send.
+    pub wait: Option<WaitBody>,
 }
 
 impl From<Basket> for BasketBody {
@@ -186,13 +207,16 @@ impl From<Basket> for BasketBody {
                     name: entry.name,
                     unit_price_sen: entry.unit_price.sen(),
                     quantity: entry.line.quantity,
+                    wanted: entry.line.wanted.into(),
+                    choices: entry.choices.into_iter().map(Into::into).collect(),
                     note: entry.line.note,
                     from_ai: entry.line.from_ai,
-                    is_available: entry.is_available,
+                    problem: entry.problem.map(Into::into),
                 })
                 .collect(),
             totals: basket.totals.into(),
             my_totals: basket.my_totals.into(),
+            wait: basket.wait.map(Into::into),
         }
     }
 }
@@ -223,6 +247,8 @@ pub struct BasketLineInput {
     /// How many in the end, not how many more. So a repeat does no harm.
     pub quantity: u32,
     #[serde(default)]
+    pub wanted: Wanted,
+    #[serde(default)]
     pub note: String,
     #[serde(default)]
     pub from_ai: bool,
@@ -247,6 +273,7 @@ pub async fn set_line(
         id,
         dish: DishId(input.dish_id),
         quantity: input.quantity,
+        wanted: input.wanted.into(),
         note: input.note,
         from_ai: input.from_ai,
         is_new: input.is_new,
@@ -336,4 +363,44 @@ pub async fn ask_for(
     let here = state.app.here(Utc::now()).await?;
     state.app.ask_for(&here, &guest.hash, input.kind.into()).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NewPriceBody {
+    pub name: String,
+    pub old_sen: i64,
+    pub new_sen: i64,
+}
+
+/// What ordering again put in the basket, and what it couldn't.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgainBody {
+    pub added: usize,
+    pub left_out: Vec<UnavailableDish>,
+    pub new_prices: Vec<NewPriceBody>,
+}
+
+/// Copies an earlier order of this table into the basket. Nothing is ordered.
+#[utoipa::path(post, path = "/api/guest/rounds/{id}/copy", tag = "guest",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = AgainBody), (status = 401, body = ErrorBody),
+              (status = 404, body = ErrorBody)))]
+pub async fn order_again(
+    guest: Guest,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<AgainBody>, ApiError> {
+    let here = state.app.here(Utc::now()).await?;
+    let again = state.app.order_again(&here, &guest.hash, RoundId(id)).await?;
+    Ok(Json(AgainBody {
+        added: again.added,
+        left_out: again.left_out.into_iter().map(Into::into).collect(),
+        new_prices: again
+            .new_prices
+            .into_iter()
+            .map(|(name, old, new)| NewPriceBody { name, old_sen: old.sen(), new_sen: new.sen() })
+            .collect(),
+    }))
 }

@@ -1,8 +1,8 @@
-use domain::{AuditAction, AuditEntry, BusinessDate, DishDraft};
+use domain::{AuditAction, AuditEntry, BusinessDate, Choice, Dish, DishDraft};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::{Actor, App, AppError, Here};
+use crate::{Actor, App, AppError, Here, menu::Book};
 
 /// The values a change touched, as text. Values that stayed the same are left out.
 #[derive(Debug, Default)]
@@ -67,12 +67,40 @@ impl Here {
     }
 }
 
-/// What the log keeps about a dish, in a fixed order.
-pub(crate) fn dish_values(dish: &DishDraft) -> Vec<(String, String)> {
+/// "Small RM 5.00, Large RM 7.00", with what is sold out in brackets.
+pub(crate) fn choice_values(choices: &[Choice]) -> String {
+    let words = choices.iter().map(|choice| {
+        let text = format!("{} {}", choice.name, choice.price);
+        if choice.is_available { text } else { format!("({text})") }
+    });
+    words.collect::<Vec<_>>().join(", ")
+}
+
+/// What the log keeps about a dish, in a fixed order. `book` knows the names
+/// behind the IDs.
+pub(crate) fn dish_values(dish: &DishDraft, book: &Book) -> Vec<(String, String)> {
+    let combo = dish.combo.iter().map(|slot| {
+        let find = |id| book.dishes.iter().find(|dish: &&Dish| dish.id == id);
+        let dishes = slot.dishes.iter().filter_map(|id| find(*id));
+        let names: Vec<&str> = dishes.map(|dish| dish.details.name.as_str()).collect();
+        format!("{}: {}", slot.name, names.join(" / "))
+    });
+    let combo: Vec<String> = combo.collect();
+    let groups = dish.groups.iter().filter_map(|id| book.groups.iter().find(|g| g.id == *id));
+    let groups: Vec<&str> = groups.map(|group| group.name.as_str()).collect();
+    let station = dish.station.and_then(|id| book.stations.iter().find(|s| s.id == id));
     let allergens = dish.allergens.as_ref().map(|list| list.join(", "));
     let values = [
         ("name", dish.name.clone()),
         ("price_sen", dish.price.sen().to_string()),
+        ("sizes", choice_values(&dish.sizes)),
+        ("options", groups.join(", ")),
+        ("combo", combo.join("; ")),
+        ("station", station.map(|station| station.name.clone()).unwrap_or_default()),
+        ("name_ms", dish.name_in.ms.clone()),
+        ("name_zh", dish.name_in.zh.clone()),
+        ("description_ms", dish.description_in.ms.clone()),
+        ("description_zh", dish.description_in.zh.clone()),
         ("description", dish.description.clone()),
         ("halal_status", dish.halal.as_str().into()),
         // "Not recorded" and "none" are different answers.

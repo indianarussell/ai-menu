@@ -12,6 +12,8 @@ pub struct Model {
     pub note: String,
     pub from_ai: bool,
     pub added_at: i64,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub wanted: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

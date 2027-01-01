@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 const LEMAK = 'Nasi Lemak Ayam Berempah';
 const LAKSA = 'Heritage Sarawak Laksa';
@@ -374,4 +374,168 @@ test('staff take an order for a takeaway, and a new QR code ends the old one', a
   const late = await (await browser.newContext()).newPage();
   await late.goto(`/t/${oldKey}`);
   await expect(late.getByText('This QR code is no longer in use.')).toBeVisible();
+});
+
+const SET = 'Hearth Lunch Set';
+const LATTE = 'Gula Melaka Pandan Latte';
+const CAKE = 'Basque Burnt Cheesecake';
+const addToBasket = (page: Page) => page.getByRole('button', { name: /^Add to Basket/ }).click();
+const sendBasket = async (page: Page) => {
+  await page.getByRole('button', { name: /View Basket/ }).click();
+  await page.getByRole('button', { name: /^Send Order/ }).click();
+  await expect(page.getByText(/^Order #\d+ sent to kitchen!/)).toBeVisible();
+};
+
+test('a set goes to two stations, and is ready with the last of them', async ({ browser }) => {
+  test.slow();
+  const [counter, diner] = [await openCounter(browser), await openMenu(browser, 5)];
+  await counter.getByRole('link', { name: 'Settings' }).click();
+  await counter.getByLabel(/^The kitchen uses a screen/).check();
+  await counter.getByRole('button', { name: 'Save Settings' }).click();
+  await expect(counter.getByText('Settings saved')).toBeVisible();
+  await counter.getByRole('link', { name: 'Back to Order Board' }).click();
+  // The same tablet in two tabs: one for the kitchen, one for the bar.
+  const [kitchen, bar] = [await counter.context().newPage(), await counter.context().newPage()];
+  await kitchen.goto('/kitchen');
+  await kitchen.getByRole('button', { name: 'Kitchen', exact: true }).click();
+  await bar.goto('/kitchen');
+  await bar.getByRole('button', { name: 'Bar', exact: true }).click();
+
+  await addDish(diner, SET);
+  await diner.getByRole('button', { name: LEMAK, exact: true }).click();
+  await diner.getByRole('button', { name: 'Hot Ginger Lemongrass Tea', exact: true }).click();
+  await addToBasket(diner);
+  await addDish(diner, LATTE);
+  await diner.getByRole('button', { name: /^Large/ }).click();
+  await diner.getByRole('button', { name: /^Iced/ }).click();
+  await addToBasket(diner);
+  await sendBasket(diner);
+  // RM 24.90 for the set, RM 15.50 for a large iced latte, and 6% SST.
+  await expect(diner.getByText('RM 42.82')).toBeVisible();
+  await expect(diner.getByText(/^Ready in about \d+ to \d+ min \(estimate\)$/)).toBeVisible();
+
+  // Nothing reaches the kitchen before the counter accepts it.
+  const ticket = counter.locator('article').filter({ hasText: 'Table 5' });
+  await expect(ticket).toContainText('Large · Iced +RM 1.00');
+  const [food, drinks] = [kitchen, bar].map((page) =>
+    page.locator('main article').filter({ hasText: 'Table 5' }),
+  ) as [Locator, Locator];
+  await expect(kitchen.getByRole('button', { name: 'All Stations' })).toBeVisible();
+  await expect(food).toHaveCount(0);
+  await ticket.getByRole('button', { name: /Accept & Prepare/ }).click();
+
+  await expect(food).toContainText(LEMAK);
+  await expect(food).toContainText(SET);
+  await expect(food).not.toContainText('Latte');
+  await expect(drinks).toContainText('Hot Ginger Lemongrass Tea');
+  await expect(drinks).toContainText('Large · Iced');
+
+  await ticket.getByRole('button', { name: 'Mark as Rush' }).click();
+  await expect(food).toContainText('Rush');
+
+  await drinks.getByRole('button', { name: 'Start' }).click();
+  await drinks.getByRole('button', { name: 'Ready' }).click();
+  await expect(drinks).toHaveCount(0);
+  await expect(diner.getByText(/^Order #\d+ · Preparing Now/)).toBeVisible();
+  await food.getByRole('button', { name: 'Start' }).click();
+  await food.getByRole('button', { name: 'Ready' }).click();
+  await expect(diner.getByText(/^Order #\d+ · Ready to Serve!/)).toBeVisible();
+  await ticket.getByRole('button', { name: /Mark Served/ }).click();
+
+  // The same again: the set and the latte come back with their choices.
+  await diner.getByRole('button', { name: 'Order again' }).click();
+  await expect(diner.getByText(`${LEMAK} · Hot Ginger Lemongrass Tea`)).toBeVisible();
+  await expect(diner.getByText('Large · Iced +RM 1.00')).toBeVisible();
+  await diner.getByRole('button', { name: /^Send Order/ }).click();
+  await ticket.getByRole('button', { name: /Accept & Prepare/ }).click();
+
+  // The counter takes the set off. The kitchen sees what it no longer has to make.
+  await expect(food).toContainText(LEMAK);
+  await ticket.getByRole('button', { name: /Edit \/ Override/ }).click();
+  await counter.getByRole('button', { name: 'Remove', exact: true }).first().click();
+  await counter.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(food).toContainText('Cancelled');
+  await expect(drinks).toContainText('Taken off');
+  await food.getByRole('button', { name: 'Seen, Remove' }).click();
+  await expect(food).toHaveCount(0);
+});
+
+test('portions count down on every phone, and nobody gets one too many', async ({ browser }) => {
+  const [counter, diner, friend] = [
+    await openCounter(browser),
+    await openMenu(browser, 6),
+    await openMenu(browser, 7),
+  ];
+  await counter.getByRole('button', { name: 'Menu Manager', exact: true }).click();
+  await counter.getByRole('button', { name: `Portions of ${CAKE}` }).click();
+  await counter.getByLabel('Left right now').fill('3');
+  await counter.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(card(diner, CAKE)).toContainText('3 left');
+
+  for (const page of [diner, friend]) {
+    await addDish(page, CAKE);
+    await card(page, CAKE).getByRole('button', { name: /^Add one more/ }).click();
+  }
+  await sendBasket(diner);
+  await expect(card(friend, CAKE)).toContainText('1 left');
+  await friend.getByRole('button', { name: /View Basket/ }).click();
+  await expect(friend.getByText(`Not enough left: ${CAKE}`)).toBeVisible();
+  await expect(friend.getByRole('button', { name: /^Send Order/ })).toBeDisabled();
+  await friend.getByLabel(`Decrease ${CAKE}`).click();
+  await friend.getByRole('button', { name: /^Send Order/ }).click();
+  await expect(friend.getByText(/^Order #\d+ sent to kitchen!/)).toBeVisible();
+  await expect(card(diner, CAKE)).toContainText('Sold Out');
+});
+
+test('a paused kitchen takes no orders from phones', async ({ browser }) => {
+  const [counter, diner] = [await openCounter(browser), await openMenu(browser, 4)];
+  await addDish(diner, LEMAK);
+  await diner.getByRole('button', { name: /View Basket/ }).click();
+  const send = diner.getByRole('button', { name: /^Send Order/ });
+  await expect(send).toBeEnabled();
+  const setPace = async (from: string, to: string) => {
+    await counter.getByRole('button', { name: `Kitchen pace: ${from}` }).click();
+    await counter.getByRole('radio', { name: new RegExp(`^${to}`) }).check();
+    await counter.getByRole('button', { name: 'Set', exact: true }).click();
+  };
+  await setPace('Normal', 'Paused');
+  await expect(diner.getByText('The kitchen is taking a short break.')).toBeVisible();
+  await expect(send).toBeDisabled();
+  await setPace('Paused', 'Normal');
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(diner.getByText(/^Order #\d+ sent to kitchen!/)).toBeVisible();
+});
+
+test('the owner adds options and a Malay name, and a diner sees both', async ({ browser }) => {
+  const [counter, diner] = [await openCounter(browser), await openMenu(browser, 8)];
+  await counter.getByRole('button', { name: 'Menu Manager', exact: true }).click();
+  await counter.getByRole('button', { name: 'Options', exact: true }).click();
+  await counter.getByRole('button', { name: 'New Options' }).click();
+  await counter.getByLabel('What diners choose').fill('Bread');
+  await counter.getByLabel('At least').fill('1');
+  await counter.getByLabel('Choice', { exact: true }).fill('White');
+  await counter.getByRole('button', { name: 'Add a Choice' }).click();
+  await counter.getByLabel('Choice', { exact: true }).nth(1).fill('Sourdough');
+  await counter.getByLabel('Adds (RM)').nth(1).fill('2.00');
+  await counter.getByRole('button', { name: 'Save Options' }).click();
+  await expect(counter.getByText('White · Sourdough')).toBeVisible();
+  await counter.keyboard.press('Escape');
+
+  const melt = 'Roasted Chicken & Pesto Melt';
+  await card(counter, melt).getByRole('button', { name: 'Edit', exact: true }).click();
+  await counter.getByRole('button', { name: 'Bread', exact: true }).click();
+  await counter.getByLabel('Name in Malay', { exact: true }).fill('Roti Ayam Pesto');
+  await counter.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(counter.getByText(`Updated "${melt}"`, { exact: false })).toBeVisible();
+
+  await addDish(diner, melt);
+  await diner.getByRole('button', { name: /^Sourdough/ }).click();
+  await addToBasket(diner);
+  await diner.getByRole('button', { name: 'Weather and quick menu options' }).click();
+  await diner.getByRole('button', { name: 'Bahasa Melayu' }).click();
+  await expect(card(diner, 'Roti Ayam Pesto')).toBeVisible();
+  await diner.getByRole('button', { name: /Lihat Bakul/ }).click();
+  await expect(diner.getByRole('heading', { name: 'Roti Ayam Pesto' }).last()).toBeVisible();
+  await expect(diner.getByText('Sourdough +RM 2.00')).toBeVisible();
 });

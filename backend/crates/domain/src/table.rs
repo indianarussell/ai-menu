@@ -6,6 +6,7 @@ use chrono::{DateTime, Duration, Utc};
 use crate::{
     BusinessDate, DishId, DomainError, GuestId, OrderLine, OutletId, RepoError, RequestId,
     SessionId, StaffId, TableId, ZoneId,
+    choices::Selection,
     menu::text_enum,
     text::{limited, required},
 };
@@ -236,6 +237,7 @@ pub struct BasketLine {
     pub guest: GuestId,
     pub dish: DishId,
     pub quantity: u32,
+    pub wanted: Selection,
     pub note: String,
     /// The AI Waiter suggested it. For the results report.
     pub from_ai: bool,

@@ -16,11 +16,10 @@ import {
 import type { AddedItem, AiReply, BasketLine, Dish, Mood, RemovedItem } from '../../api/client';
 import { ApiProblem } from '../../api/client';
 import { guestTexts, type GuestText } from '../../i18n/guest';
-import { useTexts } from '../../i18n';
-import { photoSources, tintStyle } from '../../shared/dish';
+import { useLanguage, useTexts } from '../../i18n';
+import { hasPrices, photoSources, tintStyle } from '../../shared/dish';
 import { formatSen } from '../../shared/money';
 import { newId } from '../../shared/newId';
-import type { Added } from '../basket/basketStore';
 import { askWaiter } from './askWaiter';
 import type { MenuWeather } from '../guest-menu/weather';
 
@@ -92,7 +91,7 @@ function MiniDishCard({ item, qtyInCart, onQuickAdd }: MiniCardProps) {
           {item.name}
         </p>
         <p className="tabular-nums text-[12px] font-bold text-[#6B5E54]">
-          {formatSen(item.priceSen)}
+          {hasPrices(item) ? t('from', { price: formatSen(item.priceSen) }) : formatSen(item.priceSen)}
         </p>
       </div>
 
@@ -131,7 +130,9 @@ type Props = {
   basket: BasketLine[];
   /** Resolves when the server has the basket as it is on this screen. */
   whenSaved: () => Promise<void>;
-  onAddItems: (items: Added[]) => void;
+  onAddItems: (items: Pick<AddedItem, 'dishId' | 'quantity' | 'note'>[]) => void;
+  /** A card's button. Opens the choices when the dish has any. */
+  onAddCard: (dish: Dish) => void;
   onRemoveItems: (items: RemovedItem[]) => void;
   onOpenCart: () => void;
 };
@@ -144,10 +145,12 @@ export default function AiWaiterDrawer({
   basket,
   whenSaved,
   onAddItems,
+  onAddCard,
   onRemoveItems,
   onOpenCart,
 }: Props) {
   const t = useTexts(guestTexts);
+  const language = useLanguage((state) => state.language);
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -180,7 +183,7 @@ export default function AiWaiterDrawer({
     setLoading(true);
     try {
       await whenSaved();
-      const reply = await askWaiter(trimmed, chosenMood);
+      const reply = await askWaiter({ message: trimmed, mood: chosenMood ?? null, language });
       setMode(reply.mode);
       if (reply.addedItems.length > 0) onAddItems(reply.addedItems);
       if (reply.removedItems.length > 0) onRemoveItems(reply.removedItems);
@@ -191,10 +194,6 @@ export default function AiWaiterDrawer({
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleMiniCardAdd(item: Dish) {
-    onAddItems([{ dishId: item.id, name: item.name, unitPriceSen: item.priceSen, quantity: 1 }]);
   }
 
   return (
@@ -324,7 +323,7 @@ export default function AiWaiterDrawer({
                             key={`${msg.id}-${dish.id}`}
                             item={dish}
                             qtyInCart={getCartQty(dish.id)}
-                            onQuickAdd={handleMiniCardAdd}
+                            onQuickAdd={onAddCard}
                           />
                         ))}
                       </div>

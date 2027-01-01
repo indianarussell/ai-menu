@@ -7,7 +7,7 @@ use axum::{
     extract::{Path, State},
     http::HeaderMap,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use domain::{DishId, GrantId, LineId, OrderRound, RoundId, Totals};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
+    choices::{LineChoiceBody, Wanted},
     cookies::Staff,
     error::{Body, ErrorBody},
     menu::{Tax, api_enum},
@@ -70,8 +71,10 @@ pub struct LineBody {
     pub dish_id: Uuid,
     pub name: String,
     pub quantity: u32,
+    /// For one, with everything chosen for it.
     pub unit_price_sen: i64,
     pub line_total_sen: i64,
+    pub choices: Vec<LineChoiceBody>,
     pub note: String,
     pub swapped_from: Option<String>,
 }
@@ -99,6 +102,10 @@ pub struct RoundBody {
     /// The latest change made at the counter, if any.
     pub last_edit: Option<EditBody>,
     pub void_reason: Option<String>,
+    /// The kitchen makes it first.
+    pub is_rush: bool,
+    /// An estimate from when it was sent. `null` for older orders.
+    pub expected_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub version: i32,
@@ -116,6 +123,7 @@ impl RoundBody {
                 name: line.name,
                 quantity: line.quantity,
                 unit_price_sen: line.unit_price.sen(),
+                choices: line.choices.into_iter().map(Into::into).collect(),
                 note: line.note,
                 swapped_from: line.swapped_from,
             });
@@ -132,6 +140,10 @@ impl RoundBody {
             counter_note: round.counter_note,
             last_edit: round.last_edit.map(|e| EditBody { at: e.at, summary: e.summary }),
             void_reason: round.void_reason,
+            is_rush: round.is_rush,
+            expected_at: round
+                .estimate_minutes
+                .map(|minutes| round.created_at + Duration::minutes(minutes.into())),
             created_at: round.created_at,
             updated_at: round.updated_at,
             version: round.version,
@@ -200,9 +212,11 @@ pub async fn board(
 pub struct EditLineInput {
     /// The line's ID, or `null` for a dish the counter is adding.
     pub id: Option<Uuid>,
-    /// A different dish than before swaps it, at today's price.
+    /// A different dish, size or option than before is charged at today's price.
     pub dish_id: Uuid,
     pub quantity: u32,
+    #[serde(default)]
+    pub wanted: Wanted,
     #[serde(default)]
     pub note: String,
 }
@@ -240,6 +254,7 @@ pub async fn edit(
                 line: line.id.map(LineId),
                 dish: DishId(line.dish_id),
                 quantity: line.quantity,
+                wanted: line.wanted.into(),
                 note: line.note,
             })
             .collect(),

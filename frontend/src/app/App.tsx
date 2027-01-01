@@ -7,6 +7,7 @@ import { ApiProblem } from '../api/client';
 const MenuPage = lazy(() => import('../features/guest-menu/MenuPage'));
 const ScanPage = lazy(() => import('../features/guest-menu/ScanPage'));
 const CounterPage = lazy(() => import('../features/order-board/CounterPage'));
+const KitchenPage = lazy(() => import('../features/kitchen/KitchenPage'));
 const SettingsPage = lazy(() => import('../features/admin/SettingsPage'));
 const TablesPage = lazy(() => import('../features/admin/TablesPage'));
 const QrCardsPage = lazy(() => import('../features/tables/QrCardsPage'));
@@ -45,6 +46,7 @@ export default function App() {
           <Route element={<StaffGate />}>
             <Route path="/staff" element={<Navigate to="/counter" replace />} />
             <Route path="/counter" element={<CounterPage />} />
+            <Route path="/kitchen" element={<KitchenPage />} />
             <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/counter/qr-cards" element={<QrCardsPage />} />
             <Route path="/admin/tables" element={<TablesPage />} />

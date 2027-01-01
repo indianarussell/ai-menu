@@ -1,10 +1,13 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Check, ImagePlus, Plus, Upload, X } from 'lucide-react';
-import { ApiProblem, request, type Category, type Dish, type DishInput, type HalalStatus, type TaxClass } from '../../api/client';
+import { ApiProblem, request, type Dish, type DishInput, type HalalStatus, type Menu, type TaxClass } from '../../api/client';
 import { problemText, useStaffChange } from '../../api/staff';
 import { useTexts } from '../../i18n';
+import { kitchenTexts } from '../../i18n/kitchen';
 import { staffTexts } from '../../i18n/staff';
 import { parseSen } from '../../shared/money';
+import { fromRows, toRows } from './ChoiceRows';
+import DishChoices from './DishChoices';
 import { PhotoProblem, uploadPhoto } from './photo';
 
 /** The stored words are English. Only what staff see is translated. */
@@ -43,23 +46,26 @@ const splitList = (text: string) =>
 type Props = {
   /** Empty for a new dish. */
   dish: Dish | null;
-  categories: Category[];
+  menu: Menu;
   onClose: () => void;
   onSaved: (name: string, wasEdit: boolean) => void;
   /** Someone else saved this dish while the editor was open. */
   onStale: () => void;
 };
 
-export default function DishEditorModal({ dish, categories, onClose, onSaved, onStale }: Props) {
+export default function DishEditorModal({ dish, menu, onClose, onSaved, onStale }: Props) {
   const t = useTexts(staffTexts);
+  const kitchen = useTexts(kitchenTexts);
+  const { categories } = menu;
   const isEditing = dish !== null;
   const [draft, setDraft] = useState<DishInput>(() => {
     if (!dish) return { ...NEW_DISH, categoryId: categories[0]?.id ?? '' };
-    const { id: _id, isAvailable: _isAvailable, ...details } = dish;
+    const { id: _id, isAvailable: _isAvailable, portionsLeft: _portionsLeft, ...details } = dish;
     return details;
   });
   // Typed as text, so "18." and "" are allowed while typing.
   const [price, setPrice] = useState(dish ? (dish.priceSen / 100).toFixed(2) : '');
+  const [sizes, setSizes] = useState(() => toRows(dish?.sizes ?? []));
   const [prep, setPrep] = useState(String(draft.prepMinutes));
   const [allergens, setAllergens] = useState(dish?.allergens?.join(', ') ?? '');
   const [checked, setChecked] = useState(Array.isArray(dish?.allergens));
@@ -114,8 +120,11 @@ export default function DishEditorModal({ dish, categories, onClose, onSaved, on
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const priceSen = parseSen(price);
-    if (priceSen === null) {
+    const sizesWithPrices = fromRows(sizes);
+    const priceSen = sizesWithPrices?.length
+      ? Math.min(...sizesWithPrices.map((size) => size.priceSen))
+      : parseSen(price);
+    if (priceSen === null || !sizesWithPrices) {
       setError(t('badPrice'));
       return;
     }
@@ -124,6 +133,7 @@ export default function DishEditorModal({ dish, categories, onClose, onSaved, on
       {
         ...draft,
         priceSen,
+        sizes: sizesWithPrices,
         prepMinutes: Number(prep) || 10,
         photoUrl: draft.photoUrl?.trim() || null,
         noteChips: chipsWithInput(),
@@ -294,11 +304,12 @@ export default function DishEditorModal({ dish, categories, onClose, onSaved, on
                   id="dish-price"
                   type="text"
                   inputMode="decimal"
-                  required
-                  value={price}
+                  required={sizes.length === 0}
+                  disabled={sizes.length > 0}
+                  value={sizes.length > 0 ? '' : price}
                   onChange={(e) => setPrice(e.target.value)}
-                  placeholder="18.90"
-                  className="w-full rounded-xl border border-[#E4D9CB] bg-white px-3 py-2.5 tabular-nums text-[13px] text-[#1F1916] focus:border-[#C2532B] focus:outline-none"
+                  placeholder={sizes.length > 0 ? kitchen('priceFromSizes') : '18.90'}
+                  className="w-full rounded-xl border border-[#E4D9CB] bg-white px-3 py-2.5 tabular-nums text-[13px] text-[#1F1916] focus:border-[#C2532B] focus:outline-none disabled:bg-[#F2ECE1]"
                 />
               </div>
               <div>
@@ -518,6 +529,15 @@ export default function DishEditorModal({ dish, categories, onClose, onSaved, on
               />
             )}
           </div>
+
+          <DishChoices
+            dishId={dish?.id}
+            menu={menu}
+            draft={draft}
+            sizes={sizes}
+            onSizes={setSizes}
+            onChange={change}
+          />
         </div>
 
         {/* Footer */}

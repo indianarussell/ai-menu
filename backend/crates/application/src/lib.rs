@@ -3,6 +3,7 @@
 
 mod app;
 mod audit;
+pub mod kitchen;
 pub mod menu;
 pub mod orders;
 pub mod outbox;

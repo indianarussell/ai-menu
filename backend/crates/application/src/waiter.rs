@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use chrono::Timelike;
 use domain::{
-    DishId, Mood,
+    DishId, Language, Mood,
     ai_waiter::{
         self, BasketItem, Context, MAX_MESSAGE, Reply, Weather, accept_proposals, answer_by_rules,
         build_prompt, is_safety_question,
@@ -25,6 +25,8 @@ pub struct Question {
     pub message: String,
     /// The weather the diner picked in the menu's weather switch.
     pub mood: Option<Mood>,
+    /// What the diner reads the menu in. The answer comes in it.
+    pub language: Language,
 }
 
 impl App {
@@ -72,6 +74,7 @@ impl App {
             .collect();
         let local_time = here.now.with_timezone(&here.outlet.timezone).format("%H:%M").to_string();
         let context = Context {
+            language: question.language,
             outlet_name: here.outlet.name.as_str(),
             table_label: &seat.visit.label,
             local_time: &local_time,

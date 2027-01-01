@@ -21,8 +21,8 @@ use axum::{
 };
 use chrono::Utc;
 use domain::{
-    Category, CategoryId, DayEndHour, DiningTable, Dish, DishDraft, DishId, HalalStatus, MoneySen,
-    Mood, Outlet, OutletId, OutletName, Pin, Role, StaffMember, TaxClass, ai_waiter::Weather,
+    Category, CategoryId, DayEndHour, DiningTable, Dish, DishDraft, DishId, MoneySen, Mood, Outlet,
+    OutletId, OutletName, Pin, Role, Service, StaffMember, Translated, ai_waiter::Weather,
 };
 use infra::{Config, Database, pins::Argon2Pins, storage::LocalStorage};
 use sea_orm::{ConnectionTrait, Statement};
@@ -121,17 +121,28 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
         timezone: chrono_tz::Asia::Kuala_Lumpur,
         day_end: DayEndHour::new(0).unwrap(),
         menu_version: 1,
+        service: Service::NORMAL,
         created_at: Utc::now(),
         version: 1,
     };
-    let category = Category { id: CategoryId::generate(), name: "Mains".into(), position: 0 };
+    let category = Category {
+        id: CategoryId::generate(),
+        name: "Mains".into(),
+        name_in: Translated::default(),
+        position: 0,
+    };
     let tx = db.begin().await.unwrap();
     tx.outlets().insert(&outlet).await.unwrap();
     tx.menu().insert_category(outlet.id, &category).await.unwrap();
     let mut ids = vec![];
     for (name, price) in [("Nasi Lemak", 1890), ("Sarawak Laksa", 1650)] {
-        let dish =
-            Dish::create(DishId::generate(), None, 0, draft(category.id, name, price)).unwrap();
+        let dish = Dish::create(
+            DishId::generate(),
+            None,
+            0,
+            DishDraft::new(category.id, name, MoneySen::new(price)),
+        )
+        .unwrap();
         tx.menu().insert_dish(outlet.id, &dish).await.unwrap();
         ids.push(dish.id.0);
     }
@@ -171,30 +182,6 @@ async fn new_database(server: &str) -> String {
     admin.execute_raw(Statement::from_string(backend, sql)).await.unwrap();
     admin.close().await.unwrap();
     format!("{}/{name}", server.rsplit_once('/').unwrap().0)
-}
-
-fn draft(category: CategoryId, name: &str, price: i64) -> DishDraft {
-    DishDraft {
-        category,
-        name: name.into(),
-        description: String::new(),
-        price: MoneySen::new(price),
-        prep_minutes: 10,
-        tags: vec![],
-        aliases: vec![],
-        note_chips: vec![],
-        remarks: String::new(),
-        allergens: None,
-        halal: HalalStatus::Unspecified,
-        tax_class: TaxClass::Fnb,
-        moods: vec![],
-        photo_url: None,
-        icon: "fries".into(),
-        tint: ("#F6E1C8".into(), "#E9B996".into()),
-        is_best_seller: false,
-        is_today_special: false,
-        is_available: true,
-    }
 }
 
 impl Cafe {
@@ -305,6 +292,23 @@ impl Cafe {
         let path = format!("/api/guest/basket/lines/{line}");
         let body = json!({ "dishId": dish, "quantity": quantity, "isNew": true });
         self.call(who, "PUT", &path, Some(body)).await
+    }
+
+    /// A line with a size, options or combo parts.
+    pub async fn put_wanted(&self, who: &Person, dish: Uuid, wanted: Value) -> (Uuid, Reply) {
+        let line = Uuid::now_v7();
+        let path = format!("/api/guest/basket/lines/{line}");
+        let body = json!({ "dishId": dish, "quantity": 1, "isNew": true, "wanted": wanted });
+        (line, self.call(who, "PUT", &path, Some(body)).await)
+    }
+
+    /// Changes one or more fields of a dish, as the owner.
+    pub async fn change_dish(&self, owner: &Person, id: Uuid, fields: &[(&str, Value)]) -> Reply {
+        let mut dish = self.edited(id, "version", self.dish(id).await["version"].clone()).await;
+        for (field, value) in fields {
+            dish[*field] = value.clone();
+        }
+        self.call(owner, "PUT", &format!("/api/menu/items/{id}"), Some(dish)).await
     }
 
     pub async fn send(&self, who: &Person, key: &str, lines: &[Uuid]) -> Reply {

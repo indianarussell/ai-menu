@@ -8,6 +8,8 @@ pub struct Model {
     pub outlet_id: Uuid,
     pub name: String,
     pub position: i32,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub name_in: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

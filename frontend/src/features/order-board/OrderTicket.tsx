@@ -8,24 +8,19 @@ import {
   QrCode,
   Sparkles,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type { Round } from '../../api/client';
 import type { RoundStep } from '../../api/staff';
-import { useTexts, type Translate } from '../../i18n';
+import { useTexts } from '../../i18n';
+import { kitchenTexts } from '../../i18n/kitchen';
 import { staffTexts, type StaffText } from '../../i18n/staff';
+import { ChoiceList } from '../../shared/ChoicePicker';
+import { formatElapsed, minutesSince } from '../../shared/elapsed';
 import { formatRate, formatSen } from '../../shared/money';
 import { useMe } from '../staff/me';
 
 const URGENT_AFTER_MINUTES = 5;
-
-const minutesSince = (time: string, nowMs: number) =>
-  Math.max(0, Math.floor((nowMs - new Date(time).getTime()) / 60_000));
-
-function formatElapsed(minutes: number, t: Translate<StaffText>) {
-  if (minutes < 1) return t('justNow');
-  if (minutes < 60) return t('minutesAgo', { minutes });
-  return t('hoursAgo', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
-}
 
 const formatTime = (time: string) =>
   new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -73,6 +68,7 @@ type Props = {
   onAdvance: (order: Round, step: RoundStep) => void;
   onCancel: (order: Round) => void;
   onEditOrder: (order: Round) => void;
+  onRush: (order: Round) => void;
 };
 
 /** Memoised: a new order must not redraw every other ticket. */
@@ -82,8 +78,10 @@ export default memo(function OrderTicket({
   onAdvance,
   onCancel,
   onEditOrder,
+  onRush,
 }: Props) {
   const t = useTexts(staffTexts);
+  const kitchen = useTexts(kitchenTexts);
   const { status } = order;
   const isAi = order.source === 'ai_waiter';
   const isDone = status === 'served' || status === 'completed';
@@ -112,6 +110,12 @@ export default memo(function OrderTicket({
           <span className="inline-flex items-center rounded-full bg-[#1F1916] px-2.5 py-0.5 text-[11px] font-semibold text-white">
             {t('table', { table: order.tableLabel })}
           </span>
+          {order.isRush && next && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C2532B] px-2 py-0.5 text-[10px] font-bold text-white">
+              <Zap className="h-2.5 w-2.5" />
+              {kitchen('rush')}
+            </span>
+          )}
           {isDone && (
             <span className="rounded-full bg-[#E9F3EC] px-2 py-0.5 text-[10px] font-semibold text-[#26593F]">
               {t(status === 'completed' ? 'paid' : 'served')}
@@ -180,6 +184,9 @@ export default memo(function OrderTicket({
                 {formatSen(item.lineTotalSen)}
               </span>
             </div>
+            <div className="ml-7">
+              <ChoiceList choices={item.choices} />
+            </div>
             {item.swappedFrom && (
               <p className="ml-7 mt-0.5 text-[10px] font-medium text-[#8C5308]">
                 {t('swappedFrom', { name: item.swappedFrom })}
@@ -225,6 +232,23 @@ export default memo(function OrderTicket({
                 {next.step === 'serve' && <next.icon className="h-3.5 w-3.5" />}
                 {t(next.label)}
                 {next.step !== 'serve' && <next.icon className="h-3.5 w-3.5" />}
+              </button>
+            )}
+
+            {status !== 'ready' && can('set_rush') && (
+              <button
+                type="button"
+                aria-pressed={order.isRush}
+                onClick={() => onRush(order)}
+                title={kitchen(order.isRush ? 'endRush' : 'makeRush')}
+                aria-label={kitchen(order.isRush ? 'endRush' : 'makeRush')}
+                className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border transition ${
+                  order.isRush
+                    ? 'border-[#C2532B] bg-[#C2532B] text-white'
+                    : 'border-[#DDD1C0] bg-[#FAF7F2] text-[#3B312A] hover:border-[#C2532B]/50'
+                }`}
+              >
+                <Zap className="h-4 w-4" />
               </button>
             )}
 

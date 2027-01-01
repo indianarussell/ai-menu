@@ -1,5 +1,6 @@
 //! Maintenance commands. They read the same variables as the server.
 
+mod demo;
 mod import;
 mod legacy;
 
@@ -8,7 +9,9 @@ use std::{error::Error, process::ExitCode};
 use application::{PinHasher, UnitOfWork, staff, tables};
 use chrono::Utc;
 use clap::{Parser, Subcommand};
-use domain::{AuditAction, AuditEntry, DayEndHour, Outlet, OutletId, OutletName, Pin, StaffMember};
+use domain::{
+    AuditAction, AuditEntry, DayEndHour, Outlet, OutletId, OutletName, Pin, Service, StaffMember,
+};
 use infra::{Config, Database, pins::Argon2Pins, self_check};
 use rand::Rng;
 use uuid::Uuid;
@@ -116,6 +119,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 timezone: config.outlet_timezone,
                 day_end: DayEndHour::new(day_end_hour)?,
                 menu_version: 1,
+                service: Service::NORMAL,
                 created_at: Utc::now(),
                 version: 1,
             };
@@ -152,6 +156,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             let report = import::run(&config, &db, dishes, vec![], false).await?;
             println!("{report}");
             let outlet = saved_outlet(&config, &db).await?;
+            demo::add_depth(&db, outlet.id).await?;
             tables::first_tables(&db, outlet.id, &[("Indoor", 1..=8), ("Outdoor", 9..=12)]).await?;
         }
         Command::ImportLegacy { from, dry_run } => {

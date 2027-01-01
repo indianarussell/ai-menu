@@ -10,8 +10,8 @@ use std::{
 use application::{FileStorage, Transaction, UnitOfWork};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use domain::{
-    Category, CategoryId, Dish, DishDraft, DishId, HalalStatus, LineId, MoneySen, Mood, OrderLine,
-    OrderRound, OrderSource, Outlet, Payment, PaymentId, RoundId, RoundStatus, TaxClass,
+    Category, CategoryId, Dish, DishDraft, DishId, LineId, MoneySen, Mood, OrderLine, OrderRound,
+    OrderSource, Outlet, Payment, PaymentId, RoundId, RoundStatus, TaxClass, Translated,
     menu::mentions_price, payment::LEGACY_METHOD,
 };
 use infra::{
@@ -160,7 +160,12 @@ async fn import_dishes(
     }
     let mut categories = BTreeMap::new();
     for (position, name) in (0_i32..).zip(names) {
-        let category = Category { id: CategoryId::generate(), name: clip(&name, 60), position };
+        let category = Category {
+            id: CategoryId::generate(),
+            name: clip(&name, 60),
+            name_in: Translated::default(),
+            position,
+        };
         tx.menu().insert_category(outlet.id, &category).await?;
         categories.insert(name, category.id);
     }
@@ -173,7 +178,7 @@ async fn import_dishes(
             old.quick_notes.iter().cloned().partition(|chip| mentions_price(chip));
         if !paid.is_empty() || mentions_price(&old.add_on_remarks) {
             report.notes.push(format!(
-                "{label}: paid extras were only text and were never charged. Set them up as priced options in B4."
+                "{label}: paid extras were only text and were never charged. Set them up as options in the Menu Manager."
             ));
         }
         let remarks = std::iter::once(old.add_on_remarks.clone())
@@ -194,10 +199,7 @@ async fn import_dishes(
             list.iter().take(count).map(|text| clip(text, max)).collect::<Vec<_>>()
         };
         let draft = DishDraft {
-            category: categories[&old.category],
-            name: clip(&old.name, 120),
             description: clip(&old.description, 1_000),
-            price: sen(old.price)?,
             prep_minutes: minutes(old.prep_time),
             tags: old
                 .tags
@@ -209,9 +211,6 @@ async fn import_dishes(
             aliases: clip_all(&old.aliases, 20, 60),
             note_chips: clip_all(&chips, 12, 40),
             remarks: clip(&remarks, 200),
-            allergens: None,
-            halal: HalalStatus::Unspecified,
-            tax_class: TaxClass::Fnb,
             moods: old.weather_affinity.iter().filter_map(|m| m.parse::<Mood>().ok()).collect(),
             photo_url,
             icon: clip(old.icon_name.as_deref().unwrap_or("fries"), 24),
@@ -219,6 +218,7 @@ async fn import_dishes(
             is_best_seller: old.is_best_seller || old.tags.iter().any(|t| t == "Best Seller"),
             is_today_special: old.is_today_special,
             is_available: old.available != Some(false),
+            ..DishDraft::new(categories[&old.category], &clip(&old.name, 120), sen(old.price)?)
         };
         let dish = Dish::create(DishId::generate(), Some(clip(&old.id, 120)), position, draft)
             .map_err(|e| format!("{label}: {e}"))?;
@@ -283,6 +283,7 @@ async fn import_orders(
                 dish: *dishes.entry(line.menu_item_id.clone()).or_insert_with(DishId::generate),
                 name: clip(&line.name, 120),
                 unit_price: sen(line.unit_price)?,
+                choices: vec![],
                 quantity: line.quantity,
                 note: clip(&line.note, 200),
                 tax_class: TaxClass::Fnb,
@@ -320,6 +321,8 @@ async fn import_orders(
             counter_note: clip(old.counter_note.as_deref().unwrap_or_default(), 200),
             last_edit: None,
             void_reason: (old.status == "cancelled").then(|| "Cancelled in the old system".into()),
+            is_rush: false,
+            estimate_minutes: None,
             created_at: old.created_at,
             updated_at: old.updated_at,
             version: 1,

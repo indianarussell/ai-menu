@@ -1,6 +1,6 @@
 # User guide: Kopi & Hearth
 
-> **Parts written so far:** staff sign-in, tables and QR codes, ordering, the AI Waiter, the order board, dishes, staff and outlet settings. The other parts are listed with the build step that brings them. Payments come in step B5, so don't open to customers yet.
+> **Parts written so far:** staff sign-in, tables and QR codes, ordering, the AI Waiter, the order board, the kitchen screen, dishes with sizes, options and sets, staff and outlet settings. The other parts are listed with the build step that brings them. Payments come in step B5, so don't open to customers yet.
 
 **Who it is for.** Restaurant owners and staff. No technical words. Each part makes sense by itself, so it can be printed and put on the wall. The pictures use the sample menu.
 
@@ -39,11 +39,6 @@ Do this each time. The activity log records who did what, and it goes by the nam
 
 ## 2. For diners
 
-| Topic | Written in |
-|---|---|
-| Choose a size and paid extras | B4 |
-| Order the same again | B4 |
-
 ### 2.1 Order food
 
 **Point your phone's camera at the QR code on your table** and open the link. Nothing to install, and no sign-up.
@@ -59,19 +54,39 @@ Do this each time. The activity log records who did what, and it goes by the nam
 
 **If a dish has just sold out,** the basket names it. Tap **Remove Sold-Out Dishes**, then send.
 
-### 2.2 Change the language
+**"Only a few are left"** means there are fewer than you asked for. Lower the quantity, then send.
 
-Tap the weather button at the top right and choose English, Bahasa Melayu or 简体中文. Dish names stay as the restaurant typed them until step B4.
+**"The kitchen is taking a short break"** means orders are paused for a while. Your basket stays. Try again in a few minutes, or ask our staff.
 
-### 2.3 Ask the AI Waiter, and follow your order
+### 2.2 Sizes, extras and sets
+
+![Choosing a size, choosing the dishes of a set, and the basket](images/diner-choices.png)
+
+- **"from RM 12.50"** means the dish has sizes. Tap **+ Add** and choose one.
+- Some dishes ask you something first, such as hot or iced. The button at the bottom says what is still to choose.
+- **Extras** such as a fried egg show what they add. The price at the bottom already includes them.
+- To add extras to a dish you can add in one tap, tap **Customize / Add Note**.
+- After that, **+** on the menu adds one more with the same choices.
+
+### 2.3 Change the language
+
+Tap the weather button at the top right and choose English, Bahasa Melayu or 简体中文. Dishes change too, where the restaurant has translated them. Otherwise you see the English name.
+
+### 2.4 Ask the AI Waiter, and follow your order
 
 ![AI Waiter, and an order being prepared](images/diner-ai-and-tracker.png)
 
 - Tap **Ask AI Waiter** and type what you feel like, such as "something spicy and a cold drink". It can fill your basket, but it never sends the order. You do that.
 - **For allergies, always ask our staff.** The AI Waiter tells you only what the restaurant has recorded, and never that a dish is safe.
-- Your order appears at the top of the menu: **Sent**, **Preparing**, **Ready**.
+- Your order appears at the top of the menu: **Sent**, **Preparing**, **Ready**, with the minutes it will probably take. This is an estimate, not a promise.
 
-### 2.4 Order together, and ask our staff
+### 2.5 Order the same again
+
+![The wait, and ordering again](images/diner-again.png)
+
+Once your food is ready, tap **Order again** on that order. The same dishes go into your basket, with the same sizes and extras. If something has sold out or has a new price, you are told. Nothing is ordered until you tap Send.
+
+### 2.6 Order together, and ask our staff
 
 ![A phone that hasn't scanned, a shared basket, and asking for something](images/diner-table.png)
 
@@ -118,7 +133,11 @@ Tap **Edit / Swap Before Accepting**, or **Edit / Override Order** after accepti
 
 ![Changing an order](images/edit-order.png)
 
-Change the quantity, swap a dish, or add one, then tap **Save Changes**. The diner sees the change and your remark. Dishes you don't touch keep the price they were ordered at.
+Change the quantity, swap a dish, or add one, then tap **Save Changes**. The diner sees the change and your remark. Dishes you don't touch keep the price they were ordered at. Under a dish with sizes or extras, tap **Change choices**. What you change is charged at today's price.
+
+**Something is urgent?** Tap the lightning button beside the ✕. The order is marked **Rush** and goes to the top of the kitchen's screen. Tap it again to take the mark off.
+
+![A Rush order, with a busy kitchen](images/board-rush.png)
 
 If you see *"Someone else just changed this"*, another person was faster. The latest version is now on your screen. Check it, then try again.
 
@@ -156,7 +175,7 @@ A table opens by itself when the first guest scans. For guests without a phone, 
 
 ![A free table, and an order taken by staff](images/take-order.png)
 
-Tap the table, then **Take Order**. Choose the dishes, type any request, and tap **Send Order**. It goes to New Orders like any other, marked "Taken by Staff", and still has to be accepted.
+Tap the table, then **Take Order**. Choose the dishes with their sizes and extras, type any request, and tap **Send Order**. It goes to New Orders like any other, marked "Taken by Staff", and still has to be accepted.
 
 ### 3.7 Move, merge, split and close
 
@@ -184,12 +203,53 @@ Tap the table, then **Take Order**. Choose the dishes, type any request, and tap
 
 ## 5. For the kitchen
 
-| Topic | Written in |
+The kitchen can use a screen of its own. The owner switches it on (7.3). Without it, the counter moves every order along, as in 3.2.
+
+### 5.1 The kitchen screen
+
+Sign in on the kitchen's tablet (1.2), then tap **Kitchen Screen**.
+
+![The kitchen screen](images/kitchen.png)
+
+1. **Choose your station** at the top, such as Kitchen or Bar. The tablet remembers it.
+2. Tap **Start** when you begin. The diner's wait counts from the order, not from here.
+3. Tap **Ready** when your part is done. The ticket leaves the screen.
+
+An order with food and drinks becomes two tickets, one for each station. It is ready for the table only when **both** have tapped Ready.
+
+| You see | Meaning |
 |---|---|
-| Read a ticket. What Rush means | B4 |
-| Start, and mark ready | B4 |
-| Sold out, and portions left | B4 |
-| Busy and Paused | B4 |
+| **Rush** | Make this first. It is always at the top |
+| An orange time | They have waited 15 minutes or more |
+| **Changed** | The counter changed this line. Read it again |
+| **Taken off**, crossed out | Don't make this any more |
+| **Cancelled**, with a reason | Stop. Tap **Seen, Remove** |
+| The name of a set under a dish | It belongs to that set |
+
+A new ticket rings. After opening or refreshing the page, tap the screen once: some browsers stay silent until then.
+
+### 5.2 Sold out, and portions left
+
+On the order board, tap **Menu Manager**.
+
+- **Mark Sold Out** when something runs out. Diners see it within seconds.
+- **Only 12 laksa today?** Tap the **#** button on the dish, type 12 and tap **Save**. Every order counts down. Diners see "3 left" from five down, and at zero the dish is sold out by itself.
+- Cancelling an order before cooking gives its portions back.
+- The count is for today only. Tap **Don't Count** to stop earlier.
+
+### 5.3 Too busy?
+
+Tap **Normal** at the top of the order board or the kitchen screen.
+
+![Setting the pace, and setting portions](images/kitchen-pace.png)
+
+| Choose | What happens |
+|---|---|
+| **Busy** | Diners see longer waits. You choose how many minutes to add |
+| **Paused** | Diners can look at the menu but can't send orders. Staff still can |
+| **Normal** | Back to usual |
+
+Busy and Paused end by themselves after the time you choose, so nobody can forget them.
 
 ## 6. Printers
 
@@ -204,7 +264,6 @@ Tap the table, then **Take Order**. Choose the dishes, type any request, and tap
 
 | Topic | Written in |
 |---|---|
-| Sizes, extras, combos and translations | B4 |
 | Reports | B5 |
 
 ### 7.1 Dishes, prices and photos
@@ -217,7 +276,29 @@ On the order board, tap **Menu Manager**. Every change reaches open menus within
 - **Edit** changes anything about a dish. Orders already sent keep the old price.
 - The bin hides a dish from the menu. Past orders keep it.
 - **Upload Photo** takes a normal phone photo and makes it small for you.
-- **Remark chips are free requests**, such as "Less spicy". They can't have a price. Paid extras come in step B4.
+- **Remark chips are free requests**, such as "Less spicy". They can't have a price. For extras that cost money, use options (7.1.1).
+- **Mark Sold Out** and the **#** button for portions are in 5.2.
+
+### 7.1.1 Sizes, options, sets and other languages
+
+![Sizes and station, a group of options, and a set](images/dish-choices.png)
+
+**Sizes.** Tap **Edit** on the dish and scroll to **Sizes, Options & Station**. Tap **Add a Size** and type each size with its **full** price, such as Regular 12.50 and Large 14.50. The dish's own price is then not used.
+
+**Options**, such as extras, or hot or iced:
+
+1. In the Menu Manager, tap **Options**, then **New Options**.
+2. Type what diners choose, such as *Extras*, and each choice with what it **adds**. 0.00 is free.
+3. **At least 0** means diners may skip it. **At least 1** means they must choose before they can add the dish.
+4. Tap **Save Options**. Then **Edit** a dish and tap the name of the options to switch them on. One group can be on many dishes.
+
+If one size or choice runs out, untick **In stock** beside it. The rest stays on sale.
+
+**A set**, such as a main and a drink for one price: add a dish with the price of the set. Under **Set meal**, tap **Add a Part**, name it *Main*, and tap the dishes guests can choose from. Do the same for *Drink*. A dish that asks for a choice of its own can't be part of a set.
+
+**Allergens of extras and sets.** What you record (7.2) covers the dish itself. Diners are told that it doesn't cover extras or the other dishes of a set.
+
+**Malay and Chinese.** Type the names at the bottom of the same page. What you leave empty shows in English. Categories are translated in **Settings**.
 
 ### 7.2 Halal status and allergens
 
@@ -247,7 +328,10 @@ On the order board, tap **Settings**.
 - **Weather.** Your outlet's position, so the menu can suggest hot soup when it rains. To find it, press and hold your outlet on Google Maps.
 - **Only staff open tables.** Off: a guest who scans a free table opens it, and you still accept the first order. On: guests wait until you open the table. Turn it on if strangers order from outside.
 - **Clean a table before the next guests.** On: a closed table shows Cleaning until you tap Ready for Guests.
-- **Menu categories.** Rename one, or add one.
+- **The kitchen uses a screen.** On: each station has its own tickets and moves the order along (5.1). Off: the counter does it. You can change this at any time.
+- **Language on kitchen tickets.** What the kitchen reads, whatever language the guest chose.
+- **Menu categories.** Rename one, add one, or type its Malay and Chinese name.
+- **Stations.** Add one for each place that makes its own dishes, such as *Bar*. Then **Edit** each drink and choose the station. Dishes without one go to the kitchen.
 - **Language on this device** changes only the screen you are using.
 
 ### 7.4 Staff and devices
@@ -259,9 +343,9 @@ On the order board, tap **Settings**, then **Staff & Devices**.
 | Role | Can do |
 |---|---|
 | Owner | Everything |
-| Cashier | Orders, tables, sold out. Payments from step B5 |
-| Waiter | Accept, change, serve and cancel new orders. Tables, and what guests ask for |
-| Kitchen | Mark ready, sold out |
+| Cashier | Orders, tables, sold out and portions, Busy and Paused. Payments from step B5 |
+| Waiter | Accept, change, serve and cancel new orders, and mark them Rush. Tables, and what guests ask for |
+| Kitchen | The kitchen screen, sold out and portions, Rush, Busy and Paused |
 
 - **Add a Person:** type a name, choose a role, and let them type their own PIN.
 - **Can approve cancelling accepted orders:** tick this for a supervisor you trust. Owners can always approve.
@@ -306,12 +390,24 @@ Each answer starts with what to do first, and ends with who to call.
 | The internet is down | B6 |
 | The printer isn't printing | P1 |
 | A payment might not have gone through | B5 |
-| A wrong order was sent | B4 |
 
 ### 9.1 Someone forgot their PIN
 
 - **Staff:** the owner opens **Settings → Staff & Devices** and taps **New PIN** beside their name. Then the person changes it to one only they know (1.2).
 - **The only owner:** call the person who installed the system. They can give you a new PIN.
+
+### 9.2 A wrong order was sent
+
+- **Not accepted yet:** change it (3.3) or cancel it (3.4). Nobody is cooking.
+- **Already accepted:** tap **Edit / Override Order** and take the dish off. The kitchen sees it crossed out. Call out to them too: they may not be looking at the screen.
+- **The whole order is wrong:** cancel it. A manager has to agree.
+
+### 9.3 Orders don't reach the kitchen
+
+1. Is the order still under **New Orders**? The kitchen gets it only after **Accept**.
+2. Is the right station chosen on the kitchen's tablet? Tap **All Stations**.
+3. Does it say **Offline** beside the title? Check the Wi-Fi.
+4. Still nothing? Switch off **The kitchen uses a screen** in Settings. The counter can then move orders along, and nothing is lost.
 
 ## 10. Questions and short glossary
 

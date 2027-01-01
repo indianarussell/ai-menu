@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
+    choices::Wanted,
     cookies::Staff,
     error::{Body, ErrorBody},
     guests::{RequestKind, VisitStatus},
@@ -333,6 +334,8 @@ pub struct StaffLineInput {
     pub dish_id: Uuid,
     pub quantity: u32,
     #[serde(default)]
+    pub wanted: Wanted,
+    #[serde(default)]
     pub note: String,
 }
 
@@ -362,6 +365,7 @@ pub async fn order(
         .map(|line| WantedLine {
             dish: DishId(line.dish_id),
             quantity: line.quantity,
+            wanted: line.wanted.into(),
             note: line.note,
             guest: None,
         })

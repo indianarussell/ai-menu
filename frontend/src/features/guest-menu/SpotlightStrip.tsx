@@ -3,7 +3,7 @@ import { Minus, Plus, Sparkles, Star } from 'lucide-react';
 import type { Dish } from '../../api/client';
 import { guestTexts } from '../../i18n/guest';
 import { useTexts } from '../../i18n';
-import { dishIcon, photoSources, tintStyle } from '../../shared/dish';
+import { dishIcon, hasPrices, photoSources, tintStyle } from '../../shared/dish';
 import { formatSen } from '../../shared/money';
 
 type Actions = {
@@ -71,7 +71,7 @@ const SpotlightTile = memo(function SpotlightTile({
         </h3>
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <span className="tabular-nums text-[15px] font-bold text-[#1F1916]">
-            {formatSen(item.priceSen)}
+            {hasPrices(item) ? t('from', { price: formatSen(item.priceSen) }) : formatSen(item.priceSen)}
           </span>
 
           {quantity === 0 ? (

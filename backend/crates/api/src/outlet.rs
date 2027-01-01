@@ -6,8 +6,10 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppState,
+    choices::LanguageCode,
     cookies::Staff,
     error::{Body, ErrorBody},
+    kitchen::ServiceBody,
     menu::{MoodName, Tax},
 };
 
@@ -29,6 +31,7 @@ pub struct OutletBody {
     /// Empty when there is no SST number. Show no tax line then.
     pub taxes: Vec<TaxRate>,
     pub kitchen_uses_screen: bool,
+    pub service: ServiceBody,
 }
 
 #[utoipa::path(get, path = "/api/outlet", tag = "menu",
@@ -47,6 +50,7 @@ pub async fn show(State(state): State<AppState>) -> Result<Json<OutletBody>, Api
             .map(|(class, rate)| TaxRate { class: class.into(), rate_bp: rate.get() })
             .collect(),
         kitchen_uses_screen: here.settings.kitchen_uses_screen,
+        service: here.service().into(),
     }))
 }
 
@@ -94,6 +98,8 @@ pub struct SettingsBody {
     pub alcohol_tax_bp: u32,
     pub service_charge_bp: u32,
     pub kitchen_uses_screen: bool,
+    /// What kitchen tickets are written in, whatever the diner reads.
+    pub kitchen_language: LanguageCode,
     /// Off: scanning a free table opens it. On: staff open it first.
     pub staff_open_tables: bool,
     /// A closed table waits for staff to say it is clean.
@@ -120,6 +126,7 @@ pub async fn settings(Staff { here, actor }: Staff) -> Result<Json<SettingsBody>
         alcohol_tax_bp: s.alcohol_tax.get(),
         service_charge_bp: s.service_charge.get(),
         kitchen_uses_screen: s.kitchen_uses_screen,
+        kitchen_language: s.kitchen_language.into(),
         staff_open_tables: s.staff_open_tables,
         cleaning_step: s.cleaning_step,
         version: here.outlet.version,
@@ -146,6 +153,7 @@ pub async fn save_settings(
         alcohol_tax: BasisPoints::new(input.alcohol_tax_bp)?,
         service_charge: BasisPoints::new(input.service_charge_bp)?,
         kitchen_uses_screen: input.kitchen_uses_screen,
+        kitchen_language: input.kitchen_language.into(),
         staff_open_tables: input.staff_open_tables,
         cleaning_step: input.cleaning_step,
     };

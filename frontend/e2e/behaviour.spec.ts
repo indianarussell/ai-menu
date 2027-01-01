@@ -2,10 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   basketLine,
   boardOf,
+  DEEP_MENU,
   doorFor,
   FLOOR,
   MENU,
   mockApi,
+  OUTLET,
   REQUESTS,
   round,
   SEAT,
@@ -498,4 +500,182 @@ test('an order staff take is sent once, even after a lost reply', async ({ page 
   await expect(page.getByText('Order #109 sent for Table 4')).toBeVisible();
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
+});
+
+test('a diner picks a size once, and the next tap adds the same again', async ({ page }) => {
+  const sent: unknown[] = [];
+  await mockApi(page, {
+    menu: DEEP_MENU,
+    override: (route, path, method) => {
+      if (method === 'PUT' && path.startsWith('/guest/basket')) {
+        sent.push(route.request().postDataJSON());
+      }
+      return false;
+    },
+  });
+  await page.goto('/menu');
+  const latte = page.locator('main article').filter({ hasText: 'Pandan Latte' });
+  await latte.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /^Large/ }).click();
+  await page.getByRole('button', { name: 'Hot', exact: true }).click();
+  // One choice is allowed, so another tap swaps it.
+  await page.getByRole('button', { name: /^Iced/ }).click();
+  await page.getByRole('button', { name: /^Add to Basket/ }).click();
+  await latte.getByRole('button', { name: /^Add one more/ }).click();
+  await page.getByRole('button', { name: /View Basket/ }).click();
+  await expect(page.getByText('Large · Iced +RM 1.00')).toBeVisible();
+  await expect(page.getByText('RM 31.00').first()).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    quantity: 2,
+    wanted: { sizeId: 'size-large', optionIds: ['option-iced'], partIds: [] },
+  });
+});
+
+test('the same dish with other extras is a separate line', async ({ page }) => {
+  await mockApi(page, { menu: DEEP_MENU });
+  await page.goto('/menu');
+  const lemak = page.locator('main article').filter({ hasText: 'Nasi Lemak' });
+  // Its extras are optional, so one tap is enough.
+  await lemak.getByRole('button', { name: 'Add', exact: true }).click();
+  await lemak.getByRole('button', { name: 'Customize / Add Note' }).click();
+  await page.getByRole('button', { name: /^Fried egg/ }).click();
+  await page.getByRole('button', { name: 'Add as a separate item' }).click();
+  await page.getByRole('button', { name: /View Basket/ }).click();
+  await expect(page.getByText('Fried egg +RM 2.00')).toBeVisible();
+  await expect(page.getByLabel('Increase Nasi Lemak Ayam Berempah')).toHaveCount(2);
+  await expect(page.getByText('RM 42.19').first()).toBeVisible();
+});
+
+test('ordering again says what is missing and what costs more', async ({ page }) => {
+  const served = round({
+    number: 90,
+    table: 4,
+    status: 'served',
+    minutesAgo: 30,
+    lines: [{ dish: 'Nasi Lemak Ayam Berempah', quantity: 1 }],
+  });
+  await mockApi(page, {
+    mine: [served],
+    override: async (route, path) => {
+      if (path !== '/guest/rounds/round-90/copy') return false;
+      await route.fulfill({
+        json: {
+          added: 1,
+          leftOut: [{ index: 1, dishId: 'x', name: 'Laksa', reason: 'sold_out' }],
+          newPrices: [{ name: 'Nasi Lemak', oldSen: 1790, newSen: 1890 }],
+        },
+      });
+      return true;
+    },
+  });
+  await page.goto('/menu');
+  await page.getByRole('button', { name: 'Order again' }).click();
+  await expect(
+    page.getByText('Added. Please check your basket before sending. Not available now: Laksa. New price: Nasi Lemak.'),
+  ).toBeVisible();
+  // Opened, never sent by itself.
+  await expect(page.getByRole('heading', { name: 'Your Order Basket' })).toBeVisible();
+});
+
+test('the kitchen moves a ticket along at once, and takes it back when refused', async ({ page }) => {
+  const taps: string[] = [];
+  await mockApi(page, {
+    outlet: { ...OUTLET, kitchenUsesScreen: true },
+    door: doorFor('kitchen'),
+    override: async (route, path, method) => {
+      if (method !== 'POST' || !path.startsWith('/kitchen/')) return false;
+      taps.push(path);
+      await new Promise((done) => setTimeout(done, 400));
+      await route.fulfill({ status: 409, json: { code: 'invalid_transition', message: '' } });
+      return true;
+    },
+  });
+  await page.goto('/kitchen');
+  const ticket = page.locator('article').filter({ hasText: 'Salted Egg Buttermilk Chicken' });
+  await ticket.getByRole('button', { name: 'Start' }).click();
+  await expect(ticket.getByRole('button', { name: 'Ready' })).toBeVisible();
+  await expect(page.getByText('Someone else just changed this.')).toBeVisible();
+  await expect(ticket.getByRole('button', { name: 'Start' })).toBeVisible();
+  expect(taps).toEqual(['/kitchen/tickets/ticket-109-kitchen/start']);
+  // No prices in the kitchen.
+  await expect(page.locator('main')).not.toContainText('RM');
+});
+
+test('a waiter cannot open the kitchen screen', async ({ page }) => {
+  await mockApi(page, { outlet: { ...OUTLET, kitchenUsesScreen: true }, door: doorFor('waiter') });
+  await page.goto('/kitchen');
+  await expect(page.locator('main article')).toHaveCount(0);
+  await page.goto('/counter');
+  await expect(page.getByText('Active Orders')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Kitchen Screen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Kitchen pace/ })).toHaveCount(0);
+});
+
+test('an edit keeps the price of a dish that was ordered with choices', async ({ page }) => {
+  const order = round({
+    number: 91,
+    table: 4,
+    status: 'new',
+    minutesAgo: 1,
+    lines: [{ dish: 'Gula Melaka Pandan Latte', quantity: 1 }],
+  });
+  const wanted = { sizeId: 'size-regular', optionIds: ['option-hot'], partIds: [] };
+  order.lines[0] = {
+    ...order.lines[0]!,
+    dishId: DEEP_MENU.dishes.find(({ name }) => name === 'Gula Melaka Pandan Latte')!.id,
+    // It was cheaper when the diner ordered it.
+    unitPriceSen: 1000,
+    choices: [
+      { kind: 'size', id: 'size-regular', name: 'Regular', priceSen: 0 },
+      { kind: 'option', id: 'option-hot', name: 'Hot', priceSen: 0 },
+    ],
+  };
+  let body: { lines: object[] } | undefined;
+  await mockApi(page, {
+    menu: DEEP_MENU,
+    board: boardOf([order]),
+    override: async (route, path, method) => {
+      if (method !== 'PATCH' || path !== '/rounds/round-91') return false;
+      body = route.request().postDataJSON();
+      await route.fulfill({ json: order });
+      return true;
+    },
+  });
+  await page.goto('/counter');
+  await page.getByRole('button', { name: 'Edit / Swap Before Accepting' }).click();
+  await expect(page.getByText('RM 10.00 each')).toBeVisible();
+  await page.getByRole('button', { name: 'Change choices' }).click();
+  await page.getByRole('button', { name: /^Large/ }).click();
+  await expect(page.getByText('RM 14.50 each')).toBeVisible();
+  await page.getByRole('button', { name: /^Regular/ }).click();
+  await expect(page.getByText('RM 10.00 each')).toBeVisible();
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect.poll(() => body?.lines[0]).toMatchObject({ id: 'round-91-0', wanted });
+});
+
+test('a dish from the AI waiter that needs a choice asks for it in front of the chat', async ({ page }) => {
+  const latte = DEEP_MENU.dishes.find(({ sizes }) => sizes.length > 0)!;
+  await mockApi(page, {
+    menu: DEEP_MENU,
+    aiReply: {
+      text: 'Which size?',
+      mode: 'live',
+      addedItems: [],
+      removedItems: [],
+      suggestedItemIds: [latte.id],
+    },
+  });
+  await page.goto('/menu');
+  await page.getByRole('button', { name: 'Ask AI Waiter' }).click();
+  await page.getByRole('button', { name: "What's popular today?" }).click();
+  const chat = page.locator('aside');
+  await expect(chat.getByText('from RM 12.50')).toBeVisible();
+  await chat.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /^Large/ }).click({ timeout: 3_000 });
+  await page.getByRole('button', { name: 'Hot', exact: true }).click();
+  await page.getByRole('button', { name: /^Add to Basket/ }).click();
+  await expect(chat.getByText('In Basket (1)')).toBeVisible();
+  await page.getByRole('button', { name: 'Minimize AI Waiter' }).click();
+  await page.getByRole('button', { name: /View Basket/ }).click();
+  await expect(page.getByText('AI Waiter Assisted')).toBeVisible();
 });

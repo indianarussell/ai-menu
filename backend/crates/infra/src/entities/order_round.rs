@@ -17,6 +17,8 @@ pub struct Model {
     pub void_reason: Option<String>,
     pub last_edit_summary: Option<String>,
     pub last_edit_at: Option<i64>,
+    pub is_rush: bool,
+    pub estimate_minutes: Option<i32>,
     pub created_at: i64,
     pub updated_at: i64,
     pub version: i32,

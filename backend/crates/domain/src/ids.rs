@@ -17,5 +17,5 @@ macro_rules! ids {
 
 ids!(
     OutletId, CategoryId, DishId, RoundId, LineId, PaymentId, StaffId, DeviceId, GrantId, ZoneId,
-    TableId, SessionId, GuestId, RequestId,
+    TableId, SessionId, GuestId, RequestId, StationId, TicketId, GroupId, ChoiceId,
 );

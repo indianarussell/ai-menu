@@ -1,4 +1,5 @@
-import { BellRing, CheckCircle2, ChefHat, Clock, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BellRing, CheckCircle2, ChefHat, Clock, RotateCcw, X } from 'lucide-react';
 import type { Round, RoundStatus } from '../../api/client';
 import { guestTexts, type GuestText } from '../../i18n/guest';
 import { useTexts } from '../../i18n';
@@ -21,10 +22,31 @@ const SHOWN: Record<RoundStatus, { step: number; headline: GuestText }> = {
   cancelled: { step: 0, headline: 'statusCancelled' },
 };
 
-type Props = { orders: Round[]; onDismiss: (id: string) => void };
+type Props = {
+  orders: Round[];
+  onDismiss: (id: string) => void;
+  /** Puts the same dishes in the basket. */
+  onOrderAgain: (id: string) => void;
+};
 
-export default function OrderTracker({ orders, onDismiss }: Props) {
+/** Goes on by itself, because the estimate counts down. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+export default function OrderTracker({ orders, onDismiss, onOrderAgain }: Props) {
   const t = useTexts(guestTexts);
+  const now = useNow();
+  function estimate(expectedAt: string) {
+    const minutes = Math.floor((Date.parse(expectedAt) - now) / 60_000);
+    const from = Math.floor(minutes / 5) * 5;
+    return from < 5 ? t('waitSoon') : t('wait', { from, to: from + 5 });
+  }
   if (orders.length === 0) return null;
 
   return (
@@ -76,6 +98,19 @@ export default function OrderTracker({ orders, onDismiss }: Props) {
                       {formatSen(order.totals.totalSen)}
                     </span>
                   </p>
+                  {stepIdx < 2 && !isCancelled && order.expectedAt && (
+                    <p className="mt-0.5 text-[12px] text-[#6B5E54]">{estimate(order.expectedAt)}</p>
+                  )}
+                  {stepIdx >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => onOrderAgain(order.id)}
+                      className="mt-1 inline-flex min-h-[32px] items-center gap-1.5 text-[12px] font-semibold text-terracotta-dark hover:underline"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {t('orderAgain')}
+                    </button>
+                  )}
                 </div>
               </div>
               <button

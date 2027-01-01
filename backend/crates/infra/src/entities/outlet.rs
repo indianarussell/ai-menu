@@ -1,7 +1,7 @@
-use domain::{DayEndHour, Outlet, OutletCode, OutletId, OutletName, RepoError};
+use domain::{DayEndHour, Outlet, OutletCode, OutletId, OutletName, RepoError, Service};
 use sea_orm::{ActiveValue::Set, entity::prelude::*};
 
-use super::{corrupt, from_ms, to_ms};
+use super::{corrupt, from_ms, parsed, to_ms};
 
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "outlets")]
@@ -16,6 +16,9 @@ pub struct Model {
     pub timezone: String,
     pub day_end_hour: i32,
     pub menu_version: i64,
+    pub service_mode: String,
+    pub extra_minutes: i32,
+    pub service_until: Option<i64>,
     pub created_at: i64,
     pub version: i32,
 }
@@ -42,6 +45,11 @@ impl TryFrom<Model> for Outlet {
                 .and_then(|hour| DayEndHour::new(hour).ok())
                 .ok_or_else(|| corrupt("outlets.day_end_hour", row.day_end_hour))?,
             menu_version: row.menu_version,
+            service: Service {
+                mode: parsed("outlets.service_mode", &row.service_mode)?,
+                extra_minutes: row.extra_minutes,
+                until: row.service_until.map(from_ms).transpose()?,
+            },
             created_at: from_ms(row.created_at)?,
             version: row.version,
         })
@@ -57,6 +65,9 @@ impl From<&Outlet> for ActiveModel {
             timezone: Set(outlet.timezone.name().to_owned()),
             day_end_hour: Set(i32::from(outlet.day_end.get())),
             menu_version: Set(outlet.menu_version),
+            service_mode: Set(outlet.service.mode.as_str().into()),
+            extra_minutes: Set(outlet.service.extra_minutes),
+            service_until: Set(outlet.service.until.map(to_ms)),
             created_at: Set(to_ms(outlet.created_at)),
             version: Set(outlet.version),
         }

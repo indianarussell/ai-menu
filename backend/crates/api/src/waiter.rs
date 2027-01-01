@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::{
     ApiError, AppState,
+    choices::LanguageCode,
     cookies::Guest,
     error::{Body, ErrorBody},
     menu::MoodName,
@@ -20,6 +21,8 @@ pub struct MessageInput {
     pub message: String,
     /// The weather picked in the menu, if the diner changed it.
     pub mood: Option<MoodName>,
+    /// What the diner reads the menu in.
+    pub language: LanguageCode,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -73,6 +76,7 @@ pub async fn ask(
         guest_hash: guest.hash,
         message: input.message,
         mood: input.mood.map(Into::into),
+        language: input.language.into(),
     };
     let (reply, live) = state.app.ask_waiter(&here, question).await?;
     Ok(Json(ReplyBody {

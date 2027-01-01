@@ -10,6 +10,7 @@ import type {
   Device,
   Door,
   Floor,
+  Kitchen,
   Menu,
   Outlet,
   PartyDetail,
@@ -19,16 +20,30 @@ import type {
   RoundStatus,
   Seat,
   Settings,
+  Ticket,
   Totals,
   Weather,
 } from '../../src/api/client';
+import { describe, NOTHING_WANTED, priceOf } from '../../src/shared/choices';
 import menuFile from './menu.json' with { type: 'json' };
+import deepFile from './menu-b4.json' with { type: 'json' };
 
 /** Screens show times and "x minutes ago", so the clock has to stand still. */
 export const NOW = new Date('2026-12-30T12:30:00+08:00');
 
-/** What the server answers after `posctl seed-demo`. */
-export const MENU = menuFile as Menu;
+const PLAIN_DISH = {
+  ...{ nameIn: {}, descriptionIn: {}, sizes: [], optionGroupIds: [], combo: [] },
+  ...{ stationId: null, portionsLeft: null },
+};
+/** A menu of plain dishes, as the first pictures were taken with. */
+export const MENU = {
+  ...menuFile,
+  optionGroups: [],
+  stations: [],
+  dishes: menuFile.dishes.map((dish) => ({ ...PLAIN_DISH, ...dish })),
+} as unknown as Menu;
+/** What the server answers after `posctl seed-demo`, with readable IDs: sizes, options, a set and a bar. */
+export const DEEP_MENU = deepFile as Menu;
 
 export const OUTLET: Outlet = {
   name: 'Kopi & Hearth',
@@ -37,6 +52,7 @@ export const OUTLET: Outlet = {
   serviceChargeBp: 0,
   taxes: [{ class: 'fnb', rateBp: 600 }],
   kitchenUsesScreen: false,
+  service: { mode: 'normal', extraMinutes: 0, until: null },
 };
 
 export const SETTINGS: Settings = {
@@ -54,6 +70,7 @@ export const SETTINGS: Settings = {
   kitchenUsesScreen: false,
   staffOpenTables: false,
   cleaningStep: true,
+  kitchenLanguage: 'en',
   version: 1,
 };
 
@@ -87,6 +104,7 @@ export function round(input: RoundInput): Round {
       unitPriceSen: dish.priceSen,
       quantity: line.quantity,
       note: line.note ?? '',
+      choices: [],
       lineTotalSen: dish.priceSen * line.quantity,
       swappedFrom: line.swappedFrom ?? null,
     };
@@ -108,6 +126,8 @@ export function round(input: RoundInput): Round {
       totalSen: netSen + amountSen,
     },
     counterNote: '',
+    isRush: false,
+    expectedAt: null,
     createdAt: at,
     updatedAt: at,
     version: 1,
@@ -219,6 +239,7 @@ export const SHARED_SEAT: Seat = {
   ...SEAT,
   guests: [...SEAT.guests, { id: 'mei', number: 2, nickname: 'Mei', colour: 'sage' }],
 };
+const LEMAK = 'Nasi Lemak Ayam Berempah';
 export function basketLine(dish: string, more: Partial<BasketLine> = {}): BasketLine {
   const found = MENU.dishes.find((other) => other.name === dish);
   if (!found) throw new Error(`No dish called ${dish} in menu.json`);
@@ -231,7 +252,9 @@ export function basketLine(dish: string, more: Partial<BasketLine> = {}): Basket
     note: '',
     guestId: 'me',
     isMine: true,
-    isAvailable: true,
+    problem: null,
+    wanted: NOTHING_WANTED,
+    choices: [],
     fromAi: false,
     ...more,
   };
@@ -328,7 +351,60 @@ export const PARTY: PartyDetail = {
   totals: PARTY_ROUNDS[0]!.totals,
 };
 
+const ticket = (number: number, minutes: number, more: Partial<Ticket>): Ticket => ({
+  id: `ticket-${number}-${more.stationId ?? 'kitchen'}`,
+  roundId: `round-${number}`,
+  orderNumber: number,
+  tableLabel: '4',
+  stationId: null,
+  status: 'waiting',
+  isRush: false,
+  lines: [],
+  counterNote: '',
+  lastEdit: null,
+  voidReason: null,
+  orderedAt: ago(minutes),
+  createdAt: ago(minutes),
+  startedAt: null,
+  ...more,
+});
+const made = (name: string, quantity: number, more: Partial<Ticket['lines'][number]> = {}) => ({
+  ...{ name, quantity, details: [], note: '', isChanged: false, isStruck: false },
+  ...more,
+});
+/** A kitchen and a bar in the middle of lunch. */
+export const KITCHEN: Kitchen = {
+  stations: DEEP_MENU.stations,
+  tickets: [
+    ticket(111, 6, {
+      tableLabel: '2',
+      isRush: true,
+      status: 'cooking',
+      lines: [made('Heritage Sarawak Laksa', 2, { note: 'Extra lime' })],
+    }),
+    ticket(109, 18, {
+      lines: [
+        made('Nasi Lemak Ayam Berempah', 1, { details: ['Fried egg', 'Hearth Lunch Set'] }),
+        made('Truffle Parmesan Fries', 2, { isStruck: true }),
+        made('Salted Egg Buttermilk Chicken', 1, { isChanged: true, note: 'No chilli' }),
+      ],
+      counterNote: 'Customer agreed to swap',
+    }),
+    ticket(109, 18, {
+      stationId: 'station-bar',
+      lines: [made('Gula Melaka Pandan Latte', 2, { details: ['Large', 'Iced'] })],
+    }),
+    ticket(110, 9, {
+      tableLabel: 'Encik Lim',
+      status: 'cancelled',
+      voidReason: 'Customer changed their mind',
+      lines: [made('Smoked Duck Aglio Olio', 1)],
+    }),
+  ],
+};
+
 const FLOOR_WORK = ['manage_tables', 'answer_requests', 'place_round'];
+const PACE = ['set_rush', 'set_busy_mode'];
 
 /** What each role may do, as the server lists it. The server has the real test. */
 const MAY: Record<Role, string[]> = {
@@ -345,6 +421,7 @@ const MAY: Record<Role, string[]> = {
     'register_device',
     'rotate_table_key',
     ...FLOOR_WORK,
+    ...PACE,
   ],
   cashier: [
     'accept_round',
@@ -354,9 +431,13 @@ const MAY: Record<Role, string[]> = {
     'edit_round',
     'set_availability',
     ...FLOOR_WORK,
+    ...PACE,
   ],
-  waiter: ['accept_round', 'serve_round', 'cancel_new_round', 'edit_round', ...FLOOR_WORK],
-  kitchen: ['advance_round', 'set_availability'],
+  waiter: [
+    ...['accept_round', 'serve_round', 'cancel_new_round', 'edit_round', 'set_rush'],
+    ...FLOOR_WORK,
+  ],
+  kitchen: ['advance_round', 'set_availability', ...PACE],
 };
 
 const PEOPLE: Person[] = [
@@ -463,6 +544,9 @@ type MockOptions = {
   /** What is in the table's basket already. */
   basket?: BasketLine[];
   floor?: Floor;
+  kitchen?: Kitchen;
+  /** The estimate for the basket. */
+  wait?: Basket['wait'];
   /** Answers first. Return false to use the usual answer. */
   override?: (route: Route, path: string, method: string) => Promise<boolean> | boolean;
 };
@@ -501,13 +585,14 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
   const basket = (): Basket => {
     const lines = table.lines.map((line) => ({
       ...line,
-      isAvailable: line.isAvailable && !table.soldOut.has(line.dishId),
+      problem: line.problem ?? (table.soldOut.has(line.dishId) ? ('sold_out' as const) : null),
     }));
     const outlet = options.outlet ?? OUTLET;
     return {
       lines,
       totals: totalsOf(lines, outlet),
       myTotals: totalsOf(lines.filter((line) => line.isMine), outlet),
+      wait: options.wait ?? null,
     };
   };
   await page.route('**/api/**', async (route) => {
@@ -520,9 +605,14 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
       const others = table.lines.filter((line) => line.id !== lineId);
       if (method === 'DELETE') table.lines = others;
       else {
-        const { dishId, quantity, note, fromAi } = request.postDataJSON();
-        const name = MENU.dishes.find((dish) => dish.id === dishId)!.name;
-        const line = basketLine(name, { id: lineId, quantity, note, fromAi });
+        const { dishId, quantity, note, fromAi, wanted } = request.postDataJSON();
+        const menu = options.menu ?? MENU;
+        const dish = menu.dishes.find((other) => other.id === dishId)!;
+        const line = {
+          ...basketLine(LEMAK, { id: lineId, quantity, note, fromAi, wanted }),
+          ...{ dishId, name: dish.name, unitPriceSen: priceOf(dish, wanted, menu) },
+          choices: describe(dish, wanted, menu),
+        };
         const at = table.lines.findIndex((other) => other.id === lineId);
         table.lines = at < 0 ? [...others, line] : table.lines.with(at, line);
       }
@@ -560,12 +650,14 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
       case 'GET /guest/basket':
         return route.fulfill({ json: basket() });
       case 'DELETE /guest/basket/sold-out':
-        table.lines = basket().lines.filter((line) => line.isAvailable);
+        table.lines = basket().lines.filter((line) => !line.problem);
         return route.fulfill({ json: basket() });
       case 'POST /guest/ai/messages':
         return route.fulfill({ json: options.aiReply });
       case 'GET /rounds':
         return route.fulfill({ json: options.board ?? BOARD });
+      case 'GET /kitchen/tickets':
+        return route.fulfill({ json: options.kitchen ?? KITCHEN });
       case 'GET /tables':
         return route.fulfill({ json: options.floor ?? FLOOR });
       case 'GET /staff/door':
@@ -587,7 +679,7 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
 
 function totalsOf(lines: BasketLine[], outlet: Outlet): Totals {
   const netSen = lines
-    .filter((line) => line.isAvailable)
+    .filter((line) => !line.problem)
     .reduce((sum, line) => sum + line.quantity * line.unitPriceSen, 0);
   const serviceChargeSen = Math.round((netSen * outlet.serviceChargeBp) / 10_000);
   const taxes = outlet.taxes

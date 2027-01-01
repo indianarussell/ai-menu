@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { readJson, writeJson } from '../shared/storage';
-import { request, type Basket, type Menu, type Outlet, type RequestKind, type Round, type Seat, type Weather } from './client';
+import { request, type Again, type Basket, type Menu, type Outlet, type RequestKind, type Round, type Seat, type Weather } from './client';
 
-const MENU_COPY = 'kopi-menu';
+// Another name than in B3: that copy has no sizes and options.
+const MENU_COPY = 'kopi-menu-2';
 
 export function useMenu() {
   return useQuery({
@@ -19,7 +20,13 @@ export function useMenu() {
 }
 
 export const useOutlet = () =>
-  useQuery({ queryKey: ['outlet'], queryFn: () => request<Outlet>('/outlet') });
+  useQuery({
+    queryKey: ['outlet'],
+    queryFn: () => request<Outlet>('/outlet'),
+    // Busy and paused end by themselves, without a message from the server.
+    refetchInterval: ({ state: { data } }) =>
+      data?.service.until ? Math.max(1_000, Date.parse(data.service.until) - Date.now() + 1_000) : false,
+  });
 
 export const useWeather = () =>
   useQuery({
@@ -62,6 +69,14 @@ export function useSendOrder() {
       void client.invalidateQueries({ queryKey: TABLE_ORDERS });
       void client.invalidateQueries({ queryKey: ['basket'] });
     },
+  });
+}
+
+export function useOrderAgain() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<Again>(`/guest/rounds/${id}/copy`, { method: 'POST' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['basket'] }),
   });
 }
 

@@ -30,8 +30,8 @@ vi.stubGlobal('fetch', async (url: string, { method, body }: RequestInit) => {
   if (method === 'DELETE') stored = stored.filter((line) => line !== old);
   else if (old) Object.assign(old, input);
   else if (!input.isNew) return json({ code: 'not_found', message: '' }, 404);
-  else stored.push({ ...input, id, name: 'A', guestId: 'me', isMine: true, isAvailable: true });
-  return json({ lines: structuredClone(stored), totals, myTotals: totals } satisfies Basket);
+  else stored.push({ ...input, id, name: 'A', guestId: 'me', isMine: true, problem: null, choices: [], unitPriceSen: 100 });
+  return json({ lines: structuredClone(stored), totals, myTotals: totals, wait: null } satisfies Basket);
 });
 
 const client = new QueryClient();
@@ -39,7 +39,8 @@ const problems: string[] = [];
 const onProblem = (problem: { code: string }) => void problems.push(problem.code);
 const idle = () => sendEdits(client, onProblem);
 const dish = (dishId: string, quantity = 1, note = '') => ({
-  ...{ dishId, quantity, note },
+  ...{ dishId, quantity, note, choices: [] },
+  wanted: { sizeId: null, optionIds: [], partIds: [] },
   name: 'A',
   unitPriceSen: 100,
 });
@@ -100,7 +101,7 @@ test('changes wait on the phone while there is no connection', async () => {
   await idle();
   expect(stored).toEqual([]);
   expect(shown()).toEqual([[1, '']]);
-  expect(JSON.parse(saved.get('kopi-unsent')!).owner).toBe('me');
+  expect(JSON.parse(saved.get('kopi-unsent-2')!).owner).toBe('me');
   answer = () => null;
   await idle();
   expect(stored).toHaveLength(1);

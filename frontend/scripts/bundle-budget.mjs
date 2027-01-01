@@ -7,9 +7,13 @@ import { gzipSync } from 'node:zlib';
 const LIMIT_KB = 127;
 const GUEST = ['index.html', 'src/features/guest-menu/MenuPage.tsx'];
 /** Loaded right after the menu has appeared. Reported, and checked for staff code. */
-const LATER = ['src/features/ai-waiter/AiWaiterDrawer.tsx', 'src/features/basket/CustomizeItemSheet.tsx'];
+const LATER = [
+  'src/features/ai-waiter/AiWaiterDrawer.tsx',
+  'src/features/basket/CartDrawer.tsx',
+  'src/features/basket/CustomizeItemSheet.tsx',
+];
 /** Words that only staff code contains. */
-const STAFF_ONLY = ['/staff/sign-in', '/admin/settings', '/menu/photos', '/admin/tables'];
+const STAFF_ONLY = ['/staff/sign-in', '/admin/settings', '/menu/photos', '/admin/tables', '/kitchen/tickets'];
 const ROUTES = ['/admin/settings', '/admin/tables'];
 
 const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'));

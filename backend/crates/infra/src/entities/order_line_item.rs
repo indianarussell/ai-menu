@@ -15,6 +15,8 @@ pub struct Model {
     pub tax_class: String,
     pub swapped_from: Option<String>,
     pub guest_id: Option<Uuid>,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub choices: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

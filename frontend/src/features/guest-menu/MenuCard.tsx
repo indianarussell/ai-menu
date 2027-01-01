@@ -3,7 +3,7 @@ import { Flame, Leaf, Minus, Plus, ShieldCheck, SlidersHorizontal, Sparkles, Sta
 import type { Dish } from '../../api/client';
 import { guestTexts } from '../../i18n/guest';
 import { useTexts } from '../../i18n';
-import { dishIcon, photoSources, tintStyle } from '../../shared/dish';
+import { dishIcon, hasPrices, isAlmostGone, photoSources, tintStyle } from '../../shared/dish';
 import { formatSen } from '../../shared/money';
 
 const TAG_STYLES: Record<string, string> = {
@@ -131,8 +131,13 @@ export default memo(function MenuCard({
             </p>
 
             {/* Compact Dietary Icon Badges */}
-            {tags.length > 0 && (
+            {(tags.length > 0 || isAlmostGone(item)) && (
               <div className="mt-1.5 flex flex-wrap gap-1">
+                {isAlmostGone(item) && (
+                  <span className="rounded-full bg-[#FDECEC] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#B42323]">
+                    {t('left', { count: item.portionsLeft! })}
+                  </span>
+                )}
                 {tags.slice(0, 3).map((tag) => (
                   <TagDot key={tag} tag={tag} />
                 ))}
@@ -149,7 +154,7 @@ export default memo(function MenuCard({
           {/* Right/Bottom Price & High-Contrast Action Row */}
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="tabular-nums text-[16px] font-bold text-[#1F1916]">
-              {formatSen(item.priceSen)}
+              {hasPrices(item) ? t('from', { price: formatSen(item.priceSen) }) : formatSen(item.priceSen)}
             </span>
 
             {isSoldOut ? (

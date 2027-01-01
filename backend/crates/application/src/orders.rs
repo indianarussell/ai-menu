@@ -1,7 +1,10 @@
+use std::collections::BTreeSet;
+
 use domain::{
     Access, ApprovalAction, AuditAction, AuditEntry, Channel, Dish, DishId, DomainError,
     DomainEvent, EventEnvelope, GrantId, GuestId, LineEdit, LineId, MoneySen, OrderLine,
-    OrderRound, OrderSource, Permission, RepoError, RoundId, RoundStatus, StaffId,
+    OrderRound, OrderSource, Permission, Refusal, RepoError, RoundId, RoundStatus, Selection,
+    StaffId, Ticket, TicketStatus, kitchen::work_for,
 };
 
 use crate::{Actor, App, AppError, Here, Transaction, UnavailableLine, app::event, audit::Changes};
@@ -12,6 +15,7 @@ use crate::{Actor, App, AppError, Here, Transaction, UnavailableLine, app::event
 pub struct WantedLine {
     pub dish: DishId,
     pub quantity: u32,
+    pub wanted: Selection,
     pub note: String,
     /// Whose line it is. `None` when staff take the order.
     pub guest: Option<GuestId>,
@@ -33,6 +37,7 @@ pub struct EditedLine {
     pub line: Option<LineId>,
     pub dish: DishId,
     pub quantity: u32,
+    pub wanted: Selection,
     pub note: String,
 }
 
@@ -129,6 +134,7 @@ impl App {
         actor.must(permission)?;
         let by = By { actor, approval, action: log };
         self.change_round(here, by, id, seen, &[], |round, _| match &action {
+            // What the tickets do is up to `change_round`.
             RoundAction::Accept => round.accept(here.settings.kitchen_uses_screen, here.now),
             RoundAction::Start => round.advance(RoundStatus::Preparing, here.now),
             RoundAction::Ready => round.advance(RoundStatus::Ready, here.now),
@@ -150,25 +156,26 @@ impl App {
             actor.must(Permission::AcceptRound)?;
         }
         let by = By { actor, approval: None, action: AuditAction::RoundEdited };
-        let dishes: Vec<DishId> = edit.lines.iter().map(|l| l.dish).collect();
+        let dishes = dishes_in(edit.lines.iter().map(|line| (line.dish, &line.wanted)));
         self.change_round(here, by, id, edit.seen, &dishes, |round, menu| {
             let mut changes = Vec::with_capacity(edit.lines.len());
             for wanted in &edit.lines {
                 let (quantity, note) = (wanted.quantity, wanted.note.clone());
-                let same_dish = wanted
-                    .line
-                    .filter(|id| round.lines.iter().any(|l| l.id == *id && l.dish == wanted.dish));
-                changes.push(match (same_dish, wanted.line) {
+                let unchanged = wanted.line.filter(|id| {
+                    round.lines.iter().any(|old| {
+                        old.id == *id
+                            && old.dish == wanted.dish
+                            && Selection::of(&old.choices) == wanted.wanted
+                    })
+                });
+                changes.push(match (unchanged, wanted.line) {
                     // Works even when the dish has left the menu.
                     (Some(line), _) => LineEdit::Keep { line, quantity, note },
                     (None, line) => {
-                        let dish = menu
-                            .iter()
-                            .find(|d| d.id == wanted.dish)
-                            .ok_or(DomainError::Invalid { field: "dish" })?;
+                        let new = staff_line(wanted, menu)?;
                         match line {
-                            Some(line) => LineEdit::Swap { line, dish, quantity, note },
-                            None => LineEdit::Add { dish, quantity, note },
+                            Some(line) => LineEdit::Swap { line, new },
+                            None => LineEdit::Add { new },
                         }
                     }
                 });
@@ -191,6 +198,7 @@ impl App {
         dishes: &[DishId],
         change: impl Fn(&mut OrderRound, &[Dish]) -> Result<(), DomainError>,
     ) -> Result<OrderRound, AppError> {
+        let menu_now = self.menu(here).await?;
         let tx = self.uow.begin().await?;
         let found = tx.rounds().find(here.outlet.id, id).await?;
         let mut round = found.ok_or(RepoError::NotFound)?;
@@ -209,10 +217,35 @@ impl App {
             Some(amount) => allow_void(tx.as_ref(), here, by, id, amount).await?,
             None => None,
         };
+        let screen = here.settings.kitchen_uses_screen;
+        let mut tickets = vec![];
+        if before.status != RoundStatus::New || round.status != RoundStatus::New {
+            let old = tx.kitchen().tickets_of(&[id]).await?;
+            let work = work_for(&round, &menu_now.dishes, &here.settings);
+            tickets = Ticket::follow(&round, &old, work, screen, here.now);
+            if by.action == AuditAction::RoundStarted {
+                // The counter starts all stations at once.
+                tickets = old.into_iter().filter(|t| t.status == TicketStatus::Waiting).collect();
+                for ticket in &mut tickets {
+                    ticket.start(here.now)?;
+                }
+            } else if by.action == AuditAction::RoundEdited {
+                // The counter took off the only thing that wasn't ready yet.
+                let is_new = |t: &&Ticket| !tickets.iter().any(|next| next.id == t.id);
+                let all: Vec<Ticket> = old.iter().filter(is_new).chain(&tickets).cloned().collect();
+                if Ticket::all_done(&all) {
+                    make_ready(&mut round, here)?;
+                }
+            }
+        }
         let saved = tx.rounds().save(&round).await?;
+        tx.kitchen().put_tickets(here.outlet.id, &tickets).await?;
+        let mut events = round_events(DomainEvent::RoundChanged, &saved, here);
+        let (taken, returned) = saved.portions_since(&before);
+        events.extend(count_portions(tx.as_ref(), here, &saved, &taken, &returned).await?);
         let entry = round_entry(here, by, &before, &saved, voided, approver)?;
         tx.audit().append(here.outlet.id, &entry).await?;
-        self.commit(tx, round_events(DomainEvent::RoundChanged, &saved, here), here.now).await?;
+        self.commit(tx, events, here.now).await?;
         Ok(saved)
     }
 }
@@ -276,23 +309,113 @@ fn round_entry(
     Ok(AuditEntry { approver, ..entry })
 }
 
+/// From accepted, or from being cooked.
+pub(crate) fn make_ready(round: &mut OrderRound, here: &Here) -> Result<(), DomainError> {
+    if round.status == RoundStatus::Confirmed {
+        round.advance(RoundStatus::Preparing, here.now)?;
+    }
+    if round.status == RoundStatus::Preparing {
+        round.advance(RoundStatus::Ready, here.now)?;
+    }
+    Ok(())
+}
+
+/// Every dish these lines need, the parts of combos included, each once.
+pub(crate) fn dishes_in<'a>(lines: impl Iterator<Item = (DishId, &'a Selection)>) -> Vec<DishId> {
+    let ids: BTreeSet<DishId> =
+        lines.flat_map(|(dish, wanted)| wanted.parts.iter().copied().chain([dish])).collect();
+    ids.into_iter().collect()
+}
+
+/// One line that staff add or change, at today's price. Which one was refused
+/// is clear on their screen.
+fn staff_line(wanted: &EditedLine, menu: &[Dish]) -> Result<OrderLine, DomainError> {
+    let refused = DomainError::Invalid { field: "dish" };
+    let Some(dish) = menu.iter().find(|dish| dish.id == wanted.dish) else { return Err(refused) };
+    match dish.choose(&wanted.wanted, menu) {
+        Ok(chosen) => OrderLine::from_dish(dish, chosen, wanted.quantity, &wanted.note),
+        Err(Refusal::ChooseAgain) => Err(DomainError::Invalid { field: "choices" }),
+        Err(_) => Err(refused),
+    }
+}
+
 /// Prices each line from the menu, or names every dish that can't be ordered.
 pub(crate) fn price(wanted: &[WantedLine], dishes: &[Dish]) -> Result<Vec<OrderLine>, AppError> {
     let (mut lines, mut unavailable) = (Vec::new(), Vec::new());
     for (index, line) in wanted.iter().enumerate() {
-        match dishes.iter().find(|dish| dish.id == line.dish) {
-            Some(dish) if dish.details.is_available => {
-                let priced = OrderLine::from_dish(dish, line.quantity, &line.note)?;
+        let dish = dishes.iter().find(|dish| dish.id == line.dish);
+        let chosen = dish.ok_or(Refusal::SoldOut).and_then(|d| d.choose(&line.wanted, dishes));
+        match (dish, chosen) {
+            (Some(dish), Ok(chosen)) => {
+                let priced = OrderLine::from_dish(dish, chosen, line.quantity, &line.note)?;
                 lines.push(OrderLine { guest: line.guest, ..priced });
             }
-            found => unavailable.push(UnavailableLine {
+            (dish, refused) => unavailable.push(UnavailableLine {
                 index,
                 dish: line.dish,
-                name: found.map_or_else(String::new, |d| d.details.name.clone()),
+                name: dish.map_or_else(String::new, |d| d.details.name.clone()),
+                reason: refused.err().unwrap_or(Refusal::SoldOut),
             }),
         }
     }
     if unavailable.is_empty() { Ok(lines) } else { Err(AppError::LinesUnavailable(unavailable)) }
+}
+
+/// Diners see the count from 5 down. Open menus are told a little earlier,
+/// because other orders may take some at the same moment.
+const TELL_MENUS_FROM: u32 = 10;
+
+/// Takes portions of dishes that are counted today, and gives others back.
+/// Dishes in ID order, so that parallel orders wait and never deadlock.
+pub(crate) async fn count_portions(
+    tx: &dyn Transaction,
+    here: &Here,
+    round: &OrderRound,
+    taken: &[(DishId, u32)],
+    returned: &[(DishId, u32)],
+) -> Result<Vec<EventEnvelope>, AppError> {
+    if taken.is_empty() && returned.is_empty() {
+        return Ok(vec![]);
+    }
+    let day = round.business_date;
+    let counted = tx.menu().portions(here.outlet.id, day).await?;
+    let left = |dish: &DishId| counted.iter().find(|(id, _)| id == dish).map(|(_, left)| *left);
+    let mut short = vec![];
+    let mut lowest = u32::MAX;
+    for (dish, quantity) in taken {
+        let Some(before) = left(dish) else { continue };
+        lowest = lowest.min(before.saturating_sub(*quantity));
+        if !tx.menu().take_portions(*dish, day, *quantity).await? {
+            short.push(*dish);
+        }
+    }
+    if !short.is_empty() {
+        let needs = |line: &OrderLine| {
+            let parts = Selection::of(&line.choices).parts;
+            short.contains(&line.dish) || parts.iter().any(|part| short.contains(part))
+        };
+        let lines = round.lines.iter().enumerate().filter(|(_, line)| needs(line));
+        let lines = lines.map(|(index, line)| UnavailableLine {
+            index,
+            dish: line.dish,
+            name: line.name.clone(),
+            reason: Refusal::NotEnough,
+        });
+        return Err(AppError::LinesUnavailable(lines.collect()));
+    }
+    for (dish, quantity) in returned {
+        if let Some(before) = left(dish) {
+            lowest = lowest.min(before);
+            tx.menu().return_portions(*dish, day, *quantity).await?;
+        }
+    }
+    if lowest == u32::MAX {
+        return Ok(vec![]);
+    }
+    // Every cached menu is old now, but only a low count shows on a phone.
+    tx.menu().bump_version(here.outlet.id).await?;
+    let changed = event(Channel::Menu, DomainEvent::MenuChanged, round.id.0, 0, here.now);
+    Ok(if lowest <= TELL_MENUS_FROM { vec![changed] } else { vec![] })
 }
 
 /// For staff, and for the phones at that table.

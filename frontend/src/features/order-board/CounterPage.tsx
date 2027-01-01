@@ -2,18 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, ChefHat, QrCode, Settings, Volume2, VolumeX } from 'lucide-react';
 import type { Round, RoundStatus } from '../../api/client';
+import { useRush } from '../../api/kitchen';
 import { useMenu, useOutlet } from '../../api/queries';
 import { problemText, useBoard, useChangeRound, type RoundStep } from '../../api/staff';
 import { useFloor } from '../../api/tables';
-import { useLiveStatus } from '../../app/live';
 import { useTexts } from '../../i18n';
 import { staffTexts, type StaffText } from '../../i18n/staff';
+import { kitchenTexts } from '../../i18n/kitchen';
 import { tableTexts } from '../../i18n/tables';
 import { playNewOrderChime } from '../../shared/audioChime';
 import { formatSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
 import MenuManagerPanel from '../menu-manager/MenuManagerPanel';
+import ServiceButton from '../kitchen/ServiceButton';
 import ApprovalDialog from '../staff/ApprovalDialog';
+import LiveBadge from '../staff/LiveBadge';
 import { useMe } from '../staff/me';
 import PersonButton from '../staff/PersonButton';
 import FloorPanel from '../tables/FloorPanel';
@@ -105,8 +108,8 @@ function useNewOrder(rounds: Round[] | undefined, onArrive: () => void) {
 export default function CounterPage() {
   const t = useTexts(staffTexts);
   const tables = useTexts(tableTexts);
+  const kitchen = useTexts(kitchenTexts);
   const { can } = useMe();
-  const liveStatus = useLiveStatus((state) => state.status);
   const { data: outlet } = useOutlet();
   const { data: menu } = useMenu();
   const { data: board, isError, refetch } = useBoard();
@@ -171,6 +174,12 @@ export default function CounterPage() {
     [changeRound, showToast],
   );
 
+  const { mutate: changeRush } = useRush();
+  const handleRush = useCallback(
+    (round: Round) => changeRush(round, { onError: (error) => showToast(problemText(error)) }),
+    [changeRush, showToast],
+  );
+
   function handleCancel(round: Round, reason: string) {
     changeRound(
       { round, reason },
@@ -196,6 +205,7 @@ export default function CounterPage() {
         onAdvance={handleAdvance}
         onCancel={setCancellingOrder}
         onEditOrder={setEditingOrder}
+        onRush={handleRush}
       />
     ));
 
@@ -213,27 +223,7 @@ export default function CounterPage() {
                 <h1 className="font-display text-xl font-semibold text-[#1F1916]">
                   {t('boardTitle')}
                 </h1>
-                <span
-                  role="status"
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    liveStatus === 'live'
-                      ? 'bg-[#E9F3EC] text-[#26593F]'
-                      : 'bg-[#FFF1DF] text-[#9A5A0A]'
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      liveStatus === 'live' ? 'animate-pulse bg-[#2F6449]' : 'bg-[#C9821E]'
-                    }`}
-                  />
-                  {t(
-                    liveStatus === 'live'
-                      ? 'liveSync'
-                      : liveStatus === 'polling'
-                        ? 'slowSync'
-                        : 'offline',
-                  )}
-                </span>
+                <LiveBadge />
               </div>
               <p className="text-[12px] text-[#6B5E54]">
                 {t('boardSubtitle', { name: outlet?.name ?? '' })}
@@ -282,6 +272,17 @@ export default function CounterPage() {
                 </button>
               )}
             </div>
+
+            <ServiceButton onNotify={showToast} />
+            {outlet?.kitchenUsesScreen && can('advance_round') && (
+              <Link
+                to="/kitchen"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD1C0] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1F1916] hover:border-[#C2532B]/50"
+              >
+                <ChefHat className="h-3.5 w-3.5" />
+                {kitchen('open')}
+              </Link>
+            )}
 
             {/* Sound Alert Toggle */}
             <button
@@ -493,10 +494,10 @@ export default function CounterPage() {
         </div>
       )}
 
-      {editingOrder && (
+      {editingOrder && menu && (
         <OrderOverrideModal
           order={editingOrder}
-          dishes={menu?.dishes ?? []}
+          menu={menu}
           outlet={outlet}
           onClose={() => setEditingOrder(null)}
           onSaved={(updated, accepted) =>

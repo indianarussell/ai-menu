@@ -1,7 +1,7 @@
 //! The built-in waiter: no model, no network. Used when the model is slow,
 //! down, switched off or over its limit.
 
-use super::{Added, Context, MAX_SUGGESTIONS, Reply, added, safety, take_out};
+use super::{Context, MAX_SUGGESTIONS, Reply, safety, take_out, words};
 use crate::{Dish, Mood};
 
 const NOTES: [&str; 16] = [
@@ -52,22 +52,27 @@ pub fn answer(message: &str, context: &Context<'_>) -> Reply {
             take_out(&mut reply.removed, context, dish, quantity);
         }
         if !reply.removed.is_empty() {
-            reply.text = confirmation(&reply, context.table_label);
+            reply.text = confirmation(&reply, context);
             return reply;
         }
     }
 
     let accepts = !context.recent.is_empty() && has_any(&text, &ACCEPT_WORDS);
     if has_any(&text, &ORDER_WORDS) || accepts {
-        let mut reply = Reply { added: order_items(&text, &in_stock), ..Reply::default() };
-        if reply.added.is_empty() && accepts {
+        let mut items = order_items(&text, &in_stock);
+        if items.is_empty() && accepts {
             let recent = in_stock.iter().filter(|d| context.recent.contains(&d.id));
-            reply.added = recent.take(MAX_SUGGESTIONS).map(|d| added(d, 1, "")).collect();
+            items = recent.take(MAX_SUGGESTIONS).map(|d| (*d, 1, String::new())).collect();
         }
-        if !reply.added.is_empty() {
-            reply.text = confirmation(&reply, context.table_label);
+        if !items.is_empty() {
+            let mut reply = Reply::default();
+            for (dish, quantity, note) in items {
+                reply.add(dish, quantity, &note, context);
+            }
+            reply.finish(context);
+            reply.text = confirmation(&reply, context);
             if safety::is_safety_question(&text) {
-                reply.text.push_str(" Please tell our staff about any allergy before you send it.");
+                reply.text.push_str(&words::allergy_before_sending(context.language));
             }
             return reply;
         }
@@ -79,66 +84,54 @@ pub fn answer(message: &str, context: &Context<'_>) -> Reply {
 
     let mood = context.weather.mood;
     let has = |words: &[&str]| has_any(&text, words);
-    let (line, picks): (String, Vec<&Dish>) = if has(&[
-        "popular",
-        "best",
-        "famous",
-        "signature",
-        "top",
-    ]) {
-        (
-            "These are the dishes regulars order most. Tap + Add below, or ask me to add them."
-                .into(),
-            in_stock.iter().copied().filter(|d| d.details.is_best_seller).collect(),
-        )
-    } else if has(&["special", "specials", "chef", "today", "new"]) {
-        (
-            "Fresh from today's specials board. Tap + Add below to put one in your basket.".into(),
-            in_stock.iter().copied().filter(|d| d.details.is_today_special).collect(),
-        )
-    } else if has(&["vegetarian", "veggie", "veg", "meatless", "sayur"]) {
-        (
-            "Here are our vegetarian dishes. Tap + Add below to order.".into(),
-            tagged(&in_stock, "Vegetarian"),
-        )
-    } else if has(&["spicy", "pedas", "sambal"]) {
-        ("Craving some heat? These are our spicy favourites.".into(), tagged(&in_stock, "Spicy"))
-    } else if has(&[
-        "weather",
-        "outside",
-        "rain",
-        "rainy",
-        "hot",
-        "cold",
-        "cool",
-        "sunny",
-        "evening",
-        "recommend",
-        "suggest",
-    ]) {
-        (
-            format!(
-                "For {} ({}°C), these hit the spot. Tap + Add below, or ask me to add them.",
-                context.weather.condition, context.weather.temp_c
-            ),
-            for_mood(&in_stock, mood),
-        )
-    } else {
-        (
-            format!(
-                "I can help Table {} with weather picks, specials or quick ordering. Try \"I want something spicy and a cold drink\".",
-                context.table_label
-            ),
-            for_mood(&in_stock, mood),
-        )
-    };
+    let stocked = || in_stock.iter().copied();
+    let language = context.language;
+    let (line, picks): (String, Vec<&Dish>) =
+        if has(&["popular", "best", "famous", "signature", "top", "terbaik", "招牌", "热门"]) {
+            (words::popular(language), stocked().filter(|d| d.details.is_best_seller).collect())
+        } else if has(&["special", "specials", "chef", "today", "new", "istimewa", "特选", "今日"])
+        {
+            (words::specials(language), stocked().filter(|d| d.details.is_today_special).collect())
+        } else if has(&["vegetarian", "veggie", "veg", "meatless", "sayur", "素"]) {
+            (words::vegetarian(language), tagged(&in_stock, "Vegetarian"))
+        } else if has(&["spicy", "pedas", "sambal", "辣"]) {
+            (words::spicy(language), tagged(&in_stock, "Spicy"))
+        } else if has(&[
+            "weather",
+            "outside",
+            "rain",
+            "rainy",
+            "hot",
+            "cold",
+            "cool",
+            "sunny",
+            "evening",
+            "recommend",
+            "suggest",
+            "cuaca",
+            "hujan",
+            "panas",
+            "sejuk",
+            "cadang",
+            "cadangkan",
+            "推荐",
+            "天气",
+            "雨",
+        ]) {
+            let weather = context.weather;
+            let line = words::for_weather(&weather.condition, mood, weather.temp_c, language);
+            (line, for_mood(&in_stock, mood))
+        } else {
+            (words::help(context.table_label, language), for_mood(&in_stock, mood))
+        };
     let picks = if picks.is_empty() { in_stock } else { picks };
     let suggested = picks.iter().take(MAX_SUGGESTIONS).map(|d| d.id).collect();
     Reply { text: line, suggested, ..Reply::default() }
 }
 
 /// Plain words for what was done. Also used when the model stays silent.
-pub(super) fn confirmation(reply: &Reply, table: &str) -> String {
+pub(super) fn confirmation(reply: &Reply, context: &Context<'_>) -> String {
+    let language = context.language;
     let mut parts = Vec::new();
     if !reply.added.is_empty() {
         let list: Vec<String> = reply
@@ -149,24 +142,26 @@ pub(super) fn confirmation(reply: &Reply, table: &str) -> String {
                 format!("{}× {}{note}", a.quantity, a.name)
             })
             .collect();
-        parts.push(format!("Added {} to your Table {table} basket.", list.join(", ")));
+        parts.push(words::added(&list.join(", "), context.table_label, language));
     }
     if !reply.removed.is_empty() {
         let list: Vec<String> =
             reply.removed.iter().map(|r| format!("{}× {}", r.quantity, r.name)).collect();
-        parts.push(format!("Removed {} from your basket.", list.join(", ")));
+        parts.push(words::removed(&list.join(", "), language));
     }
+    parts.extend(reply.ask_to_choose(context));
     if parts.is_empty() {
         parts.push(if reply.suggested.is_empty() {
-            "Tell me what you're craving, your spice level or your budget, and I'll help you choose. For halal or allergy questions, please ask our staff.".into()
+            words::tell_me(language)
         } else {
-            "Here are a few you might like.".into()
+            words::a_few(language)
         });
     }
     parts.join(" ")
 }
 
-fn order_items(text: &str, in_stock: &[&Dish]) -> Vec<Added> {
+/// Dishes the message asks for, with how many and a note.
+fn order_items<'a>(text: &str, in_stock: &[&'a Dish]) -> Vec<(&'a Dish, u32, String)> {
     let mut found: Vec<(&Dish, u32, String)> = Vec::new();
     let clauses = clauses(text);
     for clause in &clauses {
@@ -198,10 +193,7 @@ fn order_items(text: &str, in_stock: &[&Dish]) -> Vec<Added> {
             }
         }
     }
-    found
-        .into_iter()
-        .map(|(dish, quantity, note)| added(dish, quantity.clamp(1, 20), &note))
-        .collect()
+    found.into_iter().map(|(dish, quantity, note)| (dish, quantity.clamp(1, 20), note)).collect()
 }
 
 fn drink_for<'a>(in_stock: &[&'a Dish], mood: Mood) -> Option<&'a Dish> {
@@ -239,8 +231,9 @@ fn find_dishes_with_quantity<'a>(
         let best = menu
             .clone()
             .flat_map(|dish| {
-                let names = std::iter::once(&dish.details.name).chain(&dish.details.aliases);
-                names.map(move |name| (dish, name.to_lowercase()))
+                let d = &dish.details;
+                let names = [&d.name, &d.name_in.ms, &d.name_in.zh].into_iter().chain(&d.aliases);
+                names.filter(|n| !n.is_empty()).map(move |name| (dish, name.to_lowercase()))
             })
             .filter(|(_, term)| contains_words(&clause, term))
             .max_by_key(|(_, term)| term.len());

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CloudRain, Flame, Leaf, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
-import { ApiProblem, NetworkProblem, type BasketLine, type Dish, type Mood, type RemovedItem, type RequestKind, type Seat } from '../../api/client';
-import { useAskFor, useMenu, useNickname, useOutlet, useRemoveSoldOut, useSeat, useSendOrder, useTableOrders } from '../../api/queries';
+import { ApiProblem, NetworkProblem, type AddedItem, type BasketLine, type Dish, type Mood, type RemovedItem, type RequestKind, type Seat, type UnavailableDish, type Wanted } from '../../api/client';
+import { useAskFor, useMenu, useNickname, useOrderAgain, useOutlet, useRemoveSoldOut, useSeat, useSendOrder, useTableOrders } from '../../api/queries';
 import { useLiveStatus, useLiveUpdates } from '../../app/live';
 import { guestTexts } from '../../i18n/guest';
 import { LANGUAGES, useLanguage, useTexts } from '../../i18n';
+import { describe, firstWanted, needsChoice, priceOf } from '../../shared/choices';
 import { matchesHalalFilter } from '../../shared/dish';
+import { lineNames, localMenu } from '../../shared/localMenu';
 import { previewTotals } from '../../shared/money';
 import { readJson, writeJson } from '../../shared/storage';
 import { useLater } from '../../shared/useLater';
 import { useToast } from '../../shared/useToast';
-import { keyFor, sendEdits, useUnsent, type Added } from '../basket/basketStore';
-import CartDrawer from '../basket/CartDrawer';
+import { keyFor, sendEdits, useUnsent } from '../basket/basketStore';
+import BasketBar from '../basket/BasketBar';
 import { useBasket } from '../basket/useBasket';
 import OrderTracker from '../order-tracker/OrderTracker';
 import AskStaff from './AskStaff';
@@ -22,6 +24,7 @@ import SpotlightStrip from './SpotlightStrip';
 import { useMenuWeather, type WeatherChoice } from './weather';
 
 const loadAiWaiter = () => import('../ai-waiter/AiWaiterDrawer');
+const loadCartDrawer = () => import('../basket/CartDrawer');
 const loadCustomizeSheet = () => import('../basket/CustomizeItemSheet');
 
 const DIETARY_PILLS = [
@@ -44,6 +47,10 @@ const BEST = 'best';
 const SPECIALS = 'specials';
 
 const WEATHER_OPTIONS: WeatherChoice[] = ['live', 'hot', 'rainy', 'evening'];
+const REFUSED: Record<string, 'notEnoughToast' | 'chooseAgainToast'> = {
+  not_enough: 'notEnoughToast',
+  choose_again: 'chooseAgainToast',
+};
 const DISMISSED = 'kopi-dismissed-rounds';
 
 function WeatherMoodIcon({ mood }: { mood: Mood }) {
@@ -83,7 +90,9 @@ function TableMenu({ seat }: { seat: Seat }) {
 
   const { data: outlet } = useOutlet();
   const menuQuery = useMenu();
-  const menu = menuQuery.data;
+  const { data: storedMenu } = menuQuery;
+  const menu = useMemo(() => storedMenu && localMenu(storedMenu, language), [storedMenu, language]);
+  const named = useMemo(() => lineNames(menu), [menu]);
   const dishes = useMemo(() => menu?.dishes ?? [], [menu]);
   const categories = useMemo(
     () => [
@@ -100,21 +109,28 @@ function TableMenu({ seat }: { seat: Seat }) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [toast, showToast] = useToast(2200);
+  const namesOf = useCallback(
+    (dishes: UnavailableDish[]) =>
+      dishes.map(({ dishId, name }) => named({ dishId, name, choices: [] }).name).join(', '),
+    [named],
+  );
   const handleBasketProblem = useCallback(
     (problem: ApiProblem) => {
       if (problem.code === 'session_closed' || problem.code === 'no_guest') {
         void client.invalidateQueries({ queryKey: ['seat'] });
       } else if (problem.code === 'lines_unavailable') {
         void client.invalidateQueries({ queryKey: ['menu'] });
-        showToast(t('soldOutToast', { names: problem.lines.map((line) => line.name).join(', ') }));
+        const [first] = problem.lines;
+        showToast(t(REFUSED[first?.reason ?? ''] ?? 'soldOutToast', { names: namesOf(problem.lines) }));
       } else if (problem.code !== 'not_found') {
         // "Not found" means a friend has just sent that line. The tracker shows it.
         showToast(t('changeFailed'));
       }
     },
-    [client, showToast, t],
+    [client, showToast, t, namesOf],
   );
-  const { lines, sums, actions } = useBasket(myGuestId, handleBasketProblem);
+  const { lines: basketLines, sums, actions } = useBasket(myGuestId, handleBasketProblem);
+  const lines = useMemo(() => basketLines.map(named), [basketLines, named]);
   const { add, addOne, removeOne } = actions;
   const mine = useMemo(() => lines.filter((line) => line.isMine), [lines]);
   const whenSaved = useCallback(
@@ -122,13 +138,16 @@ function TableMenu({ seat }: { seat: Seat }) {
     [client, handleBasketProblem],
   );
   const [cartOpen, setCartOpen] = useState(false);
+  const CartDrawer = useLater(loadCartDrawer);
   const AiWaiterDrawer = useLater(loadAiWaiter);
   const CustomizeItemSheet = useLater(loadCustomizeSheet);
-  const [customizeItem, setCustomizeItem] = useState<Dish | null>(null);
+  const [customizing, setCustomizing] = useState<{ dish: Dish; fromAi: boolean } | null>(null);
+  const customizeItem = customizing?.dish;
 
   const { data: rounds = [] } = useTableOrders();
   const [dismissed, setDismissed] = useState(() => readJson<string[]>(DISMISSED, []));
   const sendOrder = useSendOrder();
+  const orderAgain = useOrderAgain();
   const removeSoldOut = useRemoveSoldOut();
   const askFor = useAskFor();
   const nickname = useNickname();
@@ -152,13 +171,25 @@ function TableMenu({ seat }: { seat: Seat }) {
   }, [weatherMenuOpen]);
 
   // Stable functions, so one tap redraws one card and not the whole menu.
-  const handleAdd = useCallback(
-    (dish: Dish) => {
-      vibrateLight();
-      add({ dishId: dish.id, name: dish.name, unitPriceSen: dish.priceSen, quantity: 1 });
+  const addLine = useCallback(
+    (dish: Dish, wanted: Wanted, quantity: number, note = '', fromAi = false) => {
+      if (!menu) return;
+      const [unitPriceSen, choices] = [priceOf(dish, wanted, menu), describe(dish, wanted, menu)];
+      add({ dishId: dish.id, name: dish.name, unitPriceSen, wanted, choices, quantity, note, fromAi });
     },
-    [add],
+    [add, menu],
   );
+  const addOrChoose = useCallback(
+    (dish: Dish, fromAi: boolean) => {
+      vibrateLight();
+      if (!menu) return;
+      if (needsChoice(dish, menu)) setCustomizing({ dish, fromAi });
+      else addLine(dish, firstWanted(dish, menu), 1, '', fromAi);
+    },
+    [menu, addLine],
+  );
+  const handleCustomize = useCallback((dish: Dish) => setCustomizing({ dish, fromAi: false }), []);
+  const handleAdd = useCallback((dish: Dish) => addOrChoose(dish, false), [addOrChoose]);
   const handleIncrement = useCallback(
     (dishId: string) => {
       vibrateLight();
@@ -174,21 +205,28 @@ function TableMenu({ seat }: { seat: Seat }) {
     [removeOne],
   );
 
-  function handleSaveCustomization(dish: Dish, quantity: number, note: string, separate: boolean) {
+  function handleSaveCustomization(
+    dish: Dish,
+    quantity: number,
+    note: string,
+    wanted: Wanted,
+    separate: boolean,
+  ) {
+    if (!menu) return;
     vibrateLight();
     const line = mine.findLast((other) => other.dishId === dish.id);
     if (line && !separate) {
-      actions.update(line.id, { quantity, note });
+      const [unitPriceSen, choices] = [priceOf(dish, wanted, menu), describe(dish, wanted, menu)];
+      actions.update(line.id, { quantity, note, wanted, unitPriceSen, choices });
       actions.tidy();
-    } else {
-      add({ dishId: dish.id, name: dish.name, unitPriceSen: dish.priceSen, quantity, note });
-    }
+    } else addLine(dish, wanted, quantity, note, customizing?.fromAi);
   }
 
-  function handleAddItemsFromAi(items: Added[]) {
+  function handleAddItemsFromAi(items: Pick<AddedItem, 'dishId' | 'quantity' | 'note'>[]) {
     vibrateLight();
-    for (const { dishId, name, unitPriceSen, quantity, note } of items) {
-      add({ dishId, name, unitPriceSen, quantity, note, fromAi: true });
+    for (const { dishId, quantity, note } of items) {
+      const dish = dishes.find((other) => other.id === dishId);
+      if (dish && menu) addLine(dish, firstWanted(dish, menu), quantity, note, true);
     }
     const count = items.reduce((sum, item) => sum + item.quantity, 0);
     showToast(t(count === 1 ? 'addedToast' : 'addedToastMany', { count }));
@@ -208,17 +246,19 @@ function TableMenu({ seat }: { seat: Seat }) {
     }
     return counts;
   }, [mine]);
-  const noteOf = (dishId: string) => mine.findLast((line) => line.dishId === dishId)?.note ?? '';
+  const latestOf = (dishId: string) => mine.findLast((line) => line.dishId === dishId);
 
   const preview = (some: BasketLine[]) => {
     const taxClass = new Map(dishes.map((dish) => [dish.id, dish.taxClass]));
     return previewTotals(
       some
-        .filter((line) => line.isAvailable)
+        .filter((line) => !line.problem)
         .map((line) => ({ ...line, taxClass: taxClass.get(line.dishId) ?? 'fnb' })),
       outlet,
     );
   };
+
+  const totals = sums?.totals ?? preview(lines);
 
   async function handleSend(wanted: BasketLine[]) {
     if (wanted.length === 0 || sendOrder.isPending) return;
@@ -244,11 +284,33 @@ function TableMenu({ seat }: { seat: Seat }) {
           else if (error.code === 'basket_already_sent') {
             setCartOpen(false);
             showToast(t('alreadySent'));
+          } else if (error.code === 'ordering_paused') {
+            // The basket says so itself, once it knows.
+            void client.invalidateQueries({ queryKey: ['outlet'] });
           } else if (error.status < 500 && error.code !== 'slow_down') handleBasketProblem(error);
           else showToast(t('sendFailed'));
         },
       },
     );
+  }
+
+  function handleOrderAgain(id: string) {
+    if (orderAgain.isPending) return;
+    vibrateLight();
+    orderAgain.mutate(id, {
+      onSuccess: ({ added, leftOut, newPrices }) => {
+        const parts = [
+          ...(added > 0 ? [t('againToast')] : []),
+          ...(leftOut.length > 0 ? [t('againLeftOut', { names: namesOf(leftOut) })] : []),
+          ...(newPrices.length > 0
+            ? [t('againNewPrice', { names: newPrices.map(({ name }) => name).join(', ') })]
+            : []),
+        ];
+        showToast(parts.join(' '));
+        if (added > 0) setCartOpen(true);
+      },
+      onError: () => showToast(t('changeFailed')),
+    });
   }
 
   function handleAsk(kind: RequestKind) {
@@ -400,6 +462,7 @@ function TableMenu({ seat }: { seat: Seat }) {
           <OrderTracker
             orders={trackedRounds}
             onDismiss={handleDismiss}
+            onOrderAgain={handleOrderAgain}
           />
         )}
 
@@ -546,11 +609,11 @@ function TableMenu({ seat }: { seat: Seat }) {
                 key={item.id}
                 item={item}
                 quantity={quantities.get(item.id) ?? 0}
-                note={noteOf(item.id)}
+                note={latestOf(item.id)?.note ?? ''}
                 onAdd={handleAdd}
                 onIncrement={handleIncrement}
                 onDecrement={handleDecrement}
-                onCustomize={setCustomizeItem}
+                onCustomize={handleCustomize}
               />
             ))}
           </div>
@@ -571,43 +634,51 @@ function TableMenu({ seat }: { seat: Seat }) {
       )}
 
       {/* Secondary Customize / Add Note Bottom Sheet */}
-      {customizeItem && CustomizeItemSheet && (
+      {customizeItem && menu && CustomizeItemSheet && (
         <CustomizeItemSheet
           key={customizeItem.id}
           item={customizeItem}
-          quantity={mine.findLast((line) => line.dishId === customizeItem.id)?.quantity ?? 0}
-          note={noteOf(customizeItem.id)}
-          onClose={() => setCustomizeItem(null)}
-          onSave={(quantity, note, separate) =>
-            handleSaveCustomization(customizeItem, quantity, note, separate)
+          book={menu}
+          line={latestOf(customizeItem.id)}
+          onClose={() => setCustomizing(null)}
+          onSave={(quantity, note, wanted, separate) =>
+            handleSaveCustomization(customizeItem, quantity, note, wanted, separate)
           }
         />
       )}
 
       {/* Unmistakable Bottom View Basket Bar & Drawer */}
-      <CartDrawer
-        isOpen={cartOpen}
-        onOpen={() => setCartOpen(true)}
-        onClose={() => setCartOpen(false)}
-        lines={lines}
-        phones={seat.guests}
-        myId={myGuestId}
-        totals={sums?.totals ?? preview(lines)}
-        myTotals={sums?.myTotals ?? preview(mine)}
-        serviceChargeBp={outlet?.serviceChargeBp ?? 0}
+      <BasketBar
+        totalCount={lines.reduce((sum, line) => sum + line.quantity, 0)}
+        totalSen={totals.totalSen}
         tableLabel={tableLabel}
-        submitting={sendOrder.isPending}
-        onChangeQuantity={(id, by) => {
-          vibrateLight();
-          actions.changeQuantity(id, by);
-        }}
-        onRemove={(id) => actions.remove(id)}
-        onNoteChange={(id, note) => actions.update(id, { note })}
-        onNoteDone={actions.tidy}
-        onRemoveSoldOut={() => removeSoldOut.mutate()}
-        onNickname={(name) => nickname.mutate(name)}
-        onSend={(wanted) => void handleSend(wanted)}
+        onOpen={() => setCartOpen(true)}
       />
+      {cartOpen && CartDrawer && (
+        <CartDrawer
+          onClose={() => setCartOpen(false)}
+          lines={lines}
+          phones={seat.guests}
+          myId={myGuestId}
+          totals={totals}
+          myTotals={sums?.myTotals ?? preview(mine)}
+          serviceChargeBp={outlet?.serviceChargeBp ?? 0}
+          wait={sums?.wait}
+          isPaused={outlet?.service.mode === 'paused'}
+          tableLabel={tableLabel}
+          submitting={sendOrder.isPending}
+          onChangeQuantity={(id, by) => {
+            vibrateLight();
+            actions.changeQuantity(id, by);
+          }}
+          onRemove={(id) => actions.remove(id)}
+          onNoteChange={(id, note) => actions.update(id, { note })}
+          onNoteDone={actions.tidy}
+          onRemoveSoldOut={() => removeSoldOut.mutate()}
+          onNickname={(name) => nickname.mutate(name)}
+          onSend={(wanted) => void handleSend(wanted)}
+        />
+      )}
 
       {/* Floating AI Waiter Pill (anchored above View Basket bar) */}
       {AiWaiterDrawer && (
@@ -619,6 +690,7 @@ function TableMenu({ seat }: { seat: Seat }) {
           basket={mine}
           whenSaved={whenSaved}
           onAddItems={handleAddItemsFromAi}
+          onAddCard={(dish) => addOrChoose(dish, true)}
           onRemoveItems={handleRemoveItemsFromAi}
           onOpenCart={() => setCartOpen(true)}
         />

@@ -20,15 +20,17 @@ const POLL_MS = 15_000;
 const LONGEST_WAIT_MS = 30_000;
 
 const KEYS: Record<string, string[]> = {
-  'round.sent': ['rounds', 'basket', 'tables'],
-  'round.changed': ['rounds', 'tables'],
+  // The menu too: it counts portions.
+  'round.sent': ['rounds', 'basket', 'tables', 'menu'],
+  'round.changed': ['rounds', 'tables', 'kitchen'],
   'basket.changed': ['basket'],
   'session.changed': ['seat', 'rounds'],
   'request.changed': ['seat', 'tables'],
   'tables.changed': ['tables', 'rounds'],
   'menu.changed': ['menu', 'basket'],
+  'service.changed': ['outlet', 'basket'],
   'staff.changed': ['door', 'people', 'devices'],
-  'settings.changed': ['outlet', 'basket', 'settings', 'rounds', 'tables', 'weather'],
+  'settings.changed': ['outlet', 'basket', 'settings', 'rounds', 'tables', 'weather', 'kitchen'],
 };
 
 /**

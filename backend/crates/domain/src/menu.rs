@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 
 use crate::{
-    CategoryId, DishId, DomainError, MoneySen, OutletId, RepoError,
+    BusinessDate, CategoryId, DishId, DomainError, GroupId, MoneySen, OutletId, RepoError,
+    StationId,
+    choices::{Choice, ComboSlot, OptionGroup, Translated, checked_sizes},
     text::{limited, required, unique_list},
 };
 
@@ -63,6 +65,7 @@ text_enum!(
 pub struct Category {
     pub id: CategoryId,
     pub name: String,
+    pub name_in: Translated,
     pub position: i32,
 }
 
@@ -71,8 +74,19 @@ pub struct Category {
 pub struct DishDraft {
     pub category: CategoryId,
     pub name: String,
+    pub name_in: Translated,
     pub description: String,
+    pub description_in: Translated,
+    /// With sizes, their lowest price.
     pub price: MoneySen,
+    /// Empty when there is only one.
+    pub sizes: Vec<Choice>,
+    /// The option groups it uses, in the order diners see them.
+    pub groups: Vec<GroupId>,
+    /// Not empty for a combo: one price for several dishes.
+    pub combo: Vec<ComboSlot>,
+    /// Who makes it. `None` is the kitchen.
+    pub station: Option<StationId>,
     pub prep_minutes: i32,
     pub tags: Vec<String>,
     pub aliases: Vec<String>,
@@ -100,6 +114,11 @@ pub struct Dish {
     /// The ID in the old system, kept so imports can be repeated and traced.
     pub legacy_id: Option<String>,
     pub details: DishDraft,
+    /// The groups named in `details`, as they are now. Saving a dish doesn't
+    /// change them.
+    pub groups: Vec<OptionGroup>,
+    /// Today's count, if somebody set one.
+    pub portions_left: Option<u32>,
     pub position: i64,
     pub version: i32,
 }
@@ -111,7 +130,15 @@ impl Dish {
         position: i64,
         draft: DishDraft,
     ) -> Result<Self, DomainError> {
-        Ok(Self { id, legacy_id, details: draft.checked()?, position, version: 1 })
+        Ok(Self {
+            id,
+            legacy_id,
+            details: draft.checked()?,
+            groups: vec![],
+            portions_left: None,
+            position,
+            version: 1,
+        })
     }
 
     /// The same dish with new details, at the version it was read at.
@@ -122,6 +149,38 @@ impl Dish {
 
 impl DishDraft {
     pub const MAX_PRICE: MoneySen = MoneySen::new(10_000_000);
+
+    /// A plain dish: one size, nothing to choose, and nothing recorded about
+    /// allergens or halal.
+    pub fn new(category: CategoryId, name: &str, price: MoneySen) -> Self {
+        Self {
+            category,
+            name: name.into(),
+            name_in: Translated::default(),
+            description: String::new(),
+            description_in: Translated::default(),
+            price,
+            sizes: vec![],
+            groups: vec![],
+            combo: vec![],
+            station: None,
+            prep_minutes: 10,
+            tags: vec![],
+            aliases: vec![],
+            note_chips: vec![],
+            remarks: String::new(),
+            allergens: None,
+            halal: HalalStatus::Unspecified,
+            tax_class: TaxClass::Fnb,
+            moods: vec![],
+            photo_url: None,
+            icon: "fries".into(),
+            tint: ("#F6E1C8".into(), "#E9B996".into()),
+            is_best_seller: false,
+            is_today_special: false,
+            is_available: true,
+        }
+    }
 
     fn checked(self) -> Result<Self, DomainError> {
         if self.price < MoneySen::ZERO || self.price > Self::MAX_PRICE {
@@ -143,9 +202,30 @@ impl DishDraft {
         }
         let mut moods = self.moods;
         moods.dedup();
+        let sizes = checked_sizes(self.sizes)?;
+        let mut groups = self.groups;
+        let mut seen = std::collections::HashSet::new();
+        groups.retain(|group| seen.insert(*group));
+        if groups.len() > 10 {
+            return Err(DomainError::TooMany { field: "groups", max: 10 });
+        }
+        if self.combo.len() > ComboSlot::MAX {
+            return Err(DomainError::TooMany { field: "combo", max: ComboSlot::MAX });
+        }
+        // "One price" is what makes it a combo.
+        if !self.combo.is_empty() && !sizes.is_empty() {
+            return Err(DomainError::Invalid { field: "combo" });
+        }
+        let combo = self.combo.into_iter().map(ComboSlot::checked).collect::<Result<_, _>>()?;
         Ok(Self {
             name: required("name", &self.name, 120)?,
+            name_in: self.name_in.checked("name", 120)?,
             description: limited("description", &self.description, 1_000)?,
+            description_in: self.description_in.checked("description", 1_000)?,
+            price: sizes.iter().map(|size| size.price).min().unwrap_or(self.price),
+            sizes,
+            groups,
+            combo,
             tags: unique_list("tags", &self.tags, 10, 40)?,
             aliases: unique_list("aliases", &self.aliases, 20, 60)?,
             note_chips: unique_list("note_chips", &self.note_chips, 12, 40)?,
@@ -190,6 +270,7 @@ pub trait MenuRepository: Send + Sync {
         outlet: OutletId,
         id: CategoryId,
         name: &str,
+        name_in: &Translated,
     ) -> Result<(), RepoError>;
     /// Every dish that isn't archived, in menu order.
     async fn dishes(&self, outlet: OutletId) -> Result<Vec<Dish>, RepoError>;
@@ -207,6 +288,43 @@ pub trait MenuRepository: Send + Sync {
         available: bool,
     ) -> Result<(), RepoError>;
     async fn archive_dish(&self, outlet: OutletId, id: DishId) -> Result<(), RepoError>;
+    /// Puts dishes of a station that is going away back in the kitchen.
+    async fn leave_station(&self, outlet: OutletId, station: StationId) -> Result<(), RepoError>;
+    async fn groups(&self, outlet: OutletId) -> Result<Vec<OptionGroup>, RepoError>;
+    async fn insert_group(&self, outlet: OutletId, group: &OptionGroup) -> Result<(), RepoError>;
+    /// Version-checked.
+    async fn save_group(&self, group: &OptionGroup) -> Result<(), RepoError>;
+    /// Dishes that use it stop doing so.
+    async fn archive_group(&self, outlet: OutletId, id: GroupId) -> Result<(), RepoError>;
+    /// Only dishes with a count for that day.
+    async fn portions(
+        &self,
+        outlet: OutletId,
+        on: BusinessDate,
+    ) -> Result<Vec<(DishId, u32)>, RepoError>;
+    /// `None` takes the count away.
+    async fn set_portions(
+        &self,
+        outlet: OutletId,
+        dish: DishId,
+        on: BusinessDate,
+        left: Option<u32>,
+    ) -> Result<(), RepoError>;
+    /// False when fewer than `quantity` are left. One guarded update, so two
+    /// orders can't both take the last one.
+    async fn take_portions(
+        &self,
+        dish: DishId,
+        on: BusinessDate,
+        quantity: u32,
+    ) -> Result<bool, RepoError>;
+    /// Does nothing when the count was taken away meanwhile.
+    async fn return_portions(
+        &self,
+        dish: DishId,
+        on: BusinessDate,
+        quantity: u32,
+    ) -> Result<(), RepoError>;
     /// Marks every cached copy of the menu as old.
     async fn bump_version(&self, outlet: OutletId) -> Result<i64, RepoError>;
 }
@@ -215,28 +333,8 @@ pub trait MenuRepository: Send + Sync {
 pub(crate) mod tests {
     use super::*;
 
-    pub(crate) fn draft(name: &str, price: i64) -> DishDraft {
-        DishDraft {
-            category: CategoryId::generate(),
-            name: name.into(),
-            description: String::new(),
-            price: MoneySen::new(price),
-            prep_minutes: 10,
-            tags: vec![],
-            aliases: vec![],
-            note_chips: vec![],
-            remarks: String::new(),
-            allergens: None,
-            halal: HalalStatus::Unspecified,
-            tax_class: TaxClass::Fnb,
-            moods: vec![],
-            photo_url: None,
-            icon: "fries".into(),
-            tint: ("#F6E1C8".into(), "#E9B996".into()),
-            is_best_seller: false,
-            is_today_special: false,
-            is_available: true,
-        }
+    fn draft(name: &str, price: i64) -> DishDraft {
+        DishDraft::new(CategoryId::generate(), name, MoneySen::new(price))
     }
 
     pub(crate) fn dish(name: &str, price: i64) -> Dish {

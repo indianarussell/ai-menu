@@ -2,7 +2,7 @@
 
 For the restaurant owner and for testers. It says what the system must do. How it is built is in [02-SDD.md](02-SDD.md).
 
-Status: approved for building. B0 to B3 are built (31 December 2026).
+Status: approved for building. B0 to B4 are built (1 January 2027).
 
 **How to read a requirement.** Each has an ID, the release and build step it lands in, the rule, and one or more checks written as *Given / When / Then*. R1 is the first product; R2 and R3 follow. "B", "C", "D" and "P" are build steps.
 
@@ -26,6 +26,8 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | 12 | The permission table covers voiding a whole order after it is accepted, but not taking one dish off it. | Only cancelling a whole accepted order needs a manager. Taking a dish off doesn't, but the last dish can't be taken off, and the activity log keeps what was there before and who changed it. |
 | 13 | The first owner needs an account before anyone can make accounts. | Whoever runs the server makes a code that works once, for an hour. The first device that uses it creates the owner. |
 | 14 | A phone in the basket's old version would be refused each time a friend added something. | Sending names the lines the phone was showing. Lines a friend adds a moment later stay in the basket. |
+| 15 | The brief has portions left and sold out as two things, and doesn't say how they meet. | At zero the dish shows as sold out. "Mark In Stock" or a new count brings it back. |
+| 16 | A set could contain a dish that asks for a choice of its own, and nobody would ask the diner. | Such a dish can't be part of a set. Sets can't contain sets. |
 
 ### 1.1 Changes to the build order
 
@@ -34,6 +36,7 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | B1 | Old orders import with a payment method, but payments arrive in B5 | The payments table is created in B1 and only the import writes to it. Sales reports leave those rows out. |
 | B1 | Staff accounts arrive in B2 | One shared counter key opened the staff screens. B2 removed it. |
 | B1 | The AI limit is per guest session, but sessions arrive in B3 | B1 gives each phone a random cookie and limits by that. B3 replaced it with the cookie a phone gets when it scans. |
+| B4, P1 | Voids and kitchen tickets also print, but the print program is step P1 | In B4 the kitchen reads tickets and voids on its screen. P1 prints the same tickets. |
 | B3, B4 | A table can't close until billing exists in B5 | Staff get a temporary "Close table" button. B5 removes it. |
 | P1 | The "printing is offline" warning depends on an open shift, and shifts arrive in B5 | Until B5 the warning shows whenever the print agent has been silent for 90 s. |
 
@@ -174,13 +177,15 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 **FR-MENU-01 · R1, B1 · Menu data.** Dishes have a category, price, photo, description, preparation time, tags and tax class. Categories come from the owner's settings.
 - Given the owner renames "Sides", then the diner's category buttons follow within 2 s.
 
-**FR-MENU-02 · R1, B4 · Variants.** A dish may have sizes with their own prices. The card then shows "from RM x", using the lowest price in stock.
+**FR-MENU-02 · R1, B4 · Variants.** A dish may have sizes with their own prices. The card then shows "from RM x", using the lowest price in stock. The chosen size and its price are kept on the order.
+- Given the chosen size sells out while it is in a basket, then the line says so and nothing is ordered.
 
 **FR-MENU-03 · R1, B4 · Modifier groups.** A group has a minimum and maximum number of choices, free or priced. A dish with a required group opens the customise sheet; other dishes still add in one tap.
 - Given "Choose your egg" is required, when the diner taps + Add, then the sheet opens and Add stays off until an egg is chosen.
 - Given "Add fried egg +RM 2.00" is ticked, then the line costs RM 2.00 more on the basket, the ticket total and the bill.
 
-**FR-MENU-04 · R1, B4 · Combos.** A combo has one price and a fixed set of slots. Each part goes to its own kitchen station.
+**FR-MENU-04 · R1, B4 · Combos.** A combo has one price and a fixed set of slots. Each part goes to its own kitchen station. Its tax class is its own.
+- Given a set with a main and a drink, when it is accepted, then the kitchen and the bar each get their part, marked with the name of the set.
 
 **FR-MENU-05 · R1, B1 · Halal status and allergens.** Halal status is *certified*, *Muslim-friendly*, *non-halal* or *not recorded*, set by staff. New and imported dishes are *not recorded*. Allergens are typed as a list. "We have checked this dish" separates *none* from *not recorded*.
 - Given a dish that is *not recorded*, then it never appears under the "Halal/No Pork" filter, whatever its description says.
@@ -190,11 +195,11 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 - Given one person edits a price while another marks the dish sold out, then both changes are kept.
 - Given a basket with a dish that just sold out, when the diner sends it, then nothing is ordered, the dish is named, and the basket offers to remove it.
 
-**FR-MENU-07 · R1, B4 · Portions left.** Optional count per dish. Diners see "3 left" at 5 or fewer. It clears at the start of each business day.
+**FR-MENU-07 · R1, B4 · Portions left.** Optional count per dish. Diners see "3 left" at 5 or fewer. It clears at the start of each business day. Parts of a set count too.
 - Given 5 portions, when 20 phones order one each at the same moment, then exactly 5 succeed.
 - Given a round is cancelled before cooking starts, then its portions return. After cooking starts they don't.
 
-**FR-MENU-08 · R1, B1 and B4 · Three languages.** English, Bahasa Melayu and Simplified Chinese. Interface text comes in B1 and dish text in B4. Missing text shows in English. A native speaker checks the wording before launch.
+**FR-MENU-08 · R1, B1 and B4 · Three languages.** English, Bahasa Melayu and Simplified Chinese. Interface text comes in B1 and dish text in B4. Missing text shows in English. Kitchen tickets use one language, set by the owner. A native speaker checks the wording before launch.
 
 **FR-MENU-09 · R1, B1 · Archive and photos.** Deleting a dish hides it; past orders keep its name and price. Photos are resized in the browser to 320 and 640 pixels wide and kept outside the database. The sample photos are all under 80 kB.
 - Given a dish with past orders, when it is deleted, then those orders and their totals are unchanged and can still be edited.
@@ -245,23 +250,24 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 **FR-ORD-10 · R1, B1 · The diner sees every round.** The tracker shows all rounds in the session and survives a refresh. B1 finds them by a private cookie on the phone; B3 loads them from the session.
 
 **FR-ORD-11 · R1, B4 · Order again.** Copies a past round into the basket after checking price, stock and required choices, and says what changed. It never orders by itself.
+- Given one dish is sold out and another costs more, when the diner taps Order again, then the rest is in the basket, the missing dish is named, and so is the one with a new price.
 
 ### 4.5 Kitchen: FR-KDS
 
 **FR-KDS-01 · R1, B4 · One ticket per station.**
 - Given a round with one drink and two mains, when it is confirmed, then the bar and the hot kitchen each get one ticket, and the round is Ready only when both are.
 
-**FR-KDS-02 · R1, B4 · Kitchen screen.** Large text, no prices, filter by station, time since ordering, chime on a new ticket, Rush shown first.
+**FR-KDS-02 · R1, B4 · Kitchen screen.** Large text, no prices, filter by station, time since ordering, chime on a new ticket, Rush shown first. Each device remembers its station. The time turns orange after 15 minutes.
 
 **FR-KDS-03 · R1, B4 · With or without a kitchen screen.** See decision 3.
 - Given `Kitchen uses a screen` is off, when a waiter taps Accept & Prepare, then the round is Preparing.
 - Given it is on, when the waiter taps Accept, then the round is Confirmed and waits for the kitchen to start it.
 
-**FR-KDS-04 · R1, B4 · Void after confirming.** The kitchen sees the line crossed out with the reason, and a void slip prints.
+**FR-KDS-04 · R1, B4 · Void after confirming.** The kitchen sees the line crossed out, and a cancelled order with its reason until somebody taps "Seen". A void slip prints from P1.
 
-**FR-KDS-05 · R1, B4 · Busy mode.** Normal, Busy (adds minutes to waits) or Paused (diners browse but can't send). Busy and Paused end by themselves after the chosen time. Staff can always order.
+**FR-KDS-05 · R1, B4 · Busy mode.** Normal, Busy (adds minutes to waits) or Paused (diners browse but can't send; their basket stays). Busy and Paused end by themselves after the chosen time. Staff can always order.
 
-**FR-KDS-06 · R1, B4 · Estimated wait.** Shown as a range rounded to 5 minutes, such as "15 to 20 min", and labelled an estimate.
+**FR-KDS-06 · R1, B4 · Estimated wait.** Shown as a range rounded to 5 minutes, such as "15 to 20 min", and labelled an estimate. It counts each dish's preparation time, what its station still has to make (four orders side by side), and busy mode.
 
 **FR-KDS-07 · R1, B1 · Existing counter features stay.** Chime, elapsed time, orange highlight after 5 minutes unaccepted, new-order banner.
 
@@ -365,7 +371,7 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 
 **FR-AI-07 · R1, B1 · Record suggestions.** Shown, added and ordered, so the R2 report has history. No diner's name or message text is kept.
 
-**FR-AI-08 · R1, B4 · Language.** Replies in the language the diner chose.
+**FR-AI-08 · R1, B4 · Language.** Replies in the language the diner chose. A dish that needs a choice is offered as a card, never added by itself. The built-in rules answer in all three languages, but understand questions best in English.
 
 ### 4.9 Reports and audit: FR-RPT
 
@@ -451,7 +457,7 @@ Problems 1 to 18 are from the brief. 19 and 20 were found while reading the code
 | 6 | Halal is guessed from words | FR-MENU-05, FR-AI-04 | B1 | `vitest: only recorded dishes match the halal filter`, `domain: never_claims_halal_or_safe` |
 | 7 | Any status can become any other | FR-ORD-05 | B1 | `domain: round_transition_table` (every pair) |
 | 8 | Editing re-prices the whole order | FR-ORD-04 | B1 | `api: edit_keeps_original_prices_even_after_the_dish_is_deleted` |
-| 9 | Paid add-ons are never charged | FR-MENU-03 | B1, B4 | B1: `live: a chip that promises a price` is refused. B4: `domain: modifier_price_reaches_total` |
+| 9 | Paid add-ons are never charged | FR-MENU-03 | B1, B4 | B1: `live: a chip that promises a price` is refused. B4: `domain: modifier_price_reaches_total`, `api: an_option_costs_the_same_in_the_basket_the_order_and_the_total` |
 | 10 | Photos live inside menu rows | FR-MENU-09 | B1 | `api: photos_go_to_storage_and_never_into_the_menu` |
 | 11 | Sample photos total 4.9 MB | FR-MENU-09 | B1 | All six samples are 80 kB or less, in two sizes |
 | 12 | A retry creates a second order | FR-ORD-03 | B1 | `api: same_key_returns_same_order` |
@@ -504,3 +510,21 @@ The diner's screens are the same to the pixel.
 | Approval | It no longer appears for taking a dish off | Decision 12 |
 | Outlet settings | A fourth tab, "Tables", and two switches: who opens a table, and the cleaning step | FR-TBL-01, 04 |
 | New | Three messages for a phone without a table; the floor plan; a table's page with take order, move, merge, split and close; QR cards to print; setting up zones and tables | FR-TBL |
+
+## 10. What looks different after B4
+
+The menu, basket and pop-ups look as before for a dish without sizes, options or a count.
+
+| Screen | Change | Why |
+|---|---|---|
+| Menu card, Best Sellers strip | "from RM x" when sizes differ in price; "3 left" from five down | FR-MENU-02, 07 |
+| Customise sheet | Sizes, options and the parts of a set above the quick preferences. The button names what is still to choose | FR-MENU-03, 04 |
+| Basket | The choices under each dish; the estimated wait, or why the order can't be sent, above the button | FR-KDS-05, 06 |
+| Order status | The remaining wait, and "Order again" once the food is ready | FR-KDS-06, FR-ORD-11 |
+| Menu in Malay or Chinese | Dishes, options and categories too, where the owner has translated them | FR-MENU-08 |
+| Order board | A pill with the kitchen's pace (Normal, Busy, Paused). "Kitchen Screen" when it is switched on. A lightning button for Rush beside ✕, and a Rush mark. Choices under each dish. On a phone the top bar is one line taller | FR-KDS-02, 05 |
+| Edit an order, take an order | Choices for each dish, with "Change choices" | FR-MENU-03 |
+| Menu Manager | An "Options" button, and a # button for the portions | FR-MENU-03, 07 |
+| Food editor | Three cards at the end: sizes, options and station; set meal; Malay and Chinese | FR-MENU-02 to 04, 08 |
+| Outlet settings | "Kitchen", "Stations", and two boxes for translations under each category | FR-KDS-01, 03 |
+| New | The kitchen screen at `/kitchen` | FR-KDS-02 |
