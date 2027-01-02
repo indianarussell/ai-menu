@@ -24,3 +24,4 @@ backend/photos
 
 # Backups made on the server
 deploy/backups
+print-agent/src-tauri/gen

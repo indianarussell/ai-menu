@@ -40,7 +40,11 @@ function Entry({ entry, nameOf }: { entry: AuditEntry; nameOf: (id: string) => s
         </time>
       </div>
       <p className="text-[12px] text-muted">
-        {entry.staffId ? nameOf(entry.staffId) : entry.deviceId ? '' : t('bySetup')}
+        {entry.staffId
+          ? nameOf(entry.staffId)
+          : entry.deviceId || entry.after.computer
+            ? ''
+            : t('bySetup')}
         {entry.approverId && ` · ${t('approvedBy', { name: nameOf(entry.approverId) })}`}
       </p>
       {Object.keys(entry.after).length > 0 && (

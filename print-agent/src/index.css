@@ -1,0 +1,9 @@
+@import "../../frontend/src/index.css";
+@source "../../frontend/src/features/staff";
+
+/* The same two fonts as the main app, but from this computer: it has to look
+   right without internet too. */
+@theme {
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Segoe UI", sans-serif;
+}

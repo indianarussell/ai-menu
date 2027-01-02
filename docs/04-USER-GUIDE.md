@@ -1,6 +1,6 @@
 # User guide: Kopi & Hearth
 
-> **Parts written so far:** staff sign-in, tables and QR codes, ordering, the AI Waiter, the order board, the kitchen screen, bills and payments, the cashier's shift, reports, dishes with sizes, options and sets, staff and outlet settings. The other parts are listed with the build step that brings them. Printed tickets and receipts come in steps P1 and P2.
+> **Parts written so far:** staff sign-in, tables and QR codes, ordering, the AI Waiter, the order board, the kitchen screen, printed kitchen slips, bills and payments, the cashier's shift, reports, dishes with sizes, options and sets, staff and outlet settings. The other parts are listed with the build step that brings them. Printed receipts come in step P2.
 
 **Who it is for.** Restaurant owners and staff. No technical words. Each part makes sense by itself, so it can be printed and put on the wall. The pictures use the sample menu.
 
@@ -298,7 +298,7 @@ Older reports are at the bottom of the same page.
 
 ## 5. For the kitchen
 
-The kitchen can use a screen of its own. The owner switches it on (7.3). Without it, the counter moves every order along, as in 3.2.
+The kitchen can use a screen of its own, printed slips (section 6), or both. The owner switches the screen on (7.3). Without it, the counter moves every order along, as in 3.2.
 
 ### 5.1 The kitchen screen
 
@@ -348,12 +348,76 @@ Busy and Paused end by themselves after the time you choose, so nobody can forge
 
 ## 6. Printers
 
-| Topic | Written in |
+Kitchen slips print by themselves when the counter accepts an order. A small program, **Kopi Print**, runs on one computer in the restaurant and sends them to the printers. Receipts come in step P2.
+
+### 6.1 Read a slip
+
+![An order, a change and a cancelled order](images/slips.png)
+
+| You see | Meaning |
 |---|---|
-| Install the print app and connect it with the 8-character code | P2 |
-| Add a printer and test it | P2 |
-| Green, amber and red: what to do for each | P1 |
-| Change the paper. Print a ticket again | P1 |
+| **RUSH** | Make this first |
+| **ORDER CHANGED** | Only what is different. Keep the first slip |
+| **NEW** under a dish | It wasn't on the first slip |
+| **CHANGED · was 1 ×** | Make the new number in all, not that many more |
+| A dish crossed out | Don't make it |
+| **CANCELLED** | Stop. The reason is at the bottom |
+| **POSSIBLE DUPLICATE** | The printer stopped the first time. Look for a slip with the same order number before you cook |
+| **FOR: KITCHEN** | It came out of another printer because the kitchen's doesn't work. Take it there |
+| **COPY** | Somebody printed it again. Don't cook twice |
+
+Two things don't print: an order marked **Rush** after its slip came out, and a party that moves to another table. Tell the kitchen.
+
+### 6.2 Connect the computer (owner, once)
+
+The person who installs the system puts Kopi Print on the computer. Then:
+
+1. On the order board, tap **Settings → Printing → Connect a Computer**. An address and a code appear. The code works once, for 10 minutes.
+2. In Kopi Print, type both and press **Connect**.
+
+![The first screen, and a new printer](images/print-connect.png)
+
+### 6.3 Add a printer
+
+1. In Kopi Print, open **Printers** and press **Add a Printer**.
+2. Press **Find Printers** and tap the address that appears. None? Check that the printer is on and on the same network.
+3. Choose the paper: 80 mm is the wide one.
+4. A manager chooses their name and types their PIN.
+5. Press **Test Print**. Can you read all three languages on it?
+
+The first printer becomes the kitchen's. For more, the owner opens **Settings → Printing** and chooses **What Prints Where**: one for each station, and a **Backup** for when another fails. Ask the person who set up your network to give each printer a fixed address, or it may get lost after a power cut.
+
+![What prints where](images/printing.png)
+
+### 6.4 The three colours
+
+Kopi Print shows one colour, also in its small icon beside the clock. You can close its window; it keeps printing. **Don't shut down the computer or let it sleep during opening hours.**
+
+![Everything prints, and a printer without paper](images/print-status.png)
+
+| Colour | What to do |
+|---|---|
+| Green | Nothing. "Ready for opening time" is also fine: it wakes up when a shift opens |
+| Amber | Read the sentence: no printer yet, or still connecting |
+| Red | Read the sentence and do what it says. New slips don't come out until it is green |
+
+**Status not available** means that the printer can't say how it is. It prints, but nobody is warned when the paper runs out, so look at the roll yourself.
+
+### 6.5 Change the paper
+
+1. Open the cover. Take out the empty roll.
+2. Put in the new one so that the paper comes **from below**, towards you.
+3. Pull out a few centimetres and close the cover until it clicks.
+4. Kopi Print turns green within half a minute.
+
+Does a test print come out blank? The roll is upside down.
+
+### 6.6 Print a slip again
+
+- **On the order board:** tap the small printer on the order.
+- **In Kopi Print:** open **Jobs** and press **Print Again**. **Preview** shows it on the screen first.
+
+Both say **COPY**, and the activity log keeps who did it.
 
 ## 7. For the owner
 
@@ -490,6 +554,7 @@ The **Net Sales Today** card on the order board is the same number for today.
 - [ ] Yesterday's sold-out dishes are back in stock, or marked sold out again
 - [ ] Portions are set for dishes that run out (5.2)
 - [ ] The change is counted and the shift is open (4.1)
+- [ ] Kopi Print is green, and each printer has enough paper
 - [ ] One test scan of a table's code shows the menu
 
 ### 8.2 Closing
@@ -508,7 +573,6 @@ Each answer starts with what to do first, and ends with who to call.
 | Topic | Written in |
 |---|---|
 | The internet is down | B6 |
-| The printer isn't printing | P1 |
 
 ### 9.1 Someone forgot their PIN
 
@@ -544,6 +608,25 @@ Each answer starts with what to do first, and ends with who to call.
 ### 9.5 "Open a shift before you take or give back money"
 
 Nobody has opened a shift, or the last one is already counted. Tap **Shift** and open one (4.1).
+
+### 9.6 The printer isn't printing
+
+**Orders are safe.** Everything is on the order board, also when no slip comes out. Use the kitchen screen, or call out new orders, until it works.
+
+![A slip that didn't print, on the order board](images/print-trouble.png)
+
+1. Look at the red box on the order board, or at Kopi Print. It names the printer and the trouble.
+
+   | It says | Do this |
+   |---|---|
+   | Out of paper | Change the roll (6.5) |
+   | Cover is open | Close it until it clicks |
+   | Off or not connected | Switch it on. Check both ends of its cable |
+   | Needs a look | Switch it off and on. Look for paper in the cutter |
+   | Printing is offline | The computer is off, asleep or without internet. Wake it and open Kopi Print |
+
+2. Each slip that didn't print is listed. Tap **Print Again**, or **Done** if the kitchen knows already. Slips older than 10 minutes wait for you on purpose, so the kitchen isn't buried in old orders.
+3. Still red after 5 minutes? Call the person who installed the system, and tell them the sentence on the screen.
 
 ## 10. Questions and short glossary
 

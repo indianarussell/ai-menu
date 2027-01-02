@@ -14,6 +14,7 @@ application = { path = "crates/application" }
 infra = { path = "crates/infra" }
 migration = { path = "crates/migration" }
 api = { path = "crates/api" }
+print-protocol = { path = "crates/print-protocol" }
 
 argon2 = "0.6"
 async-trait = "0.1"

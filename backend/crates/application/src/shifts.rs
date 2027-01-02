@@ -83,6 +83,7 @@ impl App {
         let entry = here.entry(Some(actor), AuditAction::ShiftOpened, "", changes);
         tx.audit().append(here.outlet.id, &entry).await?;
         self.commit(tx, vec![shift_changed(&shift, here)], here.now).await?;
+        self.wake_printing().await;
         Ok(ShiftView { shift, moves: vec![], corrections: vec![], payments: 0 })
     }
 

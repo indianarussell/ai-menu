@@ -16,6 +16,7 @@ pub mod order;
 pub mod outlet;
 pub mod payment;
 pub mod pricing;
+pub mod printing;
 pub mod report;
 pub mod settings;
 pub mod shift;
@@ -36,9 +37,9 @@ pub use choices::{
 pub use error::{DomainError, RepoError};
 pub use event::{Channel, DomainEvent, EventEnvelope, OutboxRepository};
 pub use ids::{
-    BillId, CategoryId, ChoiceId, DeviceId, DishId, GrantId, GroupId, GuestId, LineId, OutletId,
-    PaymentId, RefundId, RequestId, RoundId, SessionId, ShiftId, StaffId, StationId, TableId,
-    TicketId, ZoneId,
+    AgentId, BillId, CategoryId, ChoiceId, DeviceId, DishId, GrantId, GroupId, GuestId, JobId,
+    LineId, OutletId, PaymentId, PrinterId, RefundId, RequestId, RoundId, SessionId, ShiftId,
+    StaffId, StationId, TableId, TicketId, ZoneId,
 };
 pub use kitchen::{
     KitchenRepository, Service, ServiceMode, Station, StationWork, Ticket, TicketLine,
@@ -53,6 +54,10 @@ pub use order::{
 pub use outlet::{DailyCounterRepository, Outlet, OutletCode, OutletName, OutletRepository};
 pub use payment::{PayMethod, Payment, Refund};
 pub use pricing::{BasisPoints, PricingPolicy, TaxLine, Totals};
+pub use printing::{
+    Difference, JobStatus, PrintAgent, PrintJob, PrintOutcome, PrintRepository, Printer,
+    PrinterStatus, Purpose, Routes, Slip, SlipKind,
+};
 pub use report::{DaySales, ItemSales, MethodSum, Sales, SalesReport};
 pub use settings::{OutletSettings, SettingRow, SettingsRepository};
 pub use shift::{

@@ -71,6 +71,7 @@ pub struct Cafe {
     pub nasi: Uuid,
     pub laksa: Uuid,
     pub outlet: OutletId,
+    url: String,
     folder: std::path::PathBuf,
 }
 
@@ -170,6 +171,7 @@ pub async fn cafe_with(extra: &[(&str, &str)]) -> Cafe {
         nasi: ids[0],
         laksa: ids[1],
         outlet: outlet.id,
+        url,
         folder,
     }
 }
@@ -185,6 +187,14 @@ async fn new_database(server: &str) -> String {
 }
 
 impl Cafe {
+    /// Moves something into the past, as if time had gone by.
+    pub async fn sql(&self, statement: &str) {
+        let on = sea_orm::Database::connect(&self.url).await.unwrap();
+        let statement = Statement::from_string(on.get_database_backend(), statement.to_owned());
+        on.execute_raw(statement).await.unwrap();
+        on.close().await.unwrap();
+    }
+
     pub async fn raw(
         &self,
         who: &Person,

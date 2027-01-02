@@ -74,7 +74,7 @@ pub fn device_hash(headers: &HeaderMap) -> Option<String> {
     token_hash(headers, DEVICE)
 }
 
-fn random_token() -> String {
+pub fn random_token() -> String {
     let bytes: [u8; 32] = rand::rng().random();
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

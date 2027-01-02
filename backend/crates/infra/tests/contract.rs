@@ -6,15 +6,17 @@
 use application::{RetryRecord, SuggestionStage, UnitOfWork};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use domain::{
-    ApprovalAction, ApprovalGrant, Asked, AuditAction, AuditEntry, Back, BasisPoints, BasketLine,
-    Bill, BillId, BusinessDate, CashKind, CashMove, Category, CategoryId, Channel, Choice,
-    ChoiceId, DayEndHour, Device, DeviceId, DiningTable, Discount, Dish, DishDraft, DishId,
-    DomainEvent, EventEnvelope, GrantId, GroupId, Guest, GuestId, HalalStatus, LineEdit, MoneySen,
-    Mood, NewRound, Off, OptionGroup, OrderLine, OrderRound, OrderSource, Outlet, OutletCode,
-    OutletId, OutletName, OutletSettings, PayMethod, Payment, PaymentId, PinAttempts, Plan,
-    RepoError, RequestKind, Role, RoundStatus, Selection, Service, ServiceMode, ServiceRequest,
-    SessionId, SessionStatus, Shift, ShiftFacts, ShiftId, StaffId, StaffMember, Station, StationId,
-    TableId, TableState, Tally, TaxClass, Tender, Ticket, Till, Translated, Visit, Zone, ZoneId,
+    AgentId, ApprovalAction, ApprovalGrant, Asked, AuditAction, AuditEntry, Back, BasisPoints,
+    BasketLine, Bill, BillId, BusinessDate, CashKind, CashMove, Category, CategoryId, Channel,
+    Choice, ChoiceId, DayEndHour, Device, DeviceId, DiningTable, Discount, Dish, DishDraft, DishId,
+    DomainEvent, EventEnvelope, GrantId, GroupId, Guest, GuestId, HalalStatus, JobId, JobStatus,
+    LineEdit, MoneySen, Mood, NewRound, Off, OptionGroup, OrderLine, OrderRound, OrderSource,
+    Outlet, OutletCode, OutletId, OutletName, OutletSettings, PayMethod, Payment, PaymentId,
+    PinAttempts, Plan, PrintAgent, PrintJob, PrintOutcome, Printer, PrinterId, PrinterStatus,
+    Purpose, RepoError, RequestKind, Role, RoundId, RoundStatus, Routes, Selection, Service,
+    ServiceMode, ServiceRequest, SessionId, SessionStatus, Shift, ShiftFacts, ShiftId, SlipKind,
+    StaffId, StaffMember, Station, StationId, TableId, TableState, Tally, TaxClass, Tender, Ticket,
+    TicketId, Till, Translated, Visit, Zone, ZoneId,
 };
 use infra::{Database, dialect::Dialect, self_check};
 use sea_orm::{ConnectionTrait, Statement};
@@ -1246,6 +1248,152 @@ async fn tickets_read_back_identical_and_leave_the_screen_when_done() {
     assert!(session.rounds().lock(cafe, round.id).await.unwrap());
     let found = session.rounds().by_ids(cafe, &[round.id]).await.unwrap();
     assert_eq!(found[0].version, 2);
+    drop(session);
+    test.drop().await;
+}
+
+fn print_job(printer: PrinterId, ticket: TicketId, at: DateTime<Utc>) -> PrintJob {
+    PrintJob {
+        id: JobId::generate(),
+        printer,
+        kind: SlipKind::Order,
+        round: RoundId::generate(),
+        ticket,
+        station: Some(StationId::generate()),
+        label: "#12 · 桌 4".into(),
+        body: r#"{"format":1,"name":"仁当鸡"}"#.into(),
+        is_copy: false,
+        is_duplicate: false,
+        is_backup: false,
+        status: JobStatus::Queued,
+        trouble: None,
+        claimed_until: None,
+        handled_at: None,
+        created_at: at,
+        version: 1,
+    }
+}
+
+/// A print program with one printer, which serves the kitchen.
+async fn program(db: &Database, cafe: OutletId, token: &str) -> (PrintAgent, Printer) {
+    let session = db.session().await.unwrap();
+    let agent = PrintAgent {
+        id: AgentId::generate(),
+        name: "Counter computer".into(),
+        token_hash: token.repeat(64),
+        program: String::new(),
+        ticket_format: 0,
+        last_seen_at: moment(0),
+        revoked_at: None,
+        created_at: moment(0),
+    };
+    session.printing().insert_agent(cafe, &agent).await.unwrap();
+    let id = PrinterId::generate();
+    let printer = Printer::new(id, agent.id, "厨房", 576, PrinterStatus::Unknown).unwrap();
+    session.printing().insert_printer(cafe, &printer).await.unwrap();
+    session.printing().set_route(cafe, Purpose::Kitchen, Some(id)).await.unwrap();
+    (agent, printer)
+}
+
+/// Both programs saw the same job. One prints it.
+#[tokio::test]
+async fn claim_once() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let (_, printer) = program(&test.db, cafe, "a").await;
+    let job = print_job(printer.id, TicketId::generate(), moment(1));
+    let session = test.db.session().await.unwrap();
+    let printing = session.printing();
+    printing.insert_jobs(cafe, std::slice::from_ref(&job)).await.unwrap();
+    assert_eq!(printing.job(cafe, job.id).await.unwrap(), Some(job.clone()));
+
+    let claims = (0..8).map(|_| async {
+        let session = test.db.session().await.unwrap();
+        session.printing().claim_job(job.id, 1, moment(2), moment(3)).await
+    });
+    let results = futures::future::join_all(claims).await;
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1, "{results:?}");
+    let lost = results.iter().filter(|r| matches!(r, Err(RepoError::VersionConflict)));
+    assert_eq!(lost.count(), 7, "{results:?}");
+
+    // Nobody else gets it until the claim has run out.
+    let waiting =
+        async |now| printing.waiting_jobs(&[printer.id], moment(0), now).await.unwrap().len();
+    assert_eq!(waiting(moment(2)).await, 0);
+    assert!(printing.claim_job(job.id, 2, moment(2), moment(3)).await.is_err());
+    assert_eq!(waiting(moment(4)).await, 1);
+    printing.claim_job(job.id, 2, moment(4), moment(5)).await.unwrap();
+
+    let mut done = printing.job(cafe, job.id).await.unwrap().unwrap();
+    assert_eq!((done.status, done.version), (JobStatus::Claimed, 3));
+    done.finish(PrintOutcome::Failed, Some(PrinterStatus::PaperOut), &Routes::default(), moment(5));
+    printing.save_job(&done).await.unwrap();
+    assert!(matches!(printing.save_job(&done).await, Err(RepoError::VersionConflict)));
+    let listed = printing.unhandled_jobs(cafe, moment(0)).await.unwrap();
+    assert_eq!(listed, [PrintJob { version: 4, ..done }]);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn old_slips_expire_and_changed_ones_are_taken_back() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let (_, printer) = program(&test.db, cafe, "a").await;
+    let session = test.db.session().await.unwrap();
+    let printing = session.printing();
+    let (old, new) = (TicketId::generate(), TicketId::generate());
+    let change = PrintJob { kind: SlipKind::Change, ..print_job(printer.id, new, moment(6)) };
+    let jobs =
+        [print_job(printer.id, old, moment(1)), print_job(printer.id, new, moment(5)), change];
+    printing.insert_jobs(cafe, &jobs).await.unwrap();
+    assert_eq!(printing.expire_jobs(&[printer.id], moment(3)).await.unwrap(), 1);
+    assert_eq!(printing.expire_jobs(&[printer.id], moment(3)).await.unwrap(), 0);
+    let waiting = printing.waiting_jobs(&[printer.id], moment(0), moment(7)).await.unwrap();
+    assert_eq!(waiting.iter().map(|job| job.id).collect::<Vec<_>>(), [jobs[1].id, jobs[2].id]);
+
+    assert!(printing.cancel_unprinted(new, moment(8)).await.unwrap());
+    assert!(!printing.cancel_unprinted(new, moment(8)).await.unwrap());
+    // Also one that waited too long: it isn't on paper either.
+    assert!(printing.cancel_unprinted(old, moment(8)).await.unwrap());
+    let left = printing.unhandled_jobs(cafe, moment(0)).await.unwrap();
+    assert_eq!(left.iter().map(|job| job.id).collect::<Vec<_>>(), [jobs[2].id]);
+    drop(session);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_disconnected_program_takes_its_printers_routes_and_jobs_along() {
+    let test = TestDb::migrated().await;
+    let (cafe, _) = cafe(&test.db).await;
+    let (agent, printer) = program(&test.db, cafe, "a").await;
+    let (_, other) = program(&test.db, cafe, "b").await;
+    let session = test.db.session().await.unwrap();
+    let printing = session.printing();
+    let routes = printing.routes(cafe).await.unwrap();
+    assert_eq!(routes.0, [(Purpose::Kitchen, other.id)], "the newest wins");
+    printing.set_route(cafe, Purpose::Backup, Some(printer.id)).await.unwrap();
+    let job = print_job(printer.id, TicketId::generate(), moment(1));
+    printing.insert_jobs(cafe, std::slice::from_ref(&job)).await.unwrap();
+
+    printing.save_report(agent.id, "1.0.0", 1, moment(4)).await.unwrap();
+    let busy = Printer { name: "Bar".into(), status: PrinterStatus::CoverOpen, ..printer.clone() };
+    printing.save_printer(&busy).await.unwrap();
+    let found = printing.agent_by_token(cafe, &agent.token_hash).await.unwrap().unwrap();
+    assert_eq!((found.program.as_str(), found.last_seen_at), ("1.0.0", moment(4)));
+    assert_eq!(printing.printers(cafe).await.unwrap(), [busy, other.clone()]);
+
+    printing.revoke_agent(cafe, agent.id, moment(5)).await.unwrap();
+    assert!(matches!(
+        printing.revoke_agent(cafe, agent.id, moment(5)).await,
+        Err(RepoError::NotFound)
+    ));
+    assert_eq!(printing.agent_by_token(cafe, &agent.token_hash).await.unwrap(), None);
+    assert_eq!(printing.agents(cafe).await.unwrap().len(), 1);
+    assert_eq!(printing.printers(cafe).await.unwrap(), [other]);
+    assert_eq!(printing.routes(cafe).await.unwrap().0.len(), 1);
+    let job = printing.job(cafe, job.id).await.unwrap().unwrap();
+    assert_eq!((job.status, job.handled_at), (JobStatus::Failed, None));
     drop(session);
     test.drop().await;
 }

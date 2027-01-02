@@ -4,6 +4,7 @@ import { restartLive } from '../app/live';
 import { translate, useLanguage } from '../i18n';
 import { kitchenTexts, type KitchenText } from '../i18n/kitchen';
 import { isMoneyText, moneyTexts } from '../i18n/money';
+import { printingTexts } from '../i18n/printing';
 import { peopleTexts, type PeopleText } from '../i18n/people';
 import { staffTexts, type StaffText } from '../i18n/staff';
 import { tableTexts, type TableText } from '../i18n/tables';
@@ -83,6 +84,10 @@ export function problemText(error: unknown): string {
   if (known) return text(known);
   const aboutMoney = `problem_${field}`;
   if (isMoneyText(aboutMoney)) return translate(moneyTexts, language, aboutMoney);
+  const aboutPrinting = `problem_${field}`;
+  if (aboutPrinting === 'problem_no_printer' || aboutPrinting === 'problem_nothing_to_print') {
+    return translate(printingTexts, language, aboutPrinting);
+  }
   const aboutTables = TABLE_PROBLEMS[code] ?? TABLE_FIELDS[field];
   if (aboutTables) return translate(tableTexts, language, aboutTables);
   const aboutPeople = PEOPLE_PROBLEMS[code] ?? PEOPLE_FIELDS[field];

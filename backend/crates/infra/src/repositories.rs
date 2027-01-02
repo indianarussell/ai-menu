@@ -2,6 +2,7 @@ mod bills;
 mod kitchen;
 mod menu;
 mod orders;
+mod printing;
 mod shifts;
 mod staff;
 mod support;
@@ -13,7 +14,7 @@ use chrono::{DateTime, Utc};
 use domain::{
     ApprovalRepository, AuditLog, BillRepository, BusinessDate, DailyCounterRepository,
     DeviceRepository, EventEnvelope, KitchenRepository, MenuRepository, OutboxRepository, Outlet,
-    OutletCode, OutletId, OutletRepository, RepoError, RoundRepository, Service,
+    OutletCode, OutletId, OutletRepository, PrintRepository, RepoError, RoundRepository, Service,
     SettingsRepository, ShiftRepository, StaffRepository, TableRepository, VisitRepository,
 };
 use sea_orm::{
@@ -81,6 +82,9 @@ impl<C: ConnectionTrait + Send + Sync> Repositories for SeaRepositories<C> {
         self
     }
     fn kitchen(&self) -> &dyn KitchenRepository {
+        self
+    }
+    fn printing(&self) -> &dyn PrintRepository {
         self
     }
 }

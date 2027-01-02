@@ -71,6 +71,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/printing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Computers that print, their printers, and what each printer is for. */
+        get: operations["setup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/printing/agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Its next request is refused, and its printers are gone. */
+        delete: operations["disconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/printing/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A code to type in the print program. It works once, for ten minutes. */
+        post: operations["code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/printing/routes/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Which printer serves the kitchen, a station, or as the backup. */
+        put: operations["set_route"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/reports/sales": {
         parameters: {
             query?: never;
@@ -902,6 +970,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/printing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/printing/jobs/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a slip off the list: the kitchen knows already. */
+        post: operations["drop_problem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/printing/jobs/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prints a slip from the list of problems. */
+        post: operations["print_problem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rounds": {
         parameters: {
             query?: never;
@@ -962,6 +1080,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rounds/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The kitchen's slips of an order once more, marked COPY. */
+        post: operations["print_round"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2517,6 +2652,62 @@ export interface components {
              */
             left?: number | null;
         };
+        PrintAgentBody: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            name: string;
+            /** @description It can't read the newest slips. */
+            needsUpdate: boolean;
+            /** @description Version of the print program. Empty until it has reported. */
+            program: string;
+        };
+        PrintProblemBody: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @description It waited more than ten minutes. Otherwise the printer refused it. */
+            isLate: boolean;
+            isTakeaway: boolean;
+            kind: components["schemas"]["SlipName"];
+            /** Format: int64 */
+            orderNumber: number;
+            /** @description A table, or the name to call for a takeaway. */
+            tableLabel: string;
+        };
+        PrinterBody: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int32
+             * @description 576 is 80 mm paper, 384 is 58 mm.
+             */
+            paperDots: number;
+            status: components["schemas"]["PrinterStateName"];
+        };
+        /** @enum {string} */
+        PrinterStateName: "ready" | "unknown" | "paper_out" | "cover_open" | "trouble" | "offline";
+        PrintingBody: {
+            agents: components["schemas"]["PrintAgentBody"][];
+            printers: components["schemas"]["PrinterBody"][];
+            /** @description Every purpose there is, with or without a printer. */
+            routes: components["schemas"]["RouteBody"][];
+        };
+        PrintingHealthBody: {
+            /** @description Show "Printing is offline. Use the kitchen screen." */
+            isOffline: boolean;
+            /** @description A printer has a job to do here. Otherwise show nothing about printing. */
+            isOn: boolean;
+            /** @description Slips that didn't print, oldest first. */
+            problems: components["schemas"]["PrintProblemBody"][];
+            /** @description In use, and not able to print now. */
+            stuck: components["schemas"]["PrinterBody"][];
+        };
         Ready: {
             database: components["schemas"]["Dependency"];
             eventBus: components["schemas"]["Dependency"];
@@ -2636,6 +2827,21 @@ export interface components {
             /** Format: int32 */
             version: number;
             voidReason?: string | null;
+        };
+        RouteBody: {
+            /** Format: uuid */
+            printerId?: string | null;
+            /** @description `kitchen`, `backup`, or the ID of a station. */
+            purpose: string;
+            /** @description What the station is called. Empty for the kitchen and the backup. */
+            stationName: string;
+        };
+        RouteInput: {
+            /**
+             * Format: uuid
+             * @description `null`: nothing prints there, or the kitchen's printer for a station.
+             */
+            printerId?: string | null;
         };
         RushInput: {
             isRush: boolean;
@@ -2818,6 +3024,8 @@ export interface components {
             name: string;
             role: components["schemas"]["RoleName"];
         };
+        /** @enum {string} */
+        SlipName: "order" | "change" | "void";
         /** @enum {string} */
         Source: "qr" | "ai_waiter" | "staff" | "imported";
         /** @enum {string} */
@@ -3178,6 +3386,118 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintingBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteInput"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -5147,6 +5467,95 @@ export interface operations {
             };
         };
     };
+    health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintingHealthBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    drop_problem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    print_problem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     board: {
         parameters: {
             query?: never;
@@ -5294,6 +5703,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    print_round: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             422: {
                 headers: {

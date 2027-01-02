@@ -18,6 +18,8 @@ pub enum Channel {
     Session {
         id: Uuid,
     },
+    /// The print programs. They hear only that there is something to print.
+    Printers,
     /// Every open menu, signed in or not.
     Menu,
     /// The B0 staging check, only with `STAGING_PROBES=on`.
@@ -30,6 +32,7 @@ impl fmt::Display for Channel {
             Self::Counter => write!(f, "counter"),
             Self::Kitchen { station } => write!(f, "kitchen:{station}"),
             Self::Session { id } => write!(f, "session:{id}"),
+            Self::Printers => write!(f, "printers"),
             Self::Menu => write!(f, "menu"),
             Self::Probe => write!(f, "probe"),
         }
@@ -43,6 +46,7 @@ impl FromStr for Channel {
         let invalid = DomainError::Invalid { field: "channel" };
         match raw.split_once(':') {
             None if raw == "counter" => Ok(Self::Counter),
+            None if raw == "printers" => Ok(Self::Printers),
             None if raw == "menu" => Ok(Self::Menu),
             None if raw == "probe" => Ok(Self::Probe),
             Some(("kitchen", station)) if !station.is_empty() => {
@@ -77,6 +81,10 @@ text_enum!(
         StaffChanged => "staff.changed",
         BillChanged => "bill.changed",
         ShiftChanged => "shift.changed",
+        /// Something waits for a printer.
+        PrintQueued => "print.queued",
+        /// A printer's state, or a slip that didn't print.
+        PrintingChanged => "printing.changed",
         ProbeSent => "probe.sent",
     }
 );
@@ -114,6 +122,7 @@ mod tests {
             Channel::Counter,
             Channel::Probe,
             Channel::Menu,
+            Channel::Printers,
             Channel::Kitchen { station: "bar".into() },
             Channel::Session { id: Uuid::from_u128(7) },
         ] {

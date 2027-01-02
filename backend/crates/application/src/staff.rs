@@ -34,15 +34,19 @@ impl DeviceCode {
     /// From `posctl`, during a first deployment.
     const SETUP_MINUTES: i64 = 60;
 
-    fn random() -> Self {
+    pub(crate) fn random() -> Self {
         let mut rng = rand::rng();
         let pick = |_| char::from(Self::LETTERS[rng.random_range(0..Self::LETTERS.len())]);
         Self((0..8).map(pick).collect())
     }
 
     /// People add spaces and dashes, and forget capitals.
-    fn typed(raw: &str) -> Self {
+    pub(crate) fn typed(raw: &str) -> Self {
         Self(raw.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_uppercase())
+    }
+
+    pub(crate) fn plain(&self) -> &str {
+        &self.0
     }
 
     /// Written as `ABCD-2345`.
@@ -211,7 +215,7 @@ impl App {
         who: StaffId,
         pin: &Pin,
     ) -> Result<(), AppError> {
-        let staff = self.check_pin(here, device, who, pin).await?;
+        let staff = self.check_pin(here, device.id, who, pin).await?;
         let tx = self.uow.begin().await?;
         let until = here.now + Device::SIGNED_IN_FOR;
         tx.devices().set_signed_in(device.id, Some((who, until)), here.now).await?;
@@ -230,10 +234,10 @@ impl App {
 
     /// Checks a PIN on a device, and locks that person there after five wrong
     /// ones in a row.
-    async fn check_pin(
+    pub(crate) async fn check_pin(
         &self,
         here: &Here,
-        device: &Device,
+        device: DeviceId,
         who: StaffId,
         pin: &Pin,
     ) -> Result<StaffMember, AppError> {
@@ -245,14 +249,14 @@ impl App {
             .await?
             .filter(|person| person.archived_at.is_none())
             .ok_or(RepoError::NotFound)?;
-        let before = session.staff().pin_attempts(device.id, who).await?;
+        let before = session.staff().pin_attempts(device, who).await?;
         if before.is_locked(here.now) {
             return Err(AppError::PinLocked);
         }
         // Counted and saved first. Two guesses at once can't both be the
         // fourth: the second one finds another version, and is refused.
         let counted = before.with_try(here.now);
-        match session.staff().save_pin_attempts(device.id, who, &counted).await {
+        match session.staff().save_pin_attempts(device, who, &counted).await {
             Err(RepoError::VersionConflict) => return Err(AppError::SlowDown),
             other => other?,
         }
@@ -264,7 +268,7 @@ impl App {
             let saved = PinAttempts { version: before.version + 1, ..counted };
             // Another guess may have been counted meanwhile. It clears itself
             // or stays counted; either way this PIN was right.
-            match session.staff().save_pin_attempts(device.id, who, &saved.cleared()).await {
+            match session.staff().save_pin_attempts(device, who, &saved.cleared()).await {
                 Ok(()) | Err(RepoError::VersionConflict) => {}
                 Err(error) => return Err(error.into()),
             }
@@ -274,7 +278,7 @@ impl App {
         let locked = counted.is_locked(here.now);
         let action = if locked { AuditAction::PinLocked } else { AuditAction::PinFailed };
         let mut entry = here.entry(None, action, &staff.name, Changes::none());
-        entry.device = Some(device.id);
+        entry.device = Some(device);
         session.audit().append(outlet, &entry).await?;
         session.commit().await?;
         if locked {
@@ -299,7 +303,8 @@ impl App {
         if actor.staff.access(needs) == Access::No {
             return Err(AppError::NotAllowed);
         }
-        let approver = self.check_pin(here, &actor.device, request.approver, &request.pin).await?;
+        let approver =
+            self.check_pin(here, actor.device.id, request.approver, &request.pin).await?;
         if !approver.is_manager() {
             return Err(AppError::NotAllowed);
         }
@@ -331,7 +336,7 @@ impl App {
         old: &Pin,
         new: &Pin,
     ) -> Result<(), AppError> {
-        let staff = self.check_pin(here, &actor.device, actor.staff.id, old).await?;
+        let staff = self.check_pin(here, actor.device.id, actor.staff.id, old).await?;
         self.save_pin(here, actor, staff, new).await
     }
 

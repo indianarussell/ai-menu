@@ -152,6 +152,137 @@
         }
       }
     },
+    "/api/admin/printing": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Computers that print, their printers, and what each printer is for.",
+        "operationId": "setup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintingBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/printing/agents/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Its next request is refused, and its printers are gone.",
+        "operationId": "disconnect",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/printing/code": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "A code to type in the print program. It works once, for ten minutes.",
+        "operationId": "code",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/printing/routes/{purpose}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Which printer serves the kitchen, a station, or as the backup.",
+        "operationId": "set_route",
+        "parameters": [
+          {
+            "name": "purpose",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/reports/sales": {
       "get": {
         "tags": [
@@ -2549,6 +2680,107 @@
         }
       }
     },
+    "/api/printing": {
+      "get": {
+        "tags": [
+          "kitchen"
+        ],
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintingHealthBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/printing/jobs/{id}/done": {
+      "post": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Takes a slip off the list: the kitchen knows already.",
+        "operationId": "drop_problem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/printing/jobs/{id}/print": {
+      "post": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Prints a slip from the list of problems.",
+        "operationId": "print_problem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rounds": {
       "get": {
         "tags": [
@@ -2750,6 +2982,38 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rounds/{id}/print": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "The kitchen's slips of an order once more, marked COPY.",
+        "operationId": "print_round",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
           "422": {
             "content": {
               "application/json": {
@@ -7035,6 +7299,181 @@
           }
         }
       },
+      "PrintAgentBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "program",
+          "needsUpdate",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needsUpdate": {
+            "type": "boolean",
+            "description": "It can't read the newest slips."
+          },
+          "program": {
+            "type": "string",
+            "description": "Version of the print program. Empty until it has reported."
+          }
+        }
+      },
+      "PrintProblemBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderNumber",
+          "tableLabel",
+          "isTakeaway",
+          "kind",
+          "isLate",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isLate": {
+            "type": "boolean",
+            "description": "It waited more than ten minutes. Otherwise the printer refused it."
+          },
+          "isTakeaway": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SlipName"
+          },
+          "orderNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tableLabel": {
+            "type": "string",
+            "description": "A table, or the name to call for a takeaway."
+          }
+        }
+      },
+      "PrinterBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "agentId",
+          "name",
+          "paperDots",
+          "status"
+        ],
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paperDots": {
+            "type": "integer",
+            "format": "int32",
+            "description": "576 is 80 mm paper, 384 is 58 mm."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrinterStateName"
+          }
+        }
+      },
+      "PrinterStateName": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "unknown",
+          "paper_out",
+          "cover_open",
+          "trouble",
+          "offline"
+        ]
+      },
+      "PrintingBody": {
+        "type": "object",
+        "required": [
+          "agents",
+          "printers",
+          "routes"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrintAgentBody"
+            }
+          },
+          "printers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrinterBody"
+            }
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteBody"
+            },
+            "description": "Every purpose there is, with or without a printer."
+          }
+        }
+      },
+      "PrintingHealthBody": {
+        "type": "object",
+        "required": [
+          "isOn",
+          "isOffline",
+          "stuck",
+          "problems"
+        ],
+        "properties": {
+          "isOffline": {
+            "type": "boolean",
+            "description": "Show \"Printing is offline. Use the kitchen screen.\""
+          },
+          "isOn": {
+            "type": "boolean",
+            "description": "A printer has a job to do here. Otherwise show nothing about printing."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrintProblemBody"
+            },
+            "description": "Slips that didn't print, oldest first."
+          },
+          "stuck": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrinterBody"
+            },
+            "description": "In use, and not able to print now."
+          }
+        }
+      },
       "Ready": {
         "type": "object",
         "required": [
@@ -7407,6 +7846,43 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "RouteBody": {
+        "type": "object",
+        "required": [
+          "purpose",
+          "stationName"
+        ],
+        "properties": {
+          "printerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "`kitchen`, `backup`, or the ID of a station."
+          },
+          "stationName": {
+            "type": "string",
+            "description": "What the station is called. Empty for the kitchen and the backup."
+          }
+        }
+      },
+      "RouteInput": {
+        "type": "object",
+        "properties": {
+          "printerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null`: nothing prints there, or the kitchen's printer for a station."
           }
         }
       },
@@ -7916,6 +8392,14 @@
             "$ref": "#/components/schemas/RoleName"
           }
         }
+      },
+      "SlipName": {
+        "type": "string",
+        "enum": [
+          "order",
+          "change",
+          "void"
+        ]
       },
       "Source": {
         "type": "string",

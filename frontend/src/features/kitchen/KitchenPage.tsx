@@ -16,6 +16,7 @@ import LiveBadge from '../staff/LiveBadge';
 import { useMe } from '../staff/me';
 import PersonButton from '../staff/PersonButton';
 import KitchenTicket from './KitchenTicket';
+import PrintingBar from './PrintingBar';
 import ServiceButton from './ServiceButton';
 
 const CLOCK_MS = 15_000;
@@ -132,6 +133,8 @@ export default function KitchenPage() {
           </div>
         </div>
       </header>
+
+      <PrintingBar onNotify={notify} />
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
         {!mayCook ? (

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, ChefHat, QrCode, Settings, Volume2, VolumeX } from 'lucide-react';
 import type { Round, RoundStatus } from '../../api/client';
 import { useRush } from '../../api/kitchen';
+import { usePrintingHealth, usePrintRound } from '../../api/printing';
 import { useMenu, useOutlet } from '../../api/queries';
 import { problemText, useBoard, useChangeRound, type RoundStep } from '../../api/staff';
 import { useFloor } from '../../api/tables';
@@ -10,12 +11,14 @@ import { useTexts } from '../../i18n';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { kitchenTexts } from '../../i18n/kitchen';
 import { moneyTexts } from '../../i18n/money';
+import { printingTexts } from '../../i18n/printing';
 import { tableTexts } from '../../i18n/tables';
 import { playNewOrderChime } from '../../shared/audioChime';
 import { formatSen } from '../../shared/money';
 import { useToast } from '../../shared/useToast';
 import BillsPanel from '../bills/BillsPanel';
 import MenuManagerPanel from '../menu-manager/MenuManagerPanel';
+import PrintingBar from '../kitchen/PrintingBar';
 import ServiceButton from '../kitchen/ServiceButton';
 import ShiftPanel from '../shifts/ShiftPanel';
 import ApprovalDialog from '../staff/ApprovalDialog';
@@ -195,6 +198,18 @@ export default function CounterPage() {
     [changeRush, showToast],
   );
 
+  const printing = useTexts(printingTexts);
+  const { data: printers } = usePrintingHealth(can('reprint_ticket'));
+  const { mutate: printRound } = usePrintRound();
+  const handlePrint = useCallback(
+    (round: Round) =>
+      printRound(round.id, {
+        onSuccess: () => showToast(printing('sent')),
+        onError: (error) => showToast(problemText(error)),
+      }),
+    [printRound, printing, showToast],
+  );
+
   function handleCancel(round: Round, reason: string) {
     changeRound(
       { round, reason },
@@ -221,6 +236,7 @@ export default function CounterPage() {
         onCancel={setCancellingOrder}
         onEditOrder={setEditingOrder}
         onRush={handleRush}
+        onPrint={printers?.isOn ? handlePrint : undefined}
       />
     ));
 
@@ -325,6 +341,7 @@ export default function CounterPage() {
       </header>
 
       <RequestBar requests={floor?.requests} onRing={handleArrival} onNotify={showToast} />
+      <PrintingBar onNotify={showToast} />
 
       {/* Incoming Order Live Banner */}
       {flashNewOrder && (

@@ -9,6 +9,7 @@ pub mod menu;
 pub mod orders;
 pub mod outbox;
 pub mod ports;
+pub mod printing;
 pub mod probe;
 mod reports;
 pub mod retry;
@@ -25,4 +26,4 @@ pub use ports::{
     Repositories, RetryKeyRepository, RetryRecord, SharedStore, StorageError, SuggestionRepository,
     SuggestionStage, Transaction, UnitOfWork, UploadTarget, WeatherSource,
 };
-pub use staff::{Actor, fingerprint};
+pub use staff::{Actor, DeviceCode, fingerprint};

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Pencil,
+  Printer,
   QrCode,
   Sparkles,
   XCircle,
@@ -15,6 +16,7 @@ import type { RoundStep } from '../../api/staff';
 import { useTexts } from '../../i18n';
 import { kitchenTexts } from '../../i18n/kitchen';
 import { moneyTexts } from '../../i18n/money';
+import { printingTexts } from '../../i18n/printing';
 import { staffTexts, type StaffText } from '../../i18n/staff';
 import { ChoiceList } from '../../shared/ChoicePicker';
 import { formatElapsed, minutesSince } from '../../shared/elapsed';
@@ -70,6 +72,8 @@ type Props = {
   onCancel: (order: Round) => void;
   onEditOrder: (order: Round) => void;
   onRush: (order: Round) => void;
+  /** Only where a printer is set up. */
+  onPrint: ((order: Round) => void) | undefined;
 };
 
 /** Memoised: a new order must not redraw every other ticket. */
@@ -80,10 +84,12 @@ export default memo(function OrderTicket({
   onCancel,
   onEditOrder,
   onRush,
+  onPrint,
 }: Props) {
   const t = useTexts(staffTexts);
   const kitchen = useTexts(kitchenTexts);
   const money = useTexts(moneyTexts);
+  const printing = useTexts(printingTexts);
   const { status } = order;
   const isAi = order.source === 'ai_waiter';
   const isDone = status === 'served' || status === 'completed';
@@ -258,6 +264,18 @@ export default memo(function OrderTicket({
                 }`}
               >
                 <Zap className="h-4 w-4" />
+              </button>
+            )}
+
+            {onPrint && status !== 'new' && (
+              <button
+                type="button"
+                onClick={() => onPrint(order)}
+                title={printing('reprint')}
+                aria-label={printing('reprint')}
+                className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-[#DDD1C0] bg-[#FAF7F2] text-[#3B312A] transition hover:border-[#C2532B]/50"
+              >
+                <Printer className="h-4 w-4" />
               </button>
             )}
 

@@ -1,8 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::{
-    audit, bills, error, events, guests, health, kitchen, menu, outlet, rounds, shifts, sse, staff,
-    staging, tables, waiter,
+    audit, bills, error, events, guests, health, kitchen, menu, outlet, printing, rounds, shifts,
+    sse, staff, staging, tables, waiter,
 };
 
 #[derive(OpenApi)]
@@ -30,6 +30,14 @@ use crate::{
         menu::edit_options,
         menu::remove_options,
         kitchen::tickets,
+        printing::health,
+        printing::print_problem,
+        printing::drop_problem,
+        printing::print_round,
+        printing::setup,
+        printing::code,
+        printing::disconnect,
+        printing::set_route,
         kitchen::start,
         kitchen::ready,
         kitchen::dismiss,

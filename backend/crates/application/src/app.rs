@@ -215,6 +215,9 @@ impl App {
         }
         tx.commit().await?;
         outbox::publish_committed(self.uow.as_ref(), self.bus.as_ref(), &events, now).await;
+        if events.iter().any(|event| event.event == DomainEvent::PrintQueued) {
+            self.wake_printing().await;
+        }
         Ok(())
     }
 }

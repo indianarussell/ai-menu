@@ -5,6 +5,7 @@ import { useOutlet } from '../../api/queries';
 import { useTexts } from '../../i18n';
 import { moneyTexts } from '../../i18n/money';
 import { peopleTexts } from '../../i18n/people';
+import { printingTexts } from '../../i18n/printing';
 import { staffTexts } from '../../i18n/staff';
 import { useMe } from '../staff/me';
 
@@ -12,6 +13,7 @@ const PAGES = [
   { to: '/admin/settings', label: 'navSettings' },
   { to: '/admin/tables', label: 'navTables' },
   { to: '/admin/staff', label: 'navStaff' },
+  { to: '/admin/printing', label: 'nav' },
   { to: '/admin/reports', label: 'navReports' },
   { to: '/admin/audit', label: 'navLog' },
 ] as const;
@@ -23,6 +25,7 @@ export default function AdminLayout({ title, hint, toast, children }: Props) {
   const t = useTexts(staffTexts);
   const people = useTexts(peopleTexts);
   const money = useTexts(moneyTexts);
+  const printing = useTexts(printingTexts);
   const { can } = useMe();
   const { data: outlet } = useOutlet();
 
@@ -60,7 +63,7 @@ export default function AdminLayout({ title, hint, toast, children }: Props) {
                   }`
                 }
               >
-                {label === 'navReports' ? money(label) : people(label)}
+                {label === 'navReports' ? money(label) : label === 'nav' ? printing(label) : people(label)}
               </NavLink>
             ))}
           </nav>

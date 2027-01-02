@@ -460,15 +460,25 @@ stateDiagram-v2
   Queued --> Claimed: agent, for 60 s
   Claimed --> Printed
   Claimed --> Queued: claim ran out before printing began
-  Claimed --> Failed: retries and backup used up
+  Claimed --> Failed: nothing reached the paper
   Claimed --> NeedsCheck: stopped part-way
-  NeedsCheck --> Queued: kitchen ticket, marked POSSIBLE DUPLICATE
-  NeedsCheck --> Queued: receipt, after staff say so
-  Queued --> Expired: older than 10 min, or 10 s for the drawer
-  Queued --> Cancelled
+  Queued --> Expired: older than 10 min
+  Queued --> Cancelled: the order changed before it printed
 ```
 
-The agent isn't a browser, so it sends its credential in an `Authorization` header instead of a cookie, and can reach only `/api/agent/*`. The agent owns the physical connection; the server owns routing. Failure behaviour is in FR-INT-03.
+**One job is one try at one printer.** What takes over is a new job: a failed slip on the backup printer, one that stopped part-way on the same printer with "POSSIBLE DUPLICATE" on it, and then on the backup. `handled_at` says that nobody has to look at a job any more. The list on the counter is every job without it. The rule is `PrintJob::finish` in [`printing.rs`](../backend/crates/domain/src/printing.rs).
+
+**Where a job comes from.** `change_round` compares the kitchen's tickets before and after, and saves the jobs in the same transaction. Nothing waits for a printer. If the first slip isn't on paper yet, one `UPDATE` takes it back and the new slip has the whole order.
+
+**What travels.** The server writes a slip as JSON with a format number ([`print-protocol`](../backend/crates/print-protocol/src/lib.rs)), and the agent draws it as a picture with its own font. The preview is the same picture. An agent that is too old for a format prints a notice instead of nonsense, and reports a failure.
+
+**What the agent does with a printer.** It asks how the printer is, sends nothing if there is no paper, sends the picture in strips of 128 rows, asks "are you done?", and asks how it is once more. A printer that never answers is "Status not available", and its slips count as printed when it took all the data. Each slip is finished within 52 s, before its claim runs out. After one failure the next slip doesn't wait out the retries again, or the backup would get it half a minute late.
+
+**After a crash.** The agent writes to a journal before and after each slip, flushed to the disk. At the next start a slip without an end counts as part-way, and that answer goes out before the agent asks for work.
+
+**When the restaurant is closed** the agent hangs up and asks `GET /agent/awake` once a minute. Two short values in Redis answer it, so a database that sleeps by itself can. Opening a shift or saving a print job changes the value.
+
+The agent isn't a browser, so it sends its credential in an `Authorization` header instead of a cookie, and can reach only `/api/agent/*`. It hears that something waits, never what happens in the restaurant. The agent owns the physical connection; the server owns routing. Failure behaviour is in FR-INT-03.
 
 ### 4.4 AI Waiter
 
@@ -555,12 +565,15 @@ Every table has a UUIDv7 `id` unless a key is shown, and `outlet_id` where a que
 | B4 | `daily_portions` | **menu_item_id, business_date**, portions_left | primary key |
 | B4 | `kitchen_tickets` v | outlet_id, round_id, station_id null, status(24), lines text, prep_minutes, created_at, started_at, ready_at, dismissed_at | by round; by outlet and status |
 | B4 | More columns | `menu_items`: station_id, extras text. `menu_categories`: name_in text. `outlets`: service_mode(24), extra_minutes, service_until | – |
-| P1 | `print_agents`, `printers` v, `print_routes` v, `print_jobs` v | token_hash(64), last_seen_at; paper_dots; purpose(40), backup_printer_id; kind(24), status(24), body text, claimed_until, created_at | (outlet_id, status, created_at) |
 | B5 | `bills` v | outlet_id, table_session_id, bill_number, label(20), is_takeaway, status(24), pricing text, lines text, discount text, gross_sen, discount_sen, net_sen, service_charge_sen, taxes text, total_sen, split_kind(24), parts text, rounding_sen, business_date, issued_by, issued_at, settled_at, settled_on, settled_shift_id | **unique (outlet_id, bill_number)**; by session, status, settled_on, shift |
 | B5 | `refunds` | outlet_id, bill_id, payment_id, shift_id, method(24), amount_sen, rounding_sen, is_undo, reason(200), given_by, approved_by, business_date, created_at | by bill, shift, day |
 | B5 | `shifts` v | outlet_id, open_drawer_key(80) null, status(24), float_sen, opened_by, opened_at, business_date, counted_sen, counted_by, counted_at, report text, closed_at | **unique open_drawer_key** |
 | B5 | `cash_movements`, `shift_corrections` | shift_id, kind(24), amount_sen, reason(200), created_by, created_at; shift_id, counted_sen, reason(200), created_by, approved_by, created_at | – |
 | B5 | More columns | `payments`: bill_id, shift_id, part, rounding_sen, tendered_sen, reference(80), taken_by, voided_at, voided_by, void_reason(200). `order_rounds`: bill_id, is_takeaway, voided_sen. `outlets`: last_bill_number | by bill, by shift |
+| P1 | `print_agents` | outlet_id, name(40), token_hash(64), program(20), ticket_format, last_seen_at, revoked_at, created_at | unique token_hash |
+| P1 | `printers` | outlet_id, print_agent_id, name(40), paper_dots, status(24), removed_at. The agent makes the ID | – |
+| P1 | `print_routes` | **outlet_id, purpose(40)**, printer_id. The purpose is `kitchen`, `backup` or a station's ID | primary key |
+| P1 | `print_jobs` v | outlet_id, printer_id, kind(24), round_id, ticket_id, station_id null, label(80), body text, is_copy, is_duplicate, is_backup, status(24), trouble(24), claimed_until, handled_at, created_at | (outlet_id, status, created_at), (ticket_id) |
 
 **Why sizes, sets, translations and choices are text and not tables.** The first design had seven more tables for them. They are always read and written together with their dish, option group or order line, and no query ever filters by them. As tables, the menu would take seven more reads, and every basket change too. So each is one JSON text in the row it belongs to, with its own type in [`entities/json.rs`](../backend/crates/infra/src/entities/json.rs), and the domain checks it before it is saved. Sizes and options keep an ID of their own, so a renamed size is still the same size in a basket.
 
@@ -649,8 +662,9 @@ All paths start with `/api`. JSON uses `camelCase`, amounts are whole sen, and t
 | Admin | `GET, POST /admin/staff`, `PUT, DELETE /admin/staff/{id}`, `PUT /admin/staff/{id}/pin` | B2, built |
 | Admin | `GET /admin/devices`, `POST /admin/devices/code`, `DELETE /admin/devices/{id}`, `GET /admin/audit?date=&before=` | B2, built |
 | Admin | `POST /admin/zones`, `PUT, DELETE /admin/zones/{id}`, `POST /admin/tables`, `PUT, DELETE /admin/tables/{id}`, `POST /admin/tables/{id}/key` | B3, built |
-| Admin | `/admin/printing/*` | P1 |
-| Agent | `POST /agent/connect`, `GET /agent/events`, `GET /agent/jobs`, `POST /agent/jobs/{id}/claim`, `/result` | P1 |
+| Admin | `GET /admin/printing`, `POST /admin/printing/code`, `DELETE /admin/printing/agents/{id}`, `PUT /admin/printing/routes/{purpose}` | P1, built |
+| Staff | `GET /printing`, `POST /printing/jobs/{id}/print`, `/done`, `POST /rounds/{id}/print` | P1, built |
+| Agent | `POST /agent/connect`, `GET /agent/awake`, `/events`, `/jobs`, `/managers`, `POST /agent/report`, `/jobs/{id}/claim`, `/result`, `/again`, `/printers`, `/printers/{id}/remove`, `/disconnect`. Not in `openapi.json`: both sides use the Rust types in `print-protocol` | P1, built |
 | Live | `GET /events` | B1, built |
 | Staging | `GET /staging/stream`, `POST /staging/ping`, only with `STAGING_PROBES=on` | B0. Removed in B6, after the staging check has been run |
 
@@ -777,7 +791,7 @@ Zustand holds only basket changes that the server doesn't have yet (saved on the
 
 ## 8. Folder structure and tests
 
-The structure is section 11 of the brief.
+The structure is section 11 of the brief. The agent's logic is in `print-agent/core`, which has no window and runs in tests; `print-agent/src-tauri` is the window, the tray icon and the credential's safe.
 
 | Layer | Tool | Covers | Runs |
 |---|---|---|---|
@@ -786,10 +800,12 @@ The structure is section 11 of the brief.
 | Event bus | `infra/tests/redis_bus.rs` | Delivery between instances, dropped subscriptions | Every pull request |
 | API | `api/tests` | Permissions, codes, retries, races, on three databases because races differ | Every pull request |
 | Types | `npm run api:generate`, then `git diff` | Rust and TypeScript agree | Every pull request |
-| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 218 baseline pictures, behaviour | Every pull request |
+| Screens | Vitest, Playwright with a mocked API | Money and basket rules, 226 baseline pictures, behaviour | Every pull request |
 | Whole app | Playwright, `npm run test:live` | Two or three browsers on the real server with SQLite | Every pull request |
 | One-server setup | `deploy/` in CI | Starts the real images, makes a setup code, backs up and restores | Every pull request |
-| Print agent | Simulated printer, picture comparison | FR-INT-03, both paper widths, three languages | From P1 |
+| Slips | `print-protocol/tests` | Every kind, both paper widths, three languages, dot by dot | Every pull request |
+| Print agent | `print-agent/core/tests`: the real server, the real agent, a simulated printer | Every row of FR-INT-03 | Every pull request |
+| Print agent's window | Playwright with a stand-in for the Rust side | Connect, Status, Printers, Jobs | Every pull request |
 | Deployment | `scripts/staging-check.mjs` | Health, streams past 300 s, two instances | After each staging deploy |
 
 | Race | Test | Step |
@@ -805,7 +821,7 @@ The structure is section 11 of the brief.
 | A payment arrives during the cash count | `api: paying_during_the_count` | B5 |
 | A diner orders while the bill is made | `api: ordering_while_the_bill_is_made` | B5 |
 | A shaky connection repeats a payment | `api: one_payment_however_often_it_is_sent`; `playwright: a payment is recorded once` | B5 |
-| Two agents claim one job | `contract: claim_once` | P1 |
+| Two agents claim one job | `contract: claim_once`, `agent: two_programs_never_print_the_same_slip` | P1 |
 | Network drops after commit | `api: same_key_returns_same_order`, `ten_taps_at_once_make_one_order`; `playwright: sending again after a lost connection` | B1 |
 
 ## 9. Hosting
@@ -909,3 +925,18 @@ Taken on one Linux machine with everything local, so they prove behaviour, not s
 | Guest JavaScript | 126.1 kB gzip first, then 14.5 kB. No staff code |
 
 **Not tested in B5:** the tax rules by an accountant, real payments, and the Malay and Chinese wording by a native speaker. Receipts come with printing (P2).
+
+### 10.7 P1
+
+| Check | Result |
+|---|---|
+| Rust tests, server | 265 passed. The 40 contract tests and 106 of the API tests also passed on PostgreSQL 16 and MySQL 8.0 |
+| The failure table, with the real server and a simulated printer | 12 of 12, in 6 runs without a failure: off, slow, silent, no paper, open cover, dropped line, paper that ends during a slip, a crash while printing, a pile of old slips, two agents, one printer that holds up no other, closed at night |
+| Pictures of slips | 24: order, change, cancelled and test, on both paper widths, in three languages |
+| The real program on Linux, operated with mouse and keyboard | Connected with a code, added a printer with a PIN, printed an accepted order, and kept printing with its window closed. The picture was rebuilt from the bytes the printer received |
+| Size of a slip with two dishes at 576 dots | 34 kB. The brief measured 28 kB |
+| Credential and slips in the logs | None |
+| Browser tests | 260 for the main app, 7 for the agent's window. Without a printer the earlier pictures are unchanged, apart from the new tab on the owner's pages |
+| Real server, real browsers | 17 of 17 on SQLite. The disk of the test machine filled up during the last two in the long run, so the last three ran again by themselves |
+
+**Not tested in P1:** a real printer, so the step isn't finished until one network printer has printed a Chinese slip; the program on Windows, where only CI builds it; and the Malay and Chinese wording by a native speaker.

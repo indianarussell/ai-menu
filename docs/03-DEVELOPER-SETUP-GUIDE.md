@@ -1,6 +1,6 @@
 # Developer setup guide
 
-From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B5**. Design decisions are in [02-SDD.md](02-SDD.md).
+From an empty computer to a working staging site, or a live server of your own. Updated at each build step; this version matches **B5 and P1**. Design decisions are in [02-SDD.md](02-SDD.md).
 
 **What was tested.** Sections 2, 2.1 and 10.1 were run on Linux, with a made-up old database. For 5.9 the same programs were run without Docker, and backup and restore were tried on them; CI runs the containers. Not run yet: Windows and macOS (section 1), photo storage (5.4) and the rest of staging (section 5), which needs your own accounts. Correct this guide wherever a screen or command differs.
 
@@ -302,13 +302,82 @@ It keeps 14 days on the server. In the bucket's own settings, delete files after
 
 **Later: more outlets.** Give each customer their own server first. When the pages, API and database must be apart, `BACKEND_URL` and `DATABASE_URL` are the only two addresses to change. A second copy of the API then needs Redis (`EVENT_BUS=redis`) and S3 storage for photos.
 
-## 6 to 8. Later steps
+## 6 and 7. Later steps
 
 | Section | Written in |
 |---|---|
 | 6. Adding a customer | B6 |
 | 7. Moving a customer to another database | B6, with `posctl db copy` |
-| 8. Building, signing and testing the print agent | P1 and P2 |
+
+## 8. The print program
+
+It runs on one computer in the restaurant, collects slips from the server and sends them to the printers. Its folder is `print-agent/`.
+
+| Part | What it is |
+|---|---|
+| `backend/crates/print-protocol` | The slip's format and how it is drawn. The server and the program share it |
+| `print-agent/core` | The line to the server, the journal, the printers. No window |
+| `print-agent/src-tauri` | The window, the tray icon, and where the credential is kept |
+| `print-agent/src` | The four screens. They reuse the main app's cards, keypad and colours |
+
+### 8.1 Run it
+
+Install what section 1 lists, and on Linux also:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev
+```
+
+Windows 10 and 11 have everything else built in. Start the server and the web app as in section 2, then:
+
+```bash
+cd print-agent
+npm install
+npm run app
+```
+
+1. In the web app, open **Settings → Printing** and press **Connect a Computer**.
+2. In the program, type `http://localhost:3001` as the address, and the code. Plain `http` is accepted only for this computer and private network addresses.
+3. Add a printer with the connection **On this screen, for practice**. It needs no hardware. **Jobs → Preview** shows each slip as it would look on paper.
+
+### 8.2 Test it
+
+```bash
+cd print-agent
+cargo test          # every row of the failure table, with a simulated printer
+npm run typecheck
+npm test            # the four screens
+
+cd ../backend
+cargo test -p print-protocol --features draw   # pictures of slips
+```
+
+If you change how a slip looks on purpose, accept the new pictures with `ACCEPT_PICTURES=1` before that last command, and look at them in `tests/pictures/`.
+
+**With a real printer:** give it a fixed address in the router, add it in the program, and press **Test Print**. Then accept an order with a Chinese dish name. Pull the network cable during a long slip and plug it in again: the slip comes again with "POSSIBLE DUPLICATE".
+
+### 8.3 Build it for a customer
+
+On Windows:
+
+```bash
+cd print-agent
+npm ci
+npm run installer
+```
+
+The installer appears in `target/release/bundle/nsis/`. It isn't signed yet, so Windows warns before installing: choose **More info**, then **Run anyway**. CI builds the same file for every pull request; download it from the run's page under **Artifacts**. Signing, updates and USB printers come in P2.
+
+### 8.4 Add a way to connect a printer
+
+1. Write a type in `core/src/drivers.rs` with the `PrinterDriver` trait. `NotStarted` means that nothing reached the printer, so trying again is safe. If in doubt, return `PartWay`.
+2. Add it to `Connection` in `core/src/settings.rs` and to `driver_for`.
+3. Add its fields to `PrinterDialog` in `src/PrintersScreen.tsx`.
+4. Give the simulated printer in `core/tests/failures.rs` the same connection, and run the failure table over it.
+
+### 8.5 When it doesn't print
+
+Start it from a terminal with `RUST_LOG=debug`. The log never holds slips or the credential. Its files are in `%LOCALAPPDATA%\com.kopiandhearth.print` on Windows and `~/.local/share/com.kopiandhearth.print` on Linux: `settings.json` and `journal.jsonl`, which keeps slips for 24 hours. On Windows the credential is in the Credential Manager.
 
 ## 9. Adding a feature
 

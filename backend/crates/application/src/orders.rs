@@ -9,7 +9,7 @@ use domain::{
 
 use crate::{
     Actor, App, AppError, Here, Transaction, UnavailableLine, app::event, audit::Changes,
-    staff::approved,
+    printing::print_changes, staff::approved,
 };
 
 /// A basket line as the diner sent it. No name and no price: those come from
@@ -238,8 +238,10 @@ impl App {
         };
         let screen = here.settings.kitchen_uses_screen;
         let mut tickets = vec![];
+        let mut old_tickets = vec![];
         if before.status != RoundStatus::New || round.status != RoundStatus::New {
             let old = tx.kitchen().tickets_of(&[id]).await?;
+            old_tickets.clone_from(&old);
             let work = work_for(&round, &menu_now.dishes, &here.settings);
             tickets = Ticket::follow(&round, &old, work, screen, here.now);
             if by.action == AuditAction::RoundStarted {
@@ -260,6 +262,9 @@ impl App {
         let saved = tx.rounds().save(&round).await?;
         tx.kitchen().put_tickets(here.outlet.id, &tickets).await?;
         let mut events = round_events(DomainEvent::RoundChanged, &saved, here);
+        let stations = &menu_now.stations;
+        let printed = print_changes(tx.as_ref(), here, stations, &saved, &old_tickets, &tickets);
+        events.extend(printed.await?);
         let (taken, returned) = saved.portions_since(&before);
         events.extend(count_portions(tx.as_ref(), here, &saved, &taken, &returned).await?);
         let entry = round_entry(here, by, &before, &saved, approver)?;

@@ -65,6 +65,13 @@ text_enum!(AuditAction, "audit_action" {
     ShiftClosed => "shift.closed",
     CashMoved => "shift.cash_moved",
     CountCorrected => "shift.corrected",
+    PrintCodeMade => "printing.code_made",
+    PrinterAdded => "printing.printer_added",
+    PrinterRemoved => "printing.printer_removed",
+    PrintAgentConnected => "printing.connected",
+    PrintAgentRemoved => "printing.disconnected",
+    PrintRoutesChanged => "printing.routes_changed",
+    SlipReprinted => "printing.again",
     ApprovalGiven => "approval.given",
 });
 

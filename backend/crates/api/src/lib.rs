@@ -15,6 +15,7 @@ mod menu;
 pub mod openapi;
 mod outlet;
 mod photos;
+mod printing;
 mod rounds;
 mod shifts;
 mod sse;
@@ -130,6 +131,27 @@ pub fn router(state: AppState) -> Router {
         .route("/api/shifts/{id}/close", post(shifts::close))
         .route("/api/shifts/{id}/corrections", post(shifts::correct))
         .route("/api/admin/reports/sales", get(shifts::sales))
+        .route("/api/admin/printing", get(printing::setup))
+        .route("/api/admin/printing/code", post(printing::code))
+        .route("/api/admin/printing/agents/{id}", delete(printing::disconnect))
+        .route("/api/admin/printing/routes/{purpose}", put(printing::set_route))
+        .route("/api/printing", get(printing::health))
+        .route("/api/printing/jobs/{id}/print", post(printing::print_problem))
+        .route("/api/printing/jobs/{id}/done", post(printing::drop_problem))
+        .route("/api/rounds/{id}/print", post(printing::print_round))
+        // Only for the print program. Its types are in `print-protocol`.
+        .route("/api/agent/connect", post(printing::connect))
+        .route("/api/agent/awake", get(printing::awake))
+        .route("/api/agent/report", post(printing::report))
+        .route("/api/agent/events", get(printing::events))
+        .route("/api/agent/jobs", get(printing::jobs))
+        .route("/api/agent/jobs/{id}/claim", post(printing::claim))
+        .route("/api/agent/jobs/{id}/result", post(printing::result))
+        .route("/api/agent/jobs/{id}/again", post(printing::again))
+        .route("/api/agent/managers", get(printing::managers))
+        .route("/api/agent/printers", post(printing::add_printer))
+        .route("/api/agent/printers/{id}/remove", post(printing::remove_printer))
+        .route("/api/agent/disconnect", post(printing::leave))
         .route("/api/admin/settings", get(outlet::settings).put(outlet::save_settings))
         .layer(DefaultBodyLimit::max(MAX_JSON_BYTES));
     if state.photo_folder.is_some() {

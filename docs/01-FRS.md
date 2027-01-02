@@ -2,7 +2,7 @@
 
 For the restaurant owner and for testers. It says what the system must do. How it is built is in [02-SDD.md](02-SDD.md).
 
-Status: approved for building. B0 to B5 are built (1 January 2027).
+Status: approved for building. B0 to B5 and P1 are built (1 January 2027).
 
 **How to read a requirement.** Each has an ID, the release and build step it lands in, the rule, and one or more checks written as *Given / When / Then*. R1 is the first product; R2 and R3 follow. "B", "C", "D" and "P" are build steps.
 
@@ -32,6 +32,10 @@ The original brief had rules that clashed, or left a gap. These are the answers 
 | 18 | Rounding when friends split a bill and each pays in cash. | Each part is rounded by itself, as in example 3. |
 | 19 | What happens to a bill that is taken back to change the orders. | It keeps its number and stays in the records. The next bill gets a new number. |
 | 20 | A payment of an earlier shift turns out wrong before the bill is settled. That shift's report may not change. | It goes back as a refund in the shift that is open now. |
+| 21 | An order changes before its slip has printed. | The kitchen gets one correct slip, not an order with its corrections. After printing, a second slip shows only what is different, with the old number beside a new one. |
+| 22 | The brief lists the backup printer in P2, but P1's failure table needs it. | Built in P1. |
+| 23 | How often a slip that stops part-way prints again. | Once on the same printer, then on the backup, then staff hear of it. Otherwise a broken printer would print for ever. |
+| 24 | The first printer needs somewhere to print. | It becomes the kitchen's printer by itself. The owner can change that. |
 
 ### 1.1 Changes to the build order
 
@@ -407,13 +411,25 @@ In example 2 the 7.21 discount spreads as 3.78, 1.65 and 1.78.
 | Situation | What must happen |
 |---|---|
 | Printer off or unreachable | Retry after 2, 5 and 15 s, then use the backup printer with "FOR: KITCHEN" on top. No backup: mark Failed and alert the counter |
-| Connection drops part-way, or the agent stops while printing | Kitchen tickets print again, marked "POSSIBLE DUPLICATE". Receipts ask staff first |
+| Printer has no paper, or its cover is open | Nothing is sent to it. Otherwise as above |
+| Connection drops or paper runs out part-way, or the agent stops while printing | Kitchen tickets print again, marked "POSSIBLE DUPLICATE". Receipts (P2) ask staff first |
 | Agent was offline and jobs piled up | Print those under 10 minutes old. List older ones for staff to choose |
-| Agent silent for 90 s | Counter and kitchen screens show "Printing is offline. Use the kitchen screen." |
+| Agent silent for 90 s while a shift is open | Counter and kitchen screens show "Printing is offline. Use the kitchen screen.", or "Tell the kitchen about new orders." where the kitchen has no screen |
 
-**FR-INT-04 · R1, P1 · Connect the agent.** An 8-character code from the admin screen, usable once, for 10 minutes. The Owner can cut off an agent at any time.
+- Given any row of this table, when an order is accepted, then it is accepted as fast as without a printer.
+- Given two agents with the same identity, when a slip waits, then exactly one prints it.
 
-**FR-INT-05 · R1, P1 and P2 · Agent screens.** Connect, Status, Printers, Jobs (P1) and Settings (P2), in plain words. A printer that can't report its state shows "Status not available", never "OK".
+**FR-INT-04 · R1, P1 · Connect the agent.** An 8-character code from the admin screen, usable once, for 10 minutes. The Owner can cut off an agent at any time. Adding or removing a printer, and disconnecting, take a manager's PIN at the agent. A test print, a preview, and printing a kitchen ticket again don't.
+
+**FR-INT-05 · R1, P1 and P2 · Agent screens.** Connect, Status, Printers, Jobs (P1) and Settings (P2), in plain words. A printer that can't report its state shows "Status not available", never "OK". The agent shows English, Malay or Chinese.
+
+**FR-INT-08 · R1, P1 · Kitchen slips.** One for each station of an accepted order: table, order number, time, dishes with their choices and notes, in the kitchen's language and without prices. Also for a change (only what is different) and a cancelled order. On 80 mm and 58 mm paper.
+- Given an order with English, Malay and Chinese words, when it prints, then all of them can be read, whatever fonts the printer has.
+- Given a cook who taps Start or Ready, then nothing prints.
+
+**FR-INT-09 · R1, P1 · Routing.** The Owner chooses a printer for the kitchen, for each station, and as the backup. A station without its own uses the kitchen's.
+
+**FR-INT-10 · R1, P1 · Slips that didn't print.** Counter and kitchen list them, with "Print Again" and "Done". Any order's slips can be printed again, marked "COPY"; the activity log says who did it, or on which computer.
 
 **FR-INT-06 · R1, P2 · Cash drawer.** Opens only for a cash payment or with approval. The command expires after 10 s, is never repeated, and every opening is logged.
 
@@ -549,3 +565,14 @@ The menu, basket and order status are the same to the pixel.
 | Floor plan | The amount is what is still to pay, and "Paid" when nothing is | FR-BILL-13 |
 | Outlet settings | "Bills": prices that include SST, service charge on takeaway, and which payments round to 5 sen. A fifth tab, "Reports" | FR-BILL-02, 05, 06, FR-RPT-03 |
 | New | The bill with split, discount, payment and refund; the shift with the blind count and the Z-report; the sales report; the diner's bill | FR-BILL, FR-SHIFT, FR-RPT-03 |
+
+## 12. What looks different after P1
+
+Without a printer, every screen for diners, the counter and the kitchen is the same to the pixel.
+
+| Screen | Change | Why |
+|---|---|---|
+| The owner's pages | A sixth tab, "Printing" | FR-INT-04, 09 |
+| Order board and kitchen screen | A red box at the top, only when a printer is in trouble or a slip didn't print | FR-INT-03, 10 |
+| A ticket on the order board | A small printer button, only where a printer is set up | FR-INT-10 |
+| New | The Printing page; the print program with Connect, Status, Printers and Jobs | FR-INT-04, 05 |

@@ -30,6 +30,8 @@ import type {
   Ticket,
   Totals,
   Weather,
+  Printing,
+  PrintingHealth,
 } from '../../src/api/client';
 import { describe, NOTHING_WANTED, priceOf } from '../../src/shared/choices';
 import menuFile from './menu.json' with { type: 'json' };
@@ -634,7 +636,7 @@ export const KITCHEN: Kitchen = {
 };
 
 const FLOOR_WORK = ['manage_tables', 'answer_requests', 'place_round'];
-const PACE = ['set_rush', 'set_busy_mode'];
+const PACE = ['set_rush', 'reprint_ticket', 'set_busy_mode'];
 const TILL = ['issue_bill', 'take_payment', 'manage_shift'];
 
 /** What each role may do, as the server lists it. The server has the real test. */
@@ -669,7 +671,7 @@ const MAY: Record<Role, string[]> = {
     ...TILL,
   ],
   waiter: [
-    ...['accept_round', 'serve_round', 'cancel_new_round', 'edit_round', 'set_rush'],
+    ...['accept_round', 'serve_round', 'cancel_new_round', 'edit_round', 'set_rush', 'reprint_ticket'],
     ...FLOOR_WORK,
   ],
   kitchen: ['advance_round', 'set_availability', ...PACE],
@@ -766,6 +768,59 @@ const LOG: AuditPage = {
   ],
 };
 
+/** A restaurant without printers, as in every step before P1. */
+export const NO_PRINTING: PrintingHealth = {
+  isOn: false,
+  isOffline: false,
+  stuck: [],
+  problems: [],
+};
+const KITCHEN_PRINTER: Printing['printers'][number] = {
+  id: 'printer-1',
+  agentId: 'agent-1',
+  name: 'Kitchen printer',
+  paperDots: 576,
+  status: 'ready',
+};
+export const PRINTERS: Printing = {
+  agents: [
+    {
+      id: 'agent-1',
+      name: 'Counter computer',
+      program: '1.0.0',
+      needsUpdate: false,
+      lastSeenAt: ago(0),
+    },
+    {
+      id: 'agent-2',
+      name: 'Office laptop',
+      program: '1.0.0',
+      needsUpdate: false,
+      lastSeenAt: ago(45),
+    },
+  ],
+  printers: [
+    KITCHEN_PRINTER,
+    { ...KITCHEN_PRINTER, id: 'printer-2', name: 'Bar printer', paperDots: 384, status: 'paper_out' },
+    { ...KITCHEN_PRINTER, id: 'printer-3', name: 'Counter printer', status: 'unknown' },
+  ],
+  routes: [
+    { purpose: 'kitchen', stationName: '', printerId: 'printer-1' },
+    { purpose: 'station-bar', stationName: 'Bar', printerId: 'printer-2' },
+    { purpose: 'station-dessert', stationName: 'Desserts', printerId: null },
+    { purpose: 'backup', stationName: '', printerId: 'printer-3' },
+  ],
+};
+export const PRINT_TROUBLE: PrintingHealth = {
+  isOn: true,
+  isOffline: false,
+  stuck: [{ ...KITCHEN_PRINTER, status: 'paper_out' }],
+  problems: [
+    { id: 'job-1', orderNumber: 1041, tableLabel: '7', isTakeaway: false, kind: 'order', isLate: false, createdAt: ago(3) },
+    { id: 'job-2', orderNumber: 1038, tableLabel: '2', isTakeaway: false, kind: 'void', isLate: true, createdAt: ago(14) },
+  ],
+};
+
 type MockOptions = {
   /** Who is signed in on the staff screens. The owner when left out. */
   door?: Door;
@@ -787,6 +842,8 @@ type MockOptions = {
   wait?: Basket['wait'];
   bills?: Bill[];
   shift?: Shift | null;
+  printing?: PrintingHealth;
+  printers?: Printing;
   /** What the diner's phone sees. */
   guestBill?: GuestBill;
   /** Answers first. Return false to use the usual answer. */
@@ -920,6 +977,10 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
         return route.fulfill({ json: options.kitchen ?? KITCHEN });
       case 'GET /tables':
         return route.fulfill({ json: options.floor ?? FLOOR });
+      case 'GET /printing':
+        return route.fulfill({ json: options.printing ?? NO_PRINTING });
+      case 'GET /admin/printing':
+        return route.fulfill({ json: options.printers ?? PRINTERS });
       case 'GET /staff/door':
         return route.fulfill({ json: options.door ?? doorFor('owner') });
       case 'GET /admin/staff':

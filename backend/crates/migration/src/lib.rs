@@ -9,6 +9,7 @@ mod m20270101_000003_staff_and_audit;
 mod m20270102_000004_tables_and_visits;
 mod m20270103_000005_menu_depth_and_kitchen;
 mod m20270104_000006_bills_and_shifts;
+mod m20270105_000007_printing;
 
 pub struct Migrator;
 
@@ -22,6 +23,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20270102_000004_tables_and_visits::Migration),
             Box::new(m20270103_000005_menu_depth_and_kitchen::Migration),
             Box::new(m20270104_000006_bills_and_shifts::Migration),
+            Box::new(m20270105_000007_printing::Migration),
         ]
     }
 }
